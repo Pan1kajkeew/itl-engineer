@@ -81,6 +81,7 @@ def _help():
         "/snapshot или /pull — собрать и отправить JSON-снимок\n"
         "/last — отправить последний снимок\n"
         "/status — состояние источников и решения\n"
+        "/prompt — прислать инструкцию для анализа JSON в ChatGPT\n"
         "/fixtures — подтверждённое вручную расписание\n"
         "/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL\n"
         "/removefixture ID — удалить расписание\n"
@@ -145,6 +146,12 @@ def _handle_message(message):
             send_document(chat_id, path, "Последний сохранённый Dota 2 JSON-снимок.")
         else:
             send_message(chat_id, "Снимков пока нет. Используй /snapshot.")
+    elif command == "/prompt":
+        path = Path("dota2/ANALYSIS_PROMPT.md")
+        if path.exists():
+            send_document(chat_id, path, "Инструкция для анализа Dota 2 JSON-снимка в ChatGPT.")
+        else:
+            send_message(chat_id, "Файл ANALYSIS_PROMPT.md не найден в репозитории.")
     elif command == "/status":
         path = _latest_snapshot()
         if not path:

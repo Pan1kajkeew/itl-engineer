@@ -65,15 +65,25 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     captured = now.isoformat()
     if store.event_was_sent(event_key):
         return
-    payload = {
-        "schema_version": 1,
-        "report_type": "DOTA2_PREMATCH_CHECKPOINT",
-        "captured_at_utc": captured,
-        "fixture": fixture,
+    # Build the complete analytical snapshot at the schedule checkpoint.
+    payload, _ = SnapshotCollector().build()
+    payload["report_type"] = "DOTA2_PREMATCH_SERIES_CHECKPOINT"
+    payload["event"] = {
+        "type": "PRE_MATCH",
+        "fixture_id": fixture["id"],
+        "teams": fixture.get("teams", []),
+        "series_format": fixture.get("series_format"),
+        "scheduled_start_utc": fixture.get("scheduled_start_utc"),
         "checkpoint_minutes_before_start": checkpoint,
-        "bookmaker_data_used": False,
-        "decision": "NO_PICK",
-        "decision_reason": "This is a schedule reminder, not a match prediction.",
+        "source_name": fixture.get("source_name"),
+        "source_url": fixture.get("source_url"),
+        "schedule_verification": fixture.get("verification"),
+        "event_captured_at_utc": captured,
+    }
+    payload["decision"] = {
+        "series": "NO_PICK",
+        "current_map": "NO_PICK",
+        "reason": ["Pre-match snapshot is evidence only; model is not calibrated."],
     }
     output = Path("dota2/output/prematch")
     output.mkdir(parents=True, exist_ok=True)
