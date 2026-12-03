@@ -138,7 +138,7 @@ def _handle_message(message):
         try:
             _send_snapshot(chat_id)
         except Exception as exc:
-            send_message(chat_id, f"Сбор снимка завершился ошибкой: {type(exc).__name__}: {str(exc)[:250]}")
+            send_message(chat_id, f"Сбор снимка завершился ошибкой: {type(exc).__name__}")
     elif command == "/last":
         path = _latest_snapshot()
         if path:
@@ -185,7 +185,7 @@ def _handle_message(message):
                 + fixture["scheduled_start_utc"] + " | " + fixture["series_format"]
             )
         except Exception as exc:
-            send_message(chat_id, f"Ошибка fixture: {exc}")
+            send_message(chat_id, f"Ошибка fixture: {type(exc).__name__}: проверь дату, формат, команды и ссылку.")
     elif command == "/removefixture":
         removed = remove_fixture(args)
         send_message(chat_id, "Fixture удалён." if removed else "Fixture ID не найден.")
@@ -221,14 +221,15 @@ def run_bot():
                     chat = (update.get("message") or {}).get("chat") or {}
                     if chat.get("id"):
                         try:
-                            send_message(chat["id"], f"Команда завершилась ошибкой: {type(exc).__name__}: {str(exc)[:200]}")
+                            send_message(chat["id"], f"Команда завершилась ошибкой: {type(exc).__name__}")
                         except Exception:
                             pass
                 _save_offset(offset)
         except KeyboardInterrupt:
             raise
         except Exception as exc:
-            print("Telegram polling error:", type(exc).__name__, str(exc)[:200])
+            code = getattr(exc, "code", None)
+            print("Telegram polling error:", type(exc).__name__, f"HTTP {code}" if code else "")
             time.sleep(5)
 
 
