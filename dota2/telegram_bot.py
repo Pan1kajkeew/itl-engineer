@@ -248,6 +248,7 @@ def _handle_message(message):
                 chat_id,
                 f"Bot: running\nOpenDota proMatches: {health.get('OpenDotaProMatches', {}).get('status')}\n"
                 f"OpenDota live: {health.get('OpenDotaLive', {}).get('status')}\n"
+                f"PandaScore schedule: {health.get('PandaScoreSchedule', {}).get('status')}\n"
                 f"Live games: {len(data.get('live_games', []))}\n"
                 f"Fixtures: {len(data.get('series_fixtures', []))}\n"
                 f"Decision: {data.get('decision', {}).get('series', 'NO_PICK')}"
