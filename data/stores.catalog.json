@@ -1,8 +1,11 @@
 {
   "meta": {
     "source": "ППР ТСЧ 2026.xlsx",
-    "storesCount": 134,
-    "generated": "2026-01-13"
+    "storesCount": 14,
+    "generated": "2026-01-13",
+    "sourceStoresCount": 134,
+    "catalogComplete": false,
+    "note": "В текущем репозитории присутствует только частичная выгрузка из 14 магазинов; полные 134 записи не представлены."
   },
   "stores": [
     {
