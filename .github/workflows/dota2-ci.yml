@@ -12,10 +12,12 @@ on:
       - 'render.yaml'
       - '.github/workflows/dota2-ci.yml'
       - '.github/workflows/dota2-five-minute.yml'
+      - '.github/workflows/chatgpt-bridge-delivery.yml'
   pull_request:
     branches: [ main ]
     paths:
       - '.github/workflows/dota2-five-minute.yml'
+      - '.github/workflows/chatgpt-bridge-delivery.yml'
       - 'dota2/**'
       - 'Dockerfile.dota2'
       - 'docker-compose.yml'
