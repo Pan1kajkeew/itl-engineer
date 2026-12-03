@@ -37,6 +37,8 @@ def build_map_records(opendota_matches):
             "match_id": str(match_id),
             "series_id": match.get("series_id"),
             "series_type": match.get("series_type"),
+            "radiant_team_id": match.get("radiant_team_id"),
+            "dire_team_id": match.get("dire_team_id"),
             "start_time": start,
             "radiant_team": radiant,
             "dire_team": dire,
