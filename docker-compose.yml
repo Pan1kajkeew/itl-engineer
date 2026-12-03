@@ -1,0 +1,11 @@
+services:
+  dota2-intelligence:
+    build: .
+    container_name: itl-dota2-intelligence
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data/runtime:/app/data/runtime
+      - ./dota2/output:/app/dota2/output
+    init: true
