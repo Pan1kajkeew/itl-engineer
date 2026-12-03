@@ -19,7 +19,7 @@ from .access import (
     initialize_auth, is_admin, is_authorized, list_users, register_contact, set_user_status,
 )
 from .export import build_analysis_bundle
-from .identity import canonical_team, tracked_teams_by_tier
+from .identity import canonical_team, tracked_team_names, tracked_teams_by_tier
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
@@ -33,7 +33,7 @@ MAX_INBOX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_CHAT_IDS = {
     x.strip() for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
 }
-OFFSET_FILE = Path("dota2/output/telegram_offset.json")
+OFFSET_FILE = Path(os.getenv("TELEGRAM_OFFSET_FILE", str(Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "telegram_offset.json")))
 API = "https://api.telegram.org/bot{token}/{method}"
 
 
@@ -221,7 +221,7 @@ def _send_status(chat_id):
 def _send_fixtures(chat_id):
     fixtures = upcoming_fixtures(hours=24 * 7)
     if not fixtures:
-        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий Team Yandex / Team Liquid нет.")
+        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий с отслеживаемыми командами нет.")
         return
     lines = ["📅 РАСПИСАНИЕ · UTC"]
     for row in fixtures[:15]:
@@ -447,7 +447,7 @@ def _help():
 
 
 def _latest_snapshot():
-    path = Path("dota2/output/latest.json")
+    path = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "latest.json"
     return path if path.exists() else None
 
 
@@ -473,8 +473,7 @@ def _send_snapshot(chat_id):
         f"📚 Исторических карт: {counts.get('tracked_history_maps', 0)}\n"
         f"🔴 Live-игр: {counts.get('live_games', 0)} · свежих: {counts.get('live_fresh', 0)}\n\n"
         "📊 ФОРМА ПОСЛЕДНИХ КАРТ\n"
-        + form_line("Team Yandex") + "\n"
-        + form_line("Team Liquid") + "\n\n"
+        + chr(10).join(form_line(team) for team in tracked_team_names()) + "\n\n"
         "⛔ РЕШЕНИЕ: НЕ СТАВИТЬ СЕЙЧАС\n"
         "Причина: модель не прошла временную валидацию и калибровку.\n"
         "Букмекерские данные и коэффициенты не используются."
@@ -523,7 +522,7 @@ def _send_match_details(chat_id, match_id):
 
     match = result["match"]
     if not is_target_match_details(match):
-        send_message(chat_id, "Этот матч не относится к Team Yandex или Team Liquid. Файл не отправлен.")
+        send_message(chat_id, "Этот матч не относится ни к одной из восьми отслеживаемых команд. Файл не отправлен.")
         return
 
     captured = datetime.now(timezone.utc).isoformat()
@@ -544,7 +543,7 @@ def _send_match_details(chat_id, match_id):
         "decision": "NO_PICK",
         "decision_reason": "This is a post-match evidence file, not a calibrated prediction.",
     }
-    output = Path("dota2/output/maps")
+    output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "maps"
     output.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     path = output / f"map_{match_id}_{stamp}.json"
