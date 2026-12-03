@@ -116,4 +116,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
-
+# Manual immediate collector trigger: ChatGPT bridge report delivery verification, 2026-12-03.
