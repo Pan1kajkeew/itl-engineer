@@ -1,4 +1,9 @@
 import unittest
+from datetime import datetime, timedelta, timezone
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from unittest.mock import patch
+
 
 from dota2.checkpoints import due_game_checkpoints, pre_match_checkpoint
 from dota2.fixtures import upcoming_fixtures
@@ -7,6 +12,7 @@ from dota2.live import normalize_live_game
 from dota2.quality import age_seconds, evaluate_grade, freshness_status
 from dota2.reconcile import build_map_records, build_live_map_links, build_fixture_map_candidates
 from dota2.telegram_bot import is_target_match_details
+from dota2.schedule import normalize_pandascore_fixture, sync_pandascore_fixtures
 
 
 class PipelineTests(unittest.TestCase):
@@ -132,6 +138,75 @@ class PipelineTests(unittest.TestCase):
             "radiant_name": "Other A",
             "dire_name": "Other B",
         }))
+
+    def test_pandascore_fixture_normalization(self):
+        scheduled = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        match = {
+            "id": 987,
+            "status": "not_started",
+            "scheduled_at": scheduled,
+            "modified_at": scheduled,
+            "number_of_games": 3,
+            "opponents": [
+                {"opponent": {"name": "Team Yandex"}},
+                {"opponent": {"name": "Opponent"}},
+            ],
+            "league": {"name": "Test League"},
+            "tournament": {"name": "Playoffs"},
+            "rescheduled": False,
+        }
+        fixture = normalize_pandascore_fixture(match)
+        self.assertEqual(fixture["id"], "pandascore-987")
+        self.assertEqual(fixture["series_format"], "BO3")
+        self.assertEqual(fixture["verification"], "PANDASCORE_API_MATCH_RECORD")
+        self.assertEqual(fixture["status"], "not_started")
+
+    def test_pandascore_rejects_untracked_or_unknown_schedule(self):
+        base = {
+            "id": 1,
+            "status": "not_started",
+            "scheduled_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "number_of_games": 3,
+            "opponents": [
+                {"opponent": {"name": "Team A"}},
+                {"opponent": {"name": "Team B"}},
+            ],
+        }
+        self.assertIsNone(normalize_pandascore_fixture(base))
+        no_time = dict(base, id=2, scheduled_at=None, begin_at=None)
+        no_time["opponents"] = [
+            {"opponent": {"name": "Team Liquid"}},
+            {"opponent": {"name": "Team B"}},
+        ]
+        self.assertIsNone(normalize_pandascore_fixture(no_time))
+
+    def test_pandascore_sync_is_idempotent_and_preserves_manual_fixtures(self):
+        scheduled = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        match = {
+            "id": 321,
+            "status": "not_started",
+            "scheduled_at": scheduled,
+            "number_of_games": 5,
+            "opponents": [
+                {"opponent": {"name": "Team Liquid"}},
+                {"opponent": {"name": "Opponent"}},
+            ],
+        }
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixtures.json"
+            path.write_text('{"fixtures":[{"id":"manual-1","teams":["Team Yandex","Other"]}]}', encoding="utf-8")
+            with patch("dota2.schedule.FIXTURES_PATH", path), \
+                 patch("dota2.schedule.fetch_upcoming_matches", return_value={"status":"OK","matches":[match]}), \
+                 patch("dota2.schedule.fetch_running_matches", return_value={"status":"OK","matches":[]}):
+                first = sync_pandascore_fixtures()
+                second = sync_pandascore_fixtures()
+                from dota2.fixtures import read_fixtures
+                with patch("dota2.fixtures.FIXTURES_PATH", path):
+                    rows = read_fixtures()
+            self.assertEqual(first["created"], 1)
+            self.assertEqual(second["created"], 0)
+            self.assertEqual(second["updated"], 0)
+            self.assertEqual({x["id"] for x in rows}, {"manual-1", "pandascore-321"})
 
 
 if __name__ == "__main__":
