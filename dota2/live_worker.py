@@ -112,7 +112,7 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
 
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
-    idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
+    idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "60"))
     store = Store()
     print(
         f"OpenDota live monitor started; active poll={interval}s, "
