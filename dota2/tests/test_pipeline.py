@@ -170,6 +170,23 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(fixture["games"][0]["pandascore_game_id"], "55501")
         self.assertEqual(fixture["games"][0]["map_number"], 1)
 
+    def test_pandascore_fixture_accepts_all_configured_tracked_teams(self):
+        scheduled = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        for team in ("Team Spirit", "PARIVISION", "1win Team", "Aurora Gaming",
+                     "LGD Gaming", "GamerLegion"):
+            fixture = normalize_pandascore_fixture({
+                "id": 987,
+                "status": "not_started",
+                "scheduled_at": scheduled,
+                "number_of_games": 3,
+                "opponents": [
+                    {"opponent": {"name": team}},
+                    {"opponent": {"name": "Opponent"}},
+                ],
+            })
+            self.assertIsNotNone(fixture, team)
+            self.assertEqual(fixture["teams"][0], team)
+
     def test_pandascore_keeps_fixture_when_series_format_is_unknown(self):
         record = {
             "id": 919,
