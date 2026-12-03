@@ -33,7 +33,7 @@ class BridgeDeliveryTests(unittest.TestCase):
             "analysis_id": "snapshot-1:analysis-1",
             "source_snapshot_id": "snapshot-1",
             "decision": "WAIT",
-            "report_text": "DOTA 2 ANALYSIS\\nНЕ ВХОДИТЬ",
+            "report_text": "DOTA 2 ANALYSIS\nНЕ ВХОДИТЬ",
         }
         payload.update(overrides)
         self.path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
