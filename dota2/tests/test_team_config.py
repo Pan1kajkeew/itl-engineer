@@ -1,4 +1,6 @@
 import unittest
+from io import BytesIO
+from urllib.error import HTTPError
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +13,7 @@ from unittest.mock import patch
 
 from dota2.analysis import build_elo, build_form
 from dota2.identity import canonical_team, tracked_team_names, tracked_teams_by_tier
-from dota2.telegram_bot import _main_keyboard
+from dota2.telegram_bot import _main_keyboard, telegram_error_is_retryable, telegram_http_error_info
 from dota2.store import Store
 
 
@@ -96,6 +98,28 @@ class TeamConfigTests(unittest.TestCase):
                 self.assertEqual(snapshot_count, 24)
                 self.assertIsNone(old_exists)
                 self.assertIsNotNone(new_exists)
+
+    def test_telegram_api_retries_transient_errors_only(self):
+        transient = HTTPError(
+            "https://api.telegram.org/bot<redacted>/sendMessage",
+            429,
+            "Too Many Requests",
+            {},
+            BytesIO(b'{"ok":false,"description":"Too Many Requests","parameters":{"retry_after":3}}'),
+        )
+        permanent = HTTPError(
+            "https://api.telegram.org/bot<redacted>/answerCallbackQuery",
+            400,
+            "Bad Request",
+            {},
+            BytesIO(b'{"ok":false,"description":"query is too old"}'),
+        )
+        code, description, retry_after = telegram_http_error_info(transient)
+        self.assertEqual(code, 429)
+        self.assertEqual(description, "Too Many Requests")
+        self.assertEqual(retry_after, 3)
+        self.assertTrue(telegram_error_is_retryable(transient, code))
+        self.assertFalse(telegram_error_is_retryable(permanent, 400))
 
     def test_inline_keyboard_exposes_user_and_admin_actions(self):
         user_menu = _main_keyboard(admin=False)
