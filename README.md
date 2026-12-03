@@ -10,21 +10,29 @@ npm run build
 npx cap sync android
 ```
 
-APK проверяется отдельным GitHub Actions workflow при изменениях мобильного приложения.
+Android APK проверяется отдельным GitHub Actions workflow при изменениях мобильного приложения.
 
 ## Dota 2 Team Intelligence
-Отдельная подсистема для Team Yandex и Team Liquid находится в dota2/.
-- OpenDota: pro matches, live snapshots, post-match match details.
-- Будущие серии добавляются с URL и точным временем UTC через Telegram-команду.
-- Контрольные точки привязаны к реальному game clock и свежести источника.
+Отдельная подсистема для Team Yandex и Team Liquid находится в `dota2/`.
+- OpenDota: профессиональные карты, live snapshots и post-match details.
+- PandaScore Fixtures: расписание и статусы серий, без per-game/live статистики в бесплатном плане.
+- Контрольные точки привязаны к реальному game clock, UTC schedule и свежести источника.
 - В JSON доступны историческая форма, описательный Elo, live-метрики и purchase logs после обработки реплея.
-- Серия и карта не смешиваются; неподтверждённая связь остаётся candidate.
+- Серии и карты не смешиваются; неподтверждённая связь остаётся candidate.
 - Букмекерские источники полностью запрещены.
-- Пока модель не прошла временную валидацию и калибровку, решение — NO_PICK.
+- Пока модель не прошла временную валидацию и калибровку, решение — `NO_PICK`.
 
 См. [dota2/README.md](dota2/README.md).
 
-## Telegram bot (VPS / Termux)
-Бот присылает JSON-файл по /pull, /snapshot, /last, а также автоматически на контрольных точках. Пользователь вручную прикрепляет полученный JSON в ChatGPT для анализа.
+## Telegram bot (VPS)
+Бот присылает:
+- `/pull` или `/snapshot` — свежий JSON;
+- `/bundle` — ZIP с последним снимком, prompt и свежими checkpoints для загрузки в ChatGPT;
+- `/last` — последний снимок;
+- автоматические предматчевые и игровые checkpoints при известном расписании и свежих данных.
+
+Файл из Telegram нужно вручную прикрепить в ChatGPT: передача из Telegram в текущий чат автоматически не выполняется.
+
+Развёртывание: `bash scripts/deploy_dota2_vps.sh` (Docker Compose) или `sudo bash scripts/deploy_dota2_systemd.sh` (Linux/systemd). Нужны Telegram BotFather token и Telegram chat ID; при желании автоматического расписания — PandaScore token. Секреты хранятся только в `.env`, который не коммитится.
 
 Полная инструкция по развёртыванию и командам — в [dota2/README.md](dota2/README.md).

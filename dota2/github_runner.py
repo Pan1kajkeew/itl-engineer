@@ -1,0 +1,568 @@
+from __future__ import annotations
+
+import io
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+
+from .checkpoints import due_game_checkpoints, pre_match_checkpoint
+from .collector import SnapshotCollector
+from .fixtures import read_fixtures
+from .live import tracked_live_games
+from .providers.opendota import fetch_live
+from .quality import parse_time
+from .store import Store
+from .access import authorized_chat_ids
+from .telegram_bot import (
+    BOT_TOKEN,
+    _handle_callback,
+    _handle_message,
+    send_document,
+    send_message,
+    telegram_call,
+)
+
+REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+STATE_KEY = os.getenv("DOTA2_STATE_KEY", "").strip()
+STATE_ARTIFACT_NAME = "dota2-runtime-state"
+STATE_ARTIFACT_PATH = Path("data/runtime-state.enc")
+RUNTIME_DIR = Path(os.getenv("DATA_DIR", "data/runtime"))
+DB_PATH = RUNTIME_DIR / "dota2.sqlite3"
+FIXTURES_PATH = Path(os.getenv("FIXTURES_PATH", str(RUNTIME_DIR / "fixtures.json")))
+LATEST_PATH = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "latest.json"
+
+
+def _github_request(url: str, accept: str = "application/vnd.github+json"):
+    if not GITHUB_TOKEN:
+        raise RuntimeError("GITHUB_TOKEN is required to restore Actions state")
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": accept,
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "ITL-Dota2-GitHub-Scheduler/1.0",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def restore_runtime_state() -> bool:
+    """Restore the latest encrypted runtime artifact from a previous Actions run."""
+    if not STATE_KEY:
+        raise RuntimeError("DOTA2_STATE_KEY is not configured")
+    if not REPOSITORY:
+        raise RuntimeError("GITHUB_REPOSITORY is not configured")
+
+    Fernet(STATE_KEY.encode("ascii"))  # Validate key before doing any work.
+    api = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts?per_page=100"
+    try:
+        payload = json.loads(_github_request(api).decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"Unable to list previous runtime artifacts: {type(exc).__name__}") from exc
+
+    artifacts = [
+        item for item in payload.get("artifacts", [])
+        if item.get("name") == STATE_ARTIFACT_NAME and not item.get("expired")
+    ]
+    if not artifacts:
+        print("RUNTIME STATE: first run; no previous artifact")
+        return False
+
+    artifact = max(artifacts, key=lambda x: x.get("created_at") or "")
+    artifact_id = artifact.get("id")
+    if not artifact_id:
+        raise RuntimeError("Latest runtime artifact has no id")
+
+    archive_bytes = _github_request(
+        f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip",
+        accept="application/vnd.github+json",
+    )
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
+        members = [x for x in outer.namelist() if x.endswith("runtime-state.enc")]
+        if len(members) != 1:
+            raise RuntimeError("Runtime artifact does not contain exactly one encrypted state file")
+        encrypted = outer.read(members[0])
+
+    try:
+        plain = Fernet(STATE_KEY.encode("ascii")).decrypt(encrypted)
+    except Exception as exc:
+        raise RuntimeError("Cannot decrypt runtime state; check DOTA2_STATE_KEY") from exc
+
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        allowed = {
+            "dota2.sqlite3": DB_PATH,
+            "fixtures.json": FIXTURES_PATH,
+            "latest.json": LATEST_PATH,
+        }
+        for name in archive.namelist():
+            if name not in allowed:
+                continue
+            target = allowed[name]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(name))
+
+    print(
+        "RUNTIME STATE RESTORED:",
+        artifact_id,
+        "| created:",
+        artifact.get("created_at"),
+    )
+    return True
+
+
+def save_runtime_state() -> Path:
+    """Encrypt PII-bearing SQLite state before it is uploaded as a public-repo artifact."""
+    if not STATE_KEY:
+        raise RuntimeError("DOTA2_STATE_KEY is not configured")
+
+    if DB_PATH.exists():
+        # Flush SQLite's WAL before reading the database file.
+        import sqlite3
+        with sqlite3.connect(DB_PATH) as db:
+            db.execute("PRAGMA wal_checkpoint(FULL)")
+            db.commit()
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        if DB_PATH.is_file():
+            archive.write(DB_PATH, "dota2.sqlite3")
+        if FIXTURES_PATH.is_file():
+            archive.write(FIXTURES_PATH, "fixtures.json")
+        if LATEST_PATH.is_file():
+            archive.write(LATEST_PATH, "latest.json")
+
+    encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(buffer.getvalue())
+    STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STATE_ARTIFACT_PATH.write_bytes(encrypted)
+
+    # Never leave the plaintext SQLite database in the workspace or artifact.
+    for suffix in ("", "-wal", "-shm"):
+        candidate = Path(str(DB_PATH) + suffix)
+        try:
+            candidate.unlink()
+        except FileNotFoundError:
+            pass
+
+    print("RUNTIME STATE ENCRYPTED:", STATE_ARTIFACT_PATH)
+    return STATE_ARTIFACT_PATH
+
+
+def _recipients():
+    try:
+        return authorized_chat_ids()
+    except Exception as exc:
+        print("Telegram recipient lookup failed:", type(exc).__name__)
+        return []
+
+
+def _deliver(path: Path, caption: str) -> bool:
+    recipients = _recipients()
+    if not recipients:
+        print("TELEGRAM: no approved recipients; event left unmarked")
+        return False
+    delivered = False
+    for chat_id in recipients:
+        try:
+            send_document(chat_id, path, caption)
+            delivered = True
+        except Exception as exc:
+            print("Telegram document send failed:", type(exc).__name__)
+    return delivered
+
+
+def _write_event_file(folder: str, filename: str, payload: dict) -> Path:
+    output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / folder
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / filename
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def _send_prematch_events(snapshot: dict, store: Store) -> int:
+    now = datetime.now(timezone.utc)
+    sent_count = 0
+
+    for fixture in read_fixtures():
+        scheduled = parse_time(fixture.get("scheduled_start_utc"))
+        if scheduled is None:
+            continue
+        minutes_until = (scheduled - now).total_seconds() / 60
+        checkpoint = pre_match_checkpoint(minutes_until, tolerance_seconds=150)
+        if checkpoint is not None:
+            key = f"prematch:{fixture.get('id')}:{checkpoint}"
+            if not store.event_was_sent(key):
+                actual_delta = round((scheduled - now).total_seconds(), 1)
+                payload = dict(snapshot)
+                payload.update({
+                    "report_type": "DOTA2_PREMATCH_SERIES_CHECKPOINT",
+                    "event": {
+                        "event_type": "SERIES_PREMATCH",
+                        "fixture_id": fixture.get("id"),
+                        "teams": fixture.get("teams"),
+                        "series_format": fixture.get("series_format"),
+                        "scheduled_start_utc": fixture.get("scheduled_start_utc"),
+                        "actual_seconds_until_start": actual_delta,
+                        "target_checkpoint_minutes": checkpoint,
+                        "checkpoint_window_seconds": 150,
+                        "schedule_source": fixture.get("source_name"),
+                        "schedule_url": fixture.get("source_url"),
+                        "schedule_verification": fixture.get("verification"),
+                        "source_updated_at": fixture.get("source_updated_at"),
+                    },
+                    "decision": {
+                        "series": "NO_PICK",
+                        "current_map": "NO_PICK",
+                        "reason": [
+                            "No calibrated probability model is available.",
+                            "Bookmaker data and odds are excluded by policy.",
+                            "This is a pre-match evidence snapshot, not an instruction to place a wager.",
+                        ],
+                    },
+                })
+                stamp = now.strftime("%Y%m%d_%H%M%S")
+                name = f"prematch_{fixture.get('id')}_tminus{checkpoint}_{stamp}.json"
+                path = _write_event_file("prematch", name, payload)
+                caption = (
+                    f"🗓 PRE-MATCH · T−{checkpoint} min target\n"
+                    f"⚔️ {' — '.join(fixture.get('teams') or [])}\n"
+                    f"🕒 Start: {fixture.get('scheduled_start_utc')} UTC\n"
+                    f"📍 Actual until start: {actual_delta:+.0f}s\n"
+                    f"🏆 {fixture.get('series_format') or 'format unknown'}\n"
+                    "⛔ BET_DECISION: НЕ СТАВИТЬ СЕЙЧАС\n"
+                    "Причина: нет проверенной калиброванной модели."
+                )
+                if _deliver(path, caption):
+                    store.mark_event_once(key, now.isoformat())
+                    sent_count += 1
+
+        # Map-specific pre-start events are emitted only when the source provides
+        # an explicit game id and its own scheduled begin_at. Never infer map times.
+        for game in fixture.get("games") or []:
+            game_start = parse_time(game.get("begin_at"))
+            game_id = game.get("pandascore_game_id")
+            if game_start is None or not game_id:
+                continue
+            map_minutes_until = (game_start - now).total_seconds() / 60
+            map_checkpoint = pre_match_checkpoint(map_minutes_until, tolerance_seconds=150)
+            if map_checkpoint is None:
+                continue
+            key = f"premap:{fixture.get('id')}:{game_id}:{map_checkpoint}"
+            if store.event_was_sent(key):
+                continue
+            actual_delta = round((game_start - now).total_seconds(), 1)
+            payload = dict(snapshot)
+            payload.update({
+                "report_type": "DOTA2_PREMATCH_MAP_CHECKPOINT",
+                "event": {
+                    "event_type": "MAP_PREMATCH",
+                    "fixture_id": fixture.get("id"),
+                    "series_id": fixture.get("external_match_id"),
+                    "map_id": str(game_id),
+                    "map_number": game.get("map_number"),
+                    "teams": fixture.get("teams"),
+                    "scheduled_map_start_utc": game.get("begin_at"),
+                    "actual_seconds_until_start": actual_delta,
+                    "target_checkpoint_minutes": map_checkpoint,
+                    "source_name": fixture.get("source_name"),
+                    "source_updated_at": fixture.get("source_updated_at"),
+                },
+                "decision": {
+                    "series": "NO_PICK",
+                    "current_map": "NO_PICK",
+                    "reason": ["No calibrated map-level model; no bookmaker data used."],
+                },
+            })
+            stamp = now.strftime("%Y%m%d_%H%M%S")
+            path = _write_event_file(
+                "prematch_maps",
+                f"premap_{fixture.get('id')}_{game_id}_tminus{map_checkpoint}_{stamp}.json",
+                payload,
+            )
+            caption = (
+                f"🗺 PRE-MAP · T−{map_checkpoint} min target\n"
+                f"⚔️ {' — '.join(fixture.get('teams') or [])}\n"
+                f"Map ID: {game_id} · number: {game.get('map_number') or 'unknown'}\n"
+                f"Actual until map start: {actual_delta:+.0f}s\n"
+                "⛔ BET_DECISION: НЕ СТАВИТЬ СЕЙЧАС"
+            )
+            if _deliver(path, caption):
+                store.mark_event_once(key, now.isoformat())
+                sent_count += 1
+
+    return sent_count
+
+
+def _send_live_observations(snapshot: dict, store: Store) -> int:
+    now = datetime.now(timezone.utc)
+    live_games = snapshot.get("live_games") or []
+    sent_count = 0
+    source_meta = (
+        (snapshot.get("source_health") or {})
+        .get("OpenDotaLive", {})
+        .get("meta", {})
+    )
+
+    # UTC five-minute bucket prevents duplicate delivery on workflow retries.
+    bucket = int(now.timestamp() // 300)
+
+    for game in live_games:
+        if not game.get("signal_eligible"):
+            continue
+        match_id = game.get("match_id")
+        game_seconds = game.get("game_time_seconds")
+        if not match_id or game_seconds is None:
+            continue
+
+        key = f"live-observation:{match_id}:{bucket}"
+        if store.event_was_sent(key):
+            continue
+
+        actual_minute = round(game_seconds / 60, 2)
+        nearest = min((0, 10, 15, 20, 30, 33, 40), key=lambda x: abs(game_seconds - x * 60))
+        nearest_lag = int(game_seconds - nearest * 60)
+        exact_checkpoint = nearest if 0 <= nearest_lag <= 60 else None
+
+        payload = {
+            "schema_version": 1,
+            "report_type": "DOTA2_LIVE_OBSERVATION_5M",
+            "captured_at_utc": snapshot.get("captured_at_utc"),
+            "source": "OpenDotaLive",
+            "source_meta": source_meta,
+            "match_id": str(match_id),
+            "map_id": game.get("map_id"),
+            "map_number": game.get("map_number"),
+            "map_number_note": "Unknown unless explicitly supplied by the source.",
+            "teams": [game.get("radiant_team"), game.get("dire_team")],
+            "tracked_teams": game.get("tracked_teams"),
+            "actual_game_time_seconds": game_seconds,
+            "actual_game_minute": actual_minute,
+            "exact_control_checkpoint_minute": exact_checkpoint,
+            "checkpoint_lag_seconds": nearest_lag if exact_checkpoint is not None else None,
+            "data_age_seconds": game.get("data_age_seconds"),
+            "source_updated_at": game.get("source_updated_at"),
+            "freshness": game.get("freshness"),
+            "live_metrics": {
+                "radiant_score": game.get("radiant_score"),
+                "dire_score": game.get("dire_score"),
+                "radiant_net_worth_lead": game.get("radiant_lead"),
+                "players": game.get("players"),
+                "picks_bans": game.get("picks_bans"),
+            },
+            "bookmaker_data_used": False,
+            "game_forecast": {
+                "model_status": "NOT_CALIBRATED",
+                "winner_probability": None,
+                "lean": "NOT_ESTIMATED",
+            },
+            "decision": "NO_PICK",
+            "decision_reason": [
+                "No calibrated live model; factual observation only.",
+                "Bookmaker data and odds are excluded.",
+            ],
+        }
+        stamp = now.strftime("%Y%m%d_%H%M%S")
+        path = _write_event_file("live", f"live_{match_id}_{stamp}.json", payload)
+        caption = (
+            f"🔴 LIVE · { ' — '.join(x for x in payload['teams'] if x) }\n"
+            f"🗺 Match/Map ID: {match_id} · map number: {payload['map_number'] or 'unknown'}\n"
+            f"⏱ Фактическое игровое время: {actual_minute:.2f} мин\n"
+            f"📡 Обновление источника: {payload['source_updated_at'] or 'unknown'}\n"
+            f"🧮 Возраст данных: {payload['data_age_seconds']} сек\n"
+            f"📍 Точная контрольная точка: {exact_checkpoint if exact_checkpoint is not None else 'не совпала'}\n"
+            "⛔ BET_DECISION: НЕ СТАВИТЬ СЕЙЧАС · модель не откалибрована"
+        )
+        if _deliver(path, caption):
+            store.mark_event_once(key, now.isoformat())
+            sent_count += 1
+
+    return sent_count
+
+
+def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
+    records = snapshot.get("map_records") or []
+    seen = set(store.get_state("postmatch_seen_map_ids", []))
+    current_ids = {
+        str(row.get("map_id"))
+        for row in records
+        if row.get("map_id") is not None
+    }
+
+    if first_run or store.get_state("postmatch_baseline_initialized", False) is not True:
+        store.set_state("postmatch_seen_map_ids", sorted(current_ids)[-2000:])
+        store.set_state("postmatch_baseline_initialized", True)
+        print("POSTMATCH NOTIFICATIONS: baseline initialized; historical results are not pushed")
+        return 0
+
+    fresh = [
+        row for row in records
+        if row.get("map_id") is not None
+        and str(row.get("map_id")) not in seen
+        and row.get("map_winner")
+    ]
+    fresh.sort(key=lambda x: x.get("start_time") or 0)
+    delivered_ids = []
+    sent_count = 0
+
+    for row in fresh[:5]:
+        map_id = str(row["map_id"])
+        key = f"postmatch-map:{map_id}"
+        if store.event_was_sent(key):
+            delivered_ids.append(map_id)
+            continue
+
+        payload = {
+            "schema_version": 1,
+            "report_type": "DOTA2_POSTMATCH_MAP_RESULT",
+            "captured_at_utc": snapshot.get("captured_at_utc"),
+            "source": row.get("source"),
+            "match_id": map_id,
+            "map_id": map_id,
+            "series_id": row.get("series_id"),
+            "teams": row.get("teams"),
+            "tracked_teams": row.get("tracked_teams"),
+            "map_winner": row.get("map_winner"),
+            "radiant_win": row.get("radiant_win"),
+            "duration_seconds": row.get("duration_seconds"),
+            "league": row.get("league_name"),
+            "quality_grade": row.get("quality_grade", "C"),
+            "bookmaker_data_used": False,
+            "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
+            "decision": "NO_PICK",
+        }
+        path = _write_event_file("maps", f"postmatch_{map_id}.json", payload)
+        caption = (
+            f"🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ\n"
+            f"⚔️ {' — '.join(row.get('teams') or [])}\n"
+            f"🏆 Победитель карты: {row.get('map_winner')}\n"
+            f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
+            "Аудит прогноза будет возможен только при наличии сохранённой исходной оценки.\n"
+            "ℹ️ BET_DECISION: NO_PICK"
+        )
+        if _deliver(path, caption):
+            store.mark_event_once(key, datetime.now(timezone.utc).isoformat())
+            delivered_ids.append(map_id)
+            sent_count += 1
+
+    # Keep a rolling id window. Only successfully delivered results are added;
+    # undelivered results remain eligible on the next five-minute run.
+    store.set_state("postmatch_seen_map_ids", sorted(seen | set(delivered_ids))[-2000:])
+    return sent_count
+
+
+def poll_telegram_updates(store: Store) -> int:
+    if not BOT_TOKEN:
+        print("TELEGRAM: token missing; command polling skipped")
+        return 0
+
+    if not store.get_state("telegram_webhook_cleared", False):
+        try:
+            telegram_call("deleteWebhook", {"drop_pending_updates": "false"})
+        except Exception as exc:
+            print("Telegram deleteWebhook:", type(exc).__name__)
+        store.set_state("telegram_webhook_cleared", True)
+
+    offset = int(store.get_state("telegram_update_offset", 0))
+    processed = 0
+    for _ in range(3):
+        updates = telegram_call(
+            "getUpdates",
+            {
+                "offset": offset,
+                "timeout": 0,
+                "allowed_updates": json.dumps(["message", "callback_query"]),
+            },
+            timeout=20,
+        )
+        if not updates:
+            break
+        for update in updates:
+            try:
+                if update.get("message"):
+                    _handle_message(update["message"])
+                elif update.get("callback_query"):
+                    _handle_callback(update["callback_query"])
+            except Exception as exc:
+                print("Telegram update handler failed:", type(exc).__name__)
+            offset = max(offset, int(update.get("update_id", 0)) + 1)
+            store.set_state("telegram_update_offset", offset)
+            processed += 1
+        if len(updates) < 100:
+            break
+
+    print("TELEGRAM UPDATES PROCESSED:", processed)
+    return processed
+
+
+def run_cycle() -> dict:
+    if not STATE_KEY:
+        raise RuntimeError("Configure DOTA2_STATE_KEY in GitHub Actions secrets")
+    if not BOT_TOKEN:
+        raise RuntimeError("Configure TELEGRAM_BOT_TOKEN in GitHub Actions secrets")
+    if not os.getenv("PANDASCORE_TOKEN", "").strip():
+        raise RuntimeError("Configure PANDASCORE_TOKEN in GitHub Actions secrets")
+    if not os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip():
+        raise RuntimeError("Configure BOOTSTRAP_ADMIN_PHONE in GitHub Actions secrets")
+
+    restored = restore_runtime_state()
+    store = Store()
+    now = datetime.now(timezone.utc)
+    print("CYCLE CAPTURE START:", now.isoformat())
+
+    # SnapshotCollector refreshes PandaScore fixtures and fetches OpenDota data.
+    snapshot, snapshot_path = SnapshotCollector().build()
+    print("SNAPSHOT:", snapshot_path)
+    print("SOURCES:", json.dumps(snapshot.get("source_health", {}), ensure_ascii=False))
+    
+    telegram_updates = poll_telegram_updates(store)
+    live_sent = _send_live_observations(snapshot, store)
+    prematch_sent = _send_prematch_events(snapshot, store)
+    postmatch_sent = _send_new_map_results(snapshot, store, first_run=not restored)
+
+    result = {
+        "captured_at_utc": snapshot.get("captured_at_utc"),
+        "snapshot_path": str(snapshot_path),
+        "series_fixtures": len(snapshot.get("series_fixtures") or []),
+        "historical_maps": len(snapshot.get("map_records") or []),
+        "live_games": len(snapshot.get("live_games") or []),
+        "live_notifications": live_sent,
+        "prematch_notifications": prematch_sent,
+        "postmatch_notifications": postmatch_sent,
+        "telegram_updates_processed": telegram_updates,
+        "bookmaker_data_used": False,
+        "bet_decision": "NO_PICK",
+    }
+    print("CYCLE SUMMARY:", json.dumps(result, ensure_ascii=False))
+    return result
+
+
+def main():
+    error = None
+    try:
+        run_cycle()
+    except Exception as exc:
+        error = exc
+        print("GITHUB SCHEDULER ERROR:", type(exc).__name__, str(exc)[:300])
+    finally:
+        try:
+            save_runtime_state()
+        except Exception as state_exc:
+            print("RUNTIME STATE SAVE ERROR:", type(state_exc).__name__)
+            if error is None:
+                error = state_exc
+    if error is not None:
+        raise error
+
+
+if __name__ == "__main__":
+    main()

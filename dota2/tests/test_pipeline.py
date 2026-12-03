@@ -116,6 +116,12 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(pre_match_checkpoint(5.0), 5)
         self.assertEqual(pre_match_checkpoint(0.0), 0)
         self.assertIsNone(pre_match_checkpoint(12.0))
+        self.assertEqual(pre_match_checkpoint(13.0), 15)
+        self.assertEqual(pre_match_checkpoint(7.5), 5)
+        self.assertIsNone(pre_match_checkpoint(11.0))
+        self.assertIsNone(pre_match_checkpoint(13.0, tolerance_seconds=30))
+        self.assertIsNone(pre_match_checkpoint(-1.0))
+        self.assertIsNone(pre_match_checkpoint(-2.4))
 
     def test_freshness_helpers(self):
         self.assertEqual(age_seconds("2026-12-03T10:00:00Z", "2026-12-03T10:00:30Z"), 30)
@@ -159,10 +165,25 @@ class PipelineTests(unittest.TestCase):
         fixture = normalize_pandascore_fixture(match)
         self.assertEqual(fixture["id"], "pandascore-987")
         self.assertEqual(fixture["series_format"], "BO3")
-        self.assertEqual(fixture["verification"], "PANDASCORE_API_MATCH_RECORD")
+        self.assertEqual(fixture["verification"], "PANDASCORE_FIXTURE_RECORD_ONLY")
         self.assertEqual(fixture["status"], "not_started")
         self.assertEqual(fixture["games"][0]["pandascore_game_id"], "55501")
         self.assertEqual(fixture["games"][0]["map_number"], 1)
+
+    def test_pandascore_keeps_fixture_when_series_format_is_unknown(self):
+        record = {
+            "id": 919,
+            "status": "not_started",
+            "begin_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "number_of_games": None,
+            "opponents": [
+                {"opponent": {"name": "Team Liquid"}},
+                {"opponent": {"name": "Opponent"}},
+            ],
+        }
+        fixture = normalize_pandascore_fixture(record)
+        self.assertIsNotNone(fixture)
+        self.assertEqual(fixture["series_format"], "UNKNOWN")
 
     def test_pandascore_rejects_untracked_or_unknown_schedule(self):
         base = {
