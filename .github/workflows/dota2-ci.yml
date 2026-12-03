@@ -9,6 +9,7 @@ on:
       - 'docker-compose.yml'
       - '.env.example'
       - 'requirements-dota2.txt'
+      - 'render.yaml'
       - '.github/workflows/dota2-ci.yml'
       - '.github/workflows/dota2-five-minute.yml'
   pull_request:
