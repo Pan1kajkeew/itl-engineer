@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "status": "empty",
+  "analysis_id": null,
+  "source_snapshot_id": null,
+  "created_at_utc": null,
+  "decision": "WAIT",
+  "report_text": "Аналитический мост ChatGPT ещё не опубликовал первый отчёт."
+}
