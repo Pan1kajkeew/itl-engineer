@@ -29,6 +29,17 @@ def _api_url(method):
     return API.format(token=BOT_TOKEN, method=method)
 
 
+def telegram_call(method, params=None, timeout=30):
+    query = urllib.parse.urlencode(params or {})
+    url = _api_url(method) + (("?" + query) if query else "")
+    request = urllib.request.Request(url)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not payload.get("ok"):
+        raise RuntimeError(payload.get("description", f"Telegram {method} failed"))
+    return payload.get("result")
+
+
 def send_message(chat_id, text):
     body = urllib.parse.urlencode({"chat_id": str(chat_id), "text": text}).encode()
     request = urllib.request.Request(_api_url("sendMessage"), data=body)
@@ -275,7 +286,20 @@ def _handle_message(message):
 def run_bot():
     if not BOT_TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
-    print("Telegram long-polling bot started. Bot token is not logged.")
+
+    # Long polling and an active webhook cannot be used simultaneously.
+    # Preserve pending updates so commands sent during a restart are not discarded.
+    try:
+        telegram_call("deleteWebhook", {"drop_pending_updates": "false"})
+        identity = telegram_call("getMe")
+    except Exception as exc:
+        raise SystemExit(f"Telegram startup check failed: {type(exc).__name__}") from exc
+
+    print(
+        "Telegram long-polling bot started:",
+        identity.get("username", "unknown"),
+        "| token is not logged."
+    )
     if ALLOWED_CHAT_IDS:
         start_live_monitor(send_document, send_message, sorted(ALLOWED_CHAT_IDS))
     offset = _load_offset()
