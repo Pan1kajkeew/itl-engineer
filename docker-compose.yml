@@ -1,0 +1,18 @@
+services:
+  dota2-intelligence:
+    build:
+      context: .
+      dockerfile: Dockerfile.dota2
+    container_name: itl-dota2-intelligence
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data/runtime
+      OUTPUT_DIR: /app/dota2/output
+      FIXTURES_PATH: /app/data/runtime/fixtures.json
+    volumes:
+      - ./data/runtime:/app/data/runtime
+      - ./dota2/output:/app/dota2/output
+      - ./dota2/config:/app/dota2/config
+    init: true

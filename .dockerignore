@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+__pycache__
+*.py[cod]
+*.sqlite3
+data/runtime
+dota2/output
+node_modules
+android/.gradle
+android/build

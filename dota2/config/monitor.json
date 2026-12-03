@@ -1,0 +1,9 @@
+{
+  "live_poll_seconds": 30,
+  "idle_poll_seconds": 60,
+  "checkpoint_minutes": [0, 10, 15, 20, 29, 33, 40, 45, 50, 60],
+  "max_checkpoint_lag_seconds": 60,
+  "stale_after_seconds": 60,
+  "timezone": "UTC",
+  "bookmaker_sources_allowed": false
+}

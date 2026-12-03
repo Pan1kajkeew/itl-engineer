@@ -1,0 +1,309 @@
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .checkpoints import due_game_checkpoints, pre_match_checkpoint
+from .collector import SnapshotCollector
+from .fixtures import read_fixtures
+from .quality import parse_time
+from .live import tracked_live_games
+from .providers.opendota import fetch_live, fetch_pro_matches
+from .store import Store
+from .schedule import sync_pandascore_fixtures
+
+DEFAULT_INTERVAL = 60
+
+
+def _write_checkpoint(game, checkpoint, lag, source_meta):
+    captured = datetime.now(timezone.utc).isoformat()
+    payload = {
+        "schema_version": 1,
+        "report_type": "DOTA2_LIVE_MAP_CHECKPOINT",
+        "captured_at_utc": captured,
+        "source": "OpenDotaLive",
+        "source_fetched_at_utc": (source_meta or {}).get("fetched_at_utc"),
+        "source_updated_at": game.get("source_updated_at"),
+        "data_age_seconds": game.get("data_age_seconds"),
+        "source_delay_seconds": game.get("source_delay_seconds"),
+        "freshness": game.get("freshness"),
+        "match_id": game.get("match_id"),
+        "map_id": game.get("map_id"),
+        "map_number": game.get("map_number"),
+        "map_number_note": "The OpenDota live endpoint does not expose a reliable series map index; null means unknown.",
+        "teams": [game.get("radiant_team"), game.get("dire_team")],
+        "tracked_teams": game.get("tracked_teams"),
+        "game_time_seconds": game.get("game_time_seconds"),
+        "game_minute": game.get("game_minute"),
+        "checkpoint_minute": checkpoint,
+        "checkpoint_lag_seconds": lag,
+        "signal_eligible": bool(game.get("signal_eligible")) and lag <= 60,
+        "live_metrics": {
+            "radiant_score": game.get("radiant_score"),
+            "dire_score": game.get("dire_score"),
+            "radiant_lead": game.get("radiant_lead"),
+            "players": game.get("players"),
+            "picks_bans": game.get("picks_bans"),
+            "spectators": game.get("spectators"),
+        },
+        "bookmaker_data_used": False,
+        "decision": "NO_PICK",
+        "decision_reason": "Live observation only; no calibrated live prediction model.",
+    }
+    output = Path("dota2/output/live")
+    output.mkdir(parents=True, exist_ok=True)
+    name = f"live_{game.get('match_id')}_m{checkpoint}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+    path = output / name
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path, payload
+
+
+def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, store):
+    now = datetime.now(timezone.utc)
+    event_key = f"prematch:{fixture['id']}:{checkpoint}"
+    captured = now.isoformat()
+    if store.event_was_sent(event_key):
+        return
+
+    # Collect current history and live evidence at the scheduled checkpoint.
+    payload, _ = SnapshotCollector().build()
+    payload["report_type"] = "DOTA2_PREMATCH_SERIES_CHECKPOINT"
+    payload["event"] = {
+        "type": "PRE_MATCH",
+        "fixture_id": fixture["id"],
+        "teams": fixture.get("teams", []),
+        "series_format": fixture.get("series_format"),
+        "scheduled_start_utc": fixture.get("scheduled_start_utc"),
+        "checkpoint_minutes_before_start": checkpoint,
+        "source_name": fixture.get("source_name"),
+        "source_url": fixture.get("source_url"),
+        "schedule_verification": fixture.get("verification"),
+        "event_captured_at_utc": captured,
+    }
+    payload["decision"] = {
+        "series": "NO_PICK",
+        "current_map": "NO_PICK",
+        "reason": ["Pre-match snapshot is evidence only; prediction model is not calibrated."],
+    }
+
+    output = Path("dota2/output/prematch")
+    output.mkdir(parents=True, exist_ok=True)
+    name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    path = output / name
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    caption = (
+        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\\n"
+        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\\n"
+        f"Source: {fixture.get('source_name')} (link supplied by user)\\n"
+        f"Maps in history: {len(payload.get('map_records', []))} | Decision: NO_PICK"
+    )
+    delivered = False
+    for chat_id in chat_ids:
+        try:
+            send_document(chat_id, path, caption)
+            delivered = True
+        except Exception as exc:
+            print("Prematch document delivery failed:", type(exc).__name__)
+    if delivered:
+        store.mark_event_once(event_key, captured)
+
+
+
+def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat_ids, store):
+    now = datetime.now(timezone.utc)
+    game_id = game.get("pandascore_game_id")
+    if not game_id:
+        return
+    event_key = f"premap:{fixture['id']}:{game_id}:{checkpoint}"
+    captured = now.isoformat()
+    if store.event_was_sent(event_key):
+        return
+
+    payload, _ = SnapshotCollector().build()
+    payload["report_type"] = "DOTA2_PREMATCH_MAP_CHECKPOINT"
+    payload["event"] = {
+        "type": "PRE_MATCH_MAP",
+        "fixture_id": fixture["id"],
+        "series_external_match_id": fixture.get("external_match_id"),
+        "pandascore_game_id": str(game_id),
+        "map_number": game.get("map_number"),
+        "teams": fixture.get("teams", []),
+        "series_format": fixture.get("series_format"),
+        "scheduled_map_start_utc": game.get("begin_at"),
+        "checkpoint_minutes_before_start": checkpoint,
+        "source_name": fixture.get("source_name"),
+        "source_updated_at": fixture.get("source_updated_at"),
+        "schedule_verification": fixture.get("verification"),
+        "event_captured_at_utc": captured,
+    }
+    payload["decision"] = {
+        "series": "NO_PICK",
+        "current_map": "NO_PICK",
+        "reason": ["Map pre-start snapshot is evidence only; no calibrated prediction model."],
+    }
+
+    output = Path("dota2/output/prematch_maps")
+    output.mkdir(parents=True, exist_ok=True)
+    name = f"premap_{fixture['id']}_{game_id}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    path = output / name
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    caption = (
+        f"PRE-MAP T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\\n"
+        f"Map ID: {game_id} | Map number: {game.get('map_number') or 'unknown'}\\n"
+        f"Map start: {game.get('begin_at')} UTC | Series: {fixture.get('series_format')}\\n"
+        "Decision: NO_PICK"
+    )
+    delivered = False
+    for chat_id in chat_ids:
+        try:
+            send_document(chat_id, path, caption)
+            delivered = True
+        except Exception as exc:
+            print("Premap document delivery failed:", type(exc).__name__)
+    if delivered:
+        store.mark_event_once(event_key, captured)
+
+
+
+def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
+    interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
+    idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "60"))
+    store = Store()
+    print(
+        f"OpenDota live monitor started; active poll={interval}s, "
+        f"idle poll={idle_interval}s"
+    )
+    last_live_poll = 0.0
+    active_live_until = 0.0
+    last_schedule_sync = 0.0
+    schedule_sync_interval = int(os.getenv('PANDASCORE_REFRESH_SECONDS', '600'))
+    team_id_to_name = store.get_state("opendota_team_id_to_name", {})
+    if not team_id_to_name:
+        # Bootstrap team names for live rows that expose IDs but omit names.
+        history = fetch_pro_matches(limit=1000)
+        mapping = {}
+        for match in history.get("matches", []):
+            for side in ("radiant", "dire"):
+                team_id = match.get(f"{side}_team_id")
+                name = match.get(f"{side}_name")
+                if team_id is not None and name:
+                    mapping[str(team_id)] = name
+        if mapping:
+            store.set_state("opendota_team_id_to_name", mapping)
+            team_id_to_name = mapping
+
+    while True:
+        try:
+            now_utc = datetime.now(timezone.utc)
+            if time.monotonic() - last_schedule_sync >= schedule_sync_interval:
+                sync_result = sync_pandascore_fixtures()
+                last_schedule_sync = time.monotonic()
+                print('PandaScore schedule sync:', sync_result.get('status'), sync_result.get('matches_seen', 0))
+            fixture_rows = read_fixtures()
+            active_fixture_window = False
+            for fixture in fixture_rows:
+                scheduled = parse_time(fixture.get("scheduled_start_utc"))
+                if not scheduled:
+                    continue
+                seconds_until_start = (scheduled - now_utc).total_seconds()
+                minutes_until_start = seconds_until_start / 60
+                checkpoint = pre_match_checkpoint(minutes_until_start)
+                if checkpoint is not None:
+                    _send_prematch_checkpoint(
+                        fixture, checkpoint, send_document, chat_ids, store
+                    )
+                for game in fixture.get("games") or []:
+                    game_start = parse_time(game.get("begin_at"))
+                    if not game_start:
+                        continue
+                    map_minutes_until_start = (game_start - now_utc).total_seconds() / 60
+                    map_checkpoint = pre_match_checkpoint(map_minutes_until_start)
+                    if map_checkpoint is not None:
+                        _send_prematch_map_checkpoint(
+                            fixture, game, map_checkpoint, send_document, chat_ids, store
+                        )
+                # Poll the live endpoint at 60s only from 15 minutes before
+                # start through 6 hours after start; otherwise use idle cadence.
+                if -6 * 3600 <= seconds_until_start <= 15 * 60:
+                    active_fixture_window = True
+
+            current_interval = interval if (active_fixture_window or time.monotonic() < active_live_until) else idle_interval
+            if time.monotonic() - last_live_poll < current_interval:
+                time.sleep(5)
+                continue
+
+            source = fetch_live()
+            captured = datetime.now(timezone.utc).isoformat()
+            team_id_to_name = store.get_state("opendota_team_id_to_name", team_id_to_name)
+            games = tracked_live_games(
+                source, captured, int(os.getenv("SOURCE_STALE_SECONDS", "60")), team_id_to_name
+            )
+            last_live_poll = time.monotonic()
+            if games:
+                # Once a tracked live match is discovered, keep the 30s cadence
+                # even if its fixture was missing or the tournament delayed it.
+                active_live_until = last_live_poll + 6 * 3600
+            for game in games:
+                match_id = game.get("match_id")
+                seconds = game.get("game_time_seconds")
+                if not match_id or seconds is None:
+                    continue
+                state_key = f"live-checkpoints:{match_id}"
+                sent = set(store.get_state(state_key, []))
+                if not game.get("signal_eligible"):
+                    continue
+                for checkpoint in due_game_checkpoints(seconds, sent, max_lag_seconds=60):
+                    lag = int(seconds - checkpoint * 60)
+                    if lag < 0 or lag > 60:
+                        continue
+                    event_key = f"{match_id}:{checkpoint}"
+                    if store.event_was_sent("live:" + event_key):
+                        sent.add(checkpoint)
+                        continue
+                    path, payload = _write_checkpoint(
+                        game, checkpoint, lag, source.get("meta")
+                    )
+                    if payload["signal_eligible"]:
+                        caption = (
+                            f"LIVE OBSERVATION | {' — '.join(payload['teams'])}\n"
+                            f"Map ID: {payload['map_id']} | Map number: unknown\n"
+                            f"Game: {payload['game_minute']} min | checkpoint {checkpoint} min "
+                            f"(lag {lag}s)\nFreshness: {payload['freshness']} "
+                            f"(age {payload['data_age_seconds']}s)\nDecision: NO_PICK"
+                        )
+                        delivered = False
+                        for chat_id in chat_ids:
+                            try:
+                                send_document(chat_id, path, caption)
+                                delivered = True
+                            except Exception as exc:
+                                print("Telegram document delivery failed:", type(exc).__name__)
+                        if delivered:
+                            store.mark_event_once("live:" + event_key, captured)
+                            sent.add(checkpoint)
+                            store.set_state(state_key, sorted(sent))
+                    else:
+                        print(
+                            f"Checkpoint not sent as a live signal: match={match_id}, "
+                            f"minute={checkpoint}, freshness={payload['freshness']}, lag={lag}"
+                        )
+        except Exception as exc:
+            print("Live monitor error:", type(exc).__name__, str(exc)[:200])
+        time.sleep(5)
+
+
+def start_live_monitor(send_document, send_message, chat_ids):
+    import threading
+    if not chat_ids:
+        return None
+    thread = threading.Thread(
+        target=live_monitor_loop,
+        args=(send_document, send_message, chat_ids),
+        daemon=True,
+        name="opendota-live-monitor",
+    )
+    thread.start()
+    return thread

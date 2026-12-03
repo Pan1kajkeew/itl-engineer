@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import json
+import os
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from .analysis import analyze_fixtures
+from .checkpoints import GAME_CHECKPOINT_MINUTES
+from .fixtures import upcoming_fixtures
+from .identity import canonical_team
+from .live import tracked_live_games
+from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
+from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
+from .store import Store
+from .schedule import sync_pandascore_fixtures
+
+
+def _team_history(matches):
+    result, seen = [], set()
+    for match in matches:
+        match_id = match.get("match_id")
+        if match_id is None or str(match_id) in seen:
+            continue
+        seen.add(str(match_id))
+        radiant = match.get("radiant_name") or match.get("radiant_team")
+        dire = match.get("dire_name") or match.get("dire_team")
+        if canonical_team(radiant) or canonical_team(dire):
+            result.append(match)
+    return result
+
+
+def _compact_match_detail(payload):
+    if not isinstance(payload, dict):
+        return None
+    player_keys = (
+        "account_id", "personaname", "name", "hero_id", "player_slot",
+        "kills", "deaths", "assists", "gold_per_min", "xp_per_min",
+        "last_hits", "denies", "net_worth", "hero_damage", "tower_damage",
+        "gold_spent", "item_0", "item_1", "item_2", "item_3", "item_4",
+        "item_5", "lane_role", "is_roaming", "purchase_log",
+    )
+    players = []
+    for player in payload.get("players") or []:
+        if isinstance(player, dict):
+            players.append({k: player.get(k) for k in player_keys if k in player})
+    return {
+        "match_id": str(payload.get("match_id")) if payload.get("match_id") is not None else None,
+        "start_time": payload.get("start_time"),
+        "duration": payload.get("duration"),
+        "patch": payload.get("patch"),
+        "leagueid": payload.get("leagueid"),
+        "league_name": payload.get("league_name"),
+        "radiant_name": payload.get("radiant_name"),
+        "dire_name": payload.get("dire_name"),
+        "radiant_win": payload.get("radiant_win"),
+        "radiant_score": payload.get("radiant_score"),
+        "dire_score": payload.get("dire_score"),
+        "series_id": payload.get("series_id"),
+        "series_type": payload.get("series_type"),
+        "picks_bans": payload.get("picks_bans"),
+        "players": players,
+    }
+
+
+class SnapshotCollector:
+    def __init__(self):
+        self.output_dir = Path(os.getenv("OUTPUT_DIR", "dota2/output"))
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.stale_after = int(os.getenv("SOURCE_STALE_SECONDS", "60"))
+        self.detail_limit = min(max(int(os.getenv("POSTMATCH_DETAIL_LIMIT", "3")), 0), 5)
+        self.store = Store()
+
+    def build(self):
+        pro = fetch_pro_matches(limit=1000)
+        live_source = fetch_live()
+        # Capture the wall-clock timestamp after the live response has arrived.
+        # This prevents valid upstream update_time values being classified as future.
+        captured = datetime.now(timezone.utc).isoformat()
+        history = _team_history(pro.get("matches", []))
+        maps = build_map_records(history)
+        team_id_to_name = {}
+        for match in history:
+            for side in ("radiant", "dire"):
+                team_id = match.get(f"{side}_team_id")
+                team_name = match.get(f"{side}_name") or match.get(f"{side}_team")
+                if isinstance(team_name, dict):
+                    team_name = team_name.get("name")
+                if team_id is not None and team_name:
+                    team_id_to_name[str(team_id)] = team_name
+        if team_id_to_name:
+            self.store.set_state("opendota_team_id_to_name", team_id_to_name)
+        live_games = tracked_live_games(
+            live_source, captured, self.stale_after, team_id_to_name
+        )
+        schedule_sync = sync_pandascore_fixtures()
+        fixtures = upcoming_fixtures(hours=72)
+        live_links = build_live_map_links(live_games, maps)
+        fixture_candidates = build_fixture_map_candidates(fixtures, maps)
+        team_analysis = analyze_fixtures(history, fixtures)
+
+        detail_payloads = fetch_recent_target_details(history, self.detail_limit) if pro.get("status") == "OK" else []
+        details = []
+        for record in detail_payloads:
+            details.append({
+                "status": record.get("status"),
+                "meta": record.get("meta"),
+                "match": _compact_match_detail(record.get("match")),
+            })
+
+        snapshot = {
+            "schema_version": 3,
+            "snapshot_id": str(uuid4()),
+            "report_type": "DOTA2_TEAM_INTELLIGENCE_SNAPSHOT",
+            "captured_at_utc": captured,
+            "timezone": "UTC",
+            "target_teams": ["Team Yandex", "Team Liquid"],
+            "bookmaker_data_used": False,
+            "source_policy": {
+                "bookmaker_sources_allowed": False,
+                "sources": ["OpenDotaProMatches", "OpenDotaLive", "OpenDotaMatchDetails"],
+                "future_schedule_policy": "Only user-supplied fixtures with a source URL are treated as scheduled.",
+            },
+            "source_health": {
+                "OpenDotaProMatches": {
+                    "status": pro.get("status"),
+                    "meta": pro.get("meta"),
+                    "records_received": len(pro.get("matches", [])),
+                },
+                "OpenDotaLive": {
+                    "status": live_source.get("status"),
+                    "meta": live_source.get("meta"),
+                    "records_received": len(live_source.get("matches", [])),
+                },
+                "PandaScoreSchedule": schedule_sync,
+                "OpenDotaMatchDetails": {
+                    "requested": len(detail_payloads),
+                    "successful": sum(x.get("status") == "OK" for x in detail_payloads),
+                },
+            },
+            "series_fixtures": fixtures,
+            "map_records": maps,
+            "live_games": live_games,
+            "live_map_links": live_links,
+            "fixture_map_candidates": fixture_candidates,
+            "post_match_details": details,
+            "team_analysis": team_analysis,
+            "checkpoint_policy_minutes": list(GAME_CHECKPOINT_MINUTES),
+            "forecast": {
+                "model_status": "NOT_CALIBRATED",
+                "numeric_probabilities_emitted": False,
+                "series_forecast": "DESCRIPTIVE_LEAN_ONLY",
+                "map_forecast": "DESCRIPTIVE_LEAN_ONLY",
+                "reason": "Form and Elo are descriptive only; temporal holdout and probability calibration are not complete.",
+            },
+            "decision": {
+                "series": "NO_PICK",
+                "current_map": "NO_PICK",
+                "reason": [
+                    "No calibrated probability model.",
+                    f"Live source must be FRESH and no older than {self.stale_after} seconds.",
+                    "Bookmaker data is intentionally excluded.",
+                ],
+            },
+            "data_quality": {
+                "tracked_history_maps": len(maps),
+                "live_games": len(live_games),
+                "live_fresh": sum(x.get("freshness") == "FRESH" for x in live_games),
+                "live_stale": sum(x.get("freshness") == "STALE" for x in live_games),
+                "live_unknown_freshness": sum(x.get("freshness") == "UNKNOWN" for x in live_games),
+                "map_grade_counts": dict(Counter(x.get("quality_grade", "C") for x in maps)),
+                "live_link_grade_counts": dict(Counter(x.get("quality_grade", "C") for x in live_links)),
+                "fixture_map_links_are_candidates_only": True,
+            },
+        }
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        path = self.output_dir / f"snapshot_{stamp}.json"
+        text = json.dumps(snapshot, ensure_ascii=False, indent=2)
+        path.write_text(text, encoding="utf-8")
+        (self.output_dir / "latest.json").write_text(text, encoding="utf-8")
+        self.store.save_snapshot(snapshot, str(path))
+        return snapshot, path
+
+
+if __name__ == "__main__":
+    snapshot, path = SnapshotCollector().build()
+    print("Snapshot:", path)
+    print("Maps:", len(snapshot["map_records"]))
+    print("Live games:", len(snapshot["live_games"]))
+    print("Fixtures:", len(snapshot["series_fixtures"]))
+    print("Post-match detail rows:", len(snapshot["post_match_details"]))
+    print("Decision:", snapshot["decision"])

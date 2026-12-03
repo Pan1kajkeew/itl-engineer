@@ -1,0 +1,7 @@
+{
+  "teams": [
+    {"name": "Team Yandex", "aliases": ["Team Yandex", "Yandex"]},
+    {"name": "Team Liquid", "aliases": ["Team Liquid", "Liquid"]}
+  ],
+  "bookmaker_sources_allowed": false
+}

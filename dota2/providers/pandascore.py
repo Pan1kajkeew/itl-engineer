@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import os
+import urllib.parse
+import urllib.request
+import json
+from datetime import datetime, timezone
+
+
+BASE = "https://api.pandascore.co/dota2/matches"
+
+
+def _fetch_page(path: str, page: int, per_page: int, token: str):
+    query = urllib.parse.urlencode({
+        "page": page,
+        "per_page": min(max(int(per_page), 1), 100),
+        "sort": "begin_at",
+    })
+    request = urllib.request.Request(
+        f"{BASE}/{path}?{query}",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=25) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+        return payload, response.status
+
+
+def _fetch(path: str, per_page: int = 100, max_pages: int = 5) -> dict:
+    token = os.getenv("PANDASCORE_TOKEN", "").strip()
+    fetched = datetime.now(timezone.utc).isoformat()
+    if not token:
+        return {
+            "source": "PandaScore",
+            "status": "SKIPPED_NO_TOKEN",
+            "matches": [],
+            "meta": {"fetched_at_utc": fetched},
+        }
+    matches = []
+    statuses = []
+    try:
+        for page in range(1, max(1, int(max_pages)) + 1):
+            payload, http_status = _fetch_page(path, page, per_page, token)
+            if not isinstance(payload, list):
+                raise ValueError("Unexpected PandaScore response shape")
+            matches.extend(payload)
+            statuses.append(http_status)
+            if len(payload) < min(max(int(per_page), 1), 100):
+                break
+        return {
+            "source": "PandaScore",
+            "status": "OK",
+            "matches": matches,
+            "meta": {
+                "http_status": statuses[-1] if statuses else None,
+                "pages_fetched": len(statuses),
+                "records_received": len(matches),
+                "fetched_at_utc": fetched,
+            },
+        }
+    except Exception as exc:
+        return {
+            "source": "PandaScore",
+            "status": "ERROR",
+            "matches": [],
+            "meta": {
+                "fetched_at_utc": fetched,
+                "pages_fetched": len(statuses),
+                "error": f"{type(exc).__name__}: {str(exc)[:200]}",
+            },
+        }
+
+
+def fetch_upcoming_matches(per_page: int = 100) -> dict:
+    return _fetch("upcoming", per_page)
+
+
+def fetch_running_matches(per_page: int = 100) -> dict:
+    return _fetch("running", per_page)
