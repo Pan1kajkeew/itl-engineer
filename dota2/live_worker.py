@@ -104,9 +104,9 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     caption = (
-        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\\n"
-        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\\n"
-        f"Source: {fixture.get('source_name')} (link supplied by user)\\n"
+        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
+        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\n"
+        f"Source: {fixture.get('source_name')} (link supplied by user)\n"
         f"Maps in history: {len(payload.get('map_records', []))} | Decision: NO_PICK"
     )
     delivered = False
@@ -160,9 +160,9 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     caption = (
-        f"PRE-MAP T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\\n"
-        f"Map ID: {game_id} | Map number: {game.get('map_number') or 'unknown'}\\n"
-        f"Map start: {game.get('begin_at')} UTC | Series: {fixture.get('series_format')}\\n"
+        f"PRE-MAP T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
+        f"Map ID: {game_id} | Map number: {game.get('map_number') or 'unknown'}\n"
+        f"Map start: {game.get('begin_at')} UTC | Series: {fixture.get('series_format')}\n"
         "Decision: NO_PICK"
     )
     delivered = False
@@ -232,11 +232,11 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
         path = output / f"postmatch_{map_id}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         caption = (
-            "🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ\\n"
-            f"⚔️ {' — '.join(row.get('teams') or [])}\\n"
-            f"🏆 Победитель карты: {row.get('map_winner')}\\n"
-            f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\\n"
-            "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\\n"
+            "🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ\n"
+            f"⚔️ {' — '.join(row.get('teams') or [])}\n"
+            f"🏆 Победитель карты: {row.get('map_winner')}\n"
+            f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
+            "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\n"
             "Решение: NO_PICK"
         )
         delivered = False
