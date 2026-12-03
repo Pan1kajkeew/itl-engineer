@@ -62,7 +62,7 @@ def _write_checkpoint(game, checkpoint, lag, source_meta):
         "decision": "NO_PICK",
         "decision_reason": "Live observation only; no calibrated live prediction model.",
     }
-    output = Path("dota2/output/live")
+    output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "live"
     output.mkdir(parents=True, exist_ok=True)
     name = f"live_{game.get('match_id')}_m{checkpoint}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
@@ -98,7 +98,7 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
         "reason": ["Pre-match snapshot is evidence only; prediction model is not calibrated."],
     }
 
-    output = Path("dota2/output/prematch")
+    output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch"
     output.mkdir(parents=True, exist_ok=True)
     name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
@@ -154,7 +154,7 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
         "reason": ["Map pre-start snapshot is evidence only; no calibrated prediction model."],
     }
 
-    output = Path("dota2/output/prematch_maps")
+    output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch_maps"
     output.mkdir(parents=True, exist_ok=True)
     name = f"premap_{fixture['id']}_{game_id}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
