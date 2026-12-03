@@ -51,10 +51,27 @@ def normalize_pandascore_fixture(match):
     match_id = str(match["id"])
     league = (match.get("league") or {}).get("name")
     tournament = (match.get("tournament") or {}).get("name")
+    games = []
+    for game in match.get("games") or []:
+        if not isinstance(game, dict):
+            continue
+        games.append({
+            "pandascore_game_id": str(game.get("id")) if game.get("id") is not None else None,
+            "map_number": game.get("position") or game.get("number") or game.get("game_number"),
+            "status": game.get("status"),
+            "begin_at": game.get("begin_at"),
+            "end_at": game.get("end_at"),
+            "complete": game.get("complete"),
+            "winner_id": game.get("winner_id"),
+        })
     return {
         "id": f"pandascore-{match_id}",
         "external_match_id": match_id,
+        "pandascore_serie_id": match.get("serie_id"),
+        "pandascore_tournament_id": match.get("tournament_id"),
+        "pandascore_league_id": match.get("league_id"),
         "teams": teams,
+        "games": games,
         "scheduled_start_utc": parsed.isoformat().replace("+00:00", "Z"),
         "series_format": f"BO{number}",
         "source_name": "PandaScore API",
