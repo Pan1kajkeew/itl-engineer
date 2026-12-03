@@ -2,8 +2,13 @@ name: Build ITL Engineer (Release)
 
 on:
   push:
+    branches: [ main, feature/dota2-intelligence-bootstrap ]
+  pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -15,26 +20,33 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-          cache: 'npm'
+          node-version: 20
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Validate JavaScript
+        run: npm test
+
+      - name: Build web assets
+        run: npm run build
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-      - name: Initialize Android Project
+      - name: Initialize Android platform when absent
         run: |
-          npx cap add android
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Build APK
+        working-directory: android
         run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleRelease
 
@@ -42,5 +54,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ITL-Engineer-Release
-          path: android/app/build/outputs/apk/release/app-release.apk
-          
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
