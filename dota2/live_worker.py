@@ -259,16 +259,14 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
     store = Store()
-    schedule_sync_interval = max(30, int(os.getenv('PANDASCORE_REFRESH_SECONDS', '30')))
     print(
         f"OpenDota live monitor started; active poll={interval}s, "
-        f"idle poll={idle_interval}s, PandaScore refresh={schedule_sync_interval}s"
+        f"idle poll={idle_interval}s, snapshot interval={snapshot_interval}s"
     )
     last_live_poll = 0.0
     active_live_until = 0.0
     snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
     last_snapshot = 0.0
-    last_schedule_sync = 0.0
     last_heartbeat = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
@@ -294,10 +292,6 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
             if time.monotonic() - last_heartbeat >= 60:
                 store.set_state("live_monitor_heartbeat_utc", now_utc.isoformat())
                 last_heartbeat = time.monotonic()
-            if time.monotonic() - last_schedule_sync >= schedule_sync_interval:
-                sync_result = sync_pandascore_fixtures()
-                last_schedule_sync = time.monotonic()
-                print('PandaScore schedule sync:', sync_result.get('status'), sync_result.get('matches_seen', 0))
             if time.monotonic() - last_snapshot >= snapshot_interval:
                 try:
                     snapshot, snapshot_path = SnapshotCollector().build()
