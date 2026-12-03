@@ -108,6 +108,9 @@ def sync_pandascore_fixtures():
         x.get("id"): x for x in existing
         if str(x.get("id", "")).startswith("pandascore-")
     }
+    for key, fixture in candidates.items():
+        if key in old_auto:
+            fixture["added_at_utc"] = old_auto[key].get("added_at_utc", fixture["added_at_utc"])
     created = sum(1 for key in candidates if key not in old_auto)
     updated = sum(1 for key in candidates if key in old_auto and candidates[key] != old_auto[key])
     removed = len(set(old_auto) - set(candidates))
