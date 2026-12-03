@@ -154,12 +154,15 @@ class PipelineTests(unittest.TestCase):
             "league": {"name": "Test League"},
             "tournament": {"name": "Playoffs"},
             "rescheduled": False,
+            "games": [{"id": 55501, "position": 1, "status": "not_started"}],
         }
         fixture = normalize_pandascore_fixture(match)
         self.assertEqual(fixture["id"], "pandascore-987")
         self.assertEqual(fixture["series_format"], "BO3")
         self.assertEqual(fixture["verification"], "PANDASCORE_API_MATCH_RECORD")
         self.assertEqual(fixture["status"], "not_started")
+        self.assertEqual(fixture["games"][0]["pandascore_game_id"], "55501")
+        self.assertEqual(fixture["games"][0]["map_number"], 1)
 
     def test_pandascore_rejects_untracked_or_unknown_schedule(self):
         base = {
