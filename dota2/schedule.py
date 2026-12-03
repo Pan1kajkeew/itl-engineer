@@ -112,7 +112,14 @@ def sync_pandascore_fixtures():
         if key in old_auto:
             fixture["added_at_utc"] = old_auto[key].get("added_at_utc", fixture["added_at_utc"])
     created = sum(1 for key in candidates if key not in old_auto)
-    updated = sum(1 for key in candidates if key in old_auto and candidates[key] != old_auto[key])
+    updated = sum(
+        1 for key in candidates
+        if key in old_auto and {
+            k: v for k, v in candidates[key].items() if k != "added_at_utc"
+        } != {
+            k: v for k, v in old_auto[key].items() if k != "added_at_utc"
+        }
+    )
     removed = len(set(old_auto) - set(candidates))
     merged = manual + sorted(candidates.values(), key=lambda x: x["scheduled_start_utc"])
     FIXTURES_PATH.parent.mkdir(parents=True, exist_ok=True)
