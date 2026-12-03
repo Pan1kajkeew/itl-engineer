@@ -2,7 +2,9 @@ let EQUIPMENT = [];
 
 async function loadEquipment() {
   const res = await fetch('data/equipment.catalog.json');
+  if (!res.ok) throw new Error('Equipment catalog HTTP ' + res.status);
   const json = await res.json();
+  if (!Array.isArray(json.categories)) throw new Error('Equipment catalog has no categories array');
 
   EQUIPMENT = json.categories.map(cat => ({
     category: cat.name,
@@ -39,6 +41,7 @@ function renderChecklist() {
 
     <button onclick="finishVisit()">Завершить выезд</button>
   `;
+  save();
 }
 
 function renderRow(e) {
@@ -71,18 +74,22 @@ function getItem(id) {
 
 function toggleOk(id, val) {
   getItem(id).ok = val;
+  save();
 }
 
 function setQty(id, val) {
   getItem(id).qty = Number(val || 0);
+  save();
 }
 
 function setDate(id, val) {
   getItem(id).date = val;
+  save();
 }
 
 function setComment(id, val) {
   getItem(id).comment = val;
+  save();
 }
 
 function validateItem(item) {
