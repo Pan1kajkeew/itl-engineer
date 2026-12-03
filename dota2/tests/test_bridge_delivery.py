@@ -54,7 +54,12 @@ class BridgeDeliveryTests(unittest.TestCase):
         second = deliver_analysis(self.path, chats=["123", "456"], sender=sender, store=self.store)
 
         self.assertEqual(first["delivered"], 2)
+        self.assertEqual(first["status"], "delivered")
+        self.assertEqual(first["sent_chunks"], 2)
         self.assertEqual(second["delivered"], 2)
+        self.assertEqual(second["status"], "deduplicated")
+        self.assertEqual(second["sent_chunks"], 0)
+        self.assertEqual(second["deduplicated_recipients"], 2)
         self.assertEqual(len(calls), 2)
 
     def test_failed_recipient_is_retried_without_duplicate_to_successful_chat(self):
