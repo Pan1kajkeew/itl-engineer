@@ -8,7 +8,7 @@
 - Хранит series fixtures отдельно от map records.
 - Отправляет JSON-снимки в Telegram по запросу и контрольные файлы по игровым таймингам.
 - Получает post-match match details по конкретному ID, включая purchase logs, если реплей уже обработан.
-- Сохраняет snapshots и deduplication state в SQLite и JSON.
+- Сохраняет snapshots, fixtures и deduplication state в SQLite/JSON внутри data/runtime, отдельно от исходников Git.
 
 ## Источники и ограничения
 - OpenDota /proMatches — профессиональные карты, результаты, команды, серия/турнир, время.
