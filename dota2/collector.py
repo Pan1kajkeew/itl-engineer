@@ -78,7 +78,20 @@ class SnapshotCollector:
         live_source = fetch_live()
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
-        live_games = tracked_live_games(live_source, captured, self.stale_after)
+        team_id_to_name = {}
+        for match in history:
+            for side in ("radiant", "dire"):
+                team_id = match.get(f"{side}_team_id")
+                team_name = match.get(f"{side}_name") or match.get(f"{side}_team")
+                if isinstance(team_name, dict):
+                    team_name = team_name.get("name")
+                if team_id is not None and team_name:
+                    team_id_to_name[str(team_id)] = team_name
+        if team_id_to_name:
+            self.store.set_state("opendota_team_id_to_name", team_id_to_name)
+        live_games = tracked_live_games(
+            live_source, captured, self.stale_after, team_id_to_name
+        )
         fixtures = upcoming_fixtures(hours=72)
         live_links = build_live_map_links(live_games, maps)
         fixture_candidates = build_fixture_map_candidates(fixtures, maps)
