@@ -2,6 +2,7 @@ import unittest
 
 from dota2.analysis import build_elo, build_form
 from dota2.identity import canonical_team, tracked_team_names, tracked_teams_by_tier
+from dota2.telegram_bot import _main_keyboard
 
 
 class TeamConfigTests(unittest.TestCase):
@@ -38,6 +39,25 @@ class TeamConfigTests(unittest.TestCase):
         self.assertEqual(form["Team Spirit"]["wins"], 1)
         self.assertEqual(form["PARIVISION"]["losses"], 1)
         self.assertIn("Aurora Gaming", form)
+
+    def test_inline_keyboard_exposes_user_and_admin_actions(self):
+        user_menu = _main_keyboard(admin=False)
+        admin_menu = _main_keyboard(admin=True)
+        user_callbacks = {
+            button["callback_data"]
+            for row in user_menu["inline_keyboard"]
+            for button in row
+        }
+        admin_callbacks = {
+            button["callback_data"]
+            for row in admin_menu["inline_keyboard"]
+            for button in row
+        }
+        self.assertIn("panel:teams", user_callbacks)
+        self.assertIn("panel:snapshot", user_callbacks)
+        self.assertIn("panel:bundle", user_callbacks)
+        self.assertIn("panel:requests", admin_callbacks)
+        self.assertIn("panel:users", admin_callbacks)
 
     def test_elo_keeps_opponents_for_context(self):
         rows = [{
