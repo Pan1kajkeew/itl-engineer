@@ -269,6 +269,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
     last_snapshot = 0.0
     last_schedule_sync = 0.0
+    last_heartbeat = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
         # A temporary upstream error must not kill the live-monitor thread.
@@ -290,6 +291,9 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     while True:
         try:
             now_utc = datetime.now(timezone.utc)
+            if time.monotonic() - last_heartbeat >= 60:
+                store.set_state("live_monitor_heartbeat_utc", now_utc.isoformat())
+                last_heartbeat = time.monotonic()
             if time.monotonic() - last_schedule_sync >= schedule_sync_interval:
                 sync_result = sync_pandascore_fixtures()
                 last_schedule_sync = time.monotonic()
