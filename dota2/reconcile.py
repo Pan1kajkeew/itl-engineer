@@ -2,6 +2,16 @@ from __future__ import annotations
 from .identity import canonical_team
 from .quality import parse_time
 
+
+def _team_name(match, side):
+    value = match.get(f"{side}_name")
+    if value is None:
+        value = match.get(f"{side}_team")
+    if isinstance(value, dict):
+        value = value.get("name") or value.get("team_name")
+    return value
+
+
 def _opponent_rows(match):
     result = []
     for row in match.get("opponents") or []:
@@ -10,12 +20,14 @@ def _opponent_rows(match):
         result.append({"team_id": opponent.get("id"), "name": opponent.get("name")})
     return result
 
+
 def _series_score(match):
     teams = {str(x["team_id"]): x["name"] for x in _opponent_rows(match) if x.get("team_id") is not None}
     return [
         {"team_id": str(x.get("team_id")), "team_name": teams.get(str(x.get("team_id"))), "score": x.get("score")}
         for x in (match.get("results") or [])
     ]
+
 
 def build_series_records(pandascore_matches):
     output = []
@@ -37,10 +49,11 @@ def build_series_records(pandascore_matches):
         })
     return output
 
+
 def build_map_records(opendota_matches):
     output = []
     for match in opendota_matches:
-        radiant, dire = match.get("radiant_name"), match.get("dire_name")
+        radiant, dire = _team_name(match, "radiant"), _team_name(match, "dire")
         tracked = [canonical_team(x) for x in (radiant, dire) if canonical_team(x)]
         if not tracked:
             continue
@@ -57,6 +70,7 @@ def build_map_records(opendota_matches):
             "quality_reason": "Single map-level provider record; exact series linkage is not established."
         })
     return output
+
 
 def build_series_map_candidates(series_records, map_records, window_hours=6):
     output = []
