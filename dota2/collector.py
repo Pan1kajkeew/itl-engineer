@@ -182,7 +182,38 @@ class SnapshotCollector:
         path.write_text(text, encoding="utf-8")
         (self.output_dir / "latest.json").write_text(text, encoding="utf-8")
         self.store.save_snapshot(snapshot, str(path))
+        self.store.prune_history(snapshot_limit=int(os.getenv("SNAPSHOT_DB_RETENTION", "288")))
+        self._prune_output_history()
         return snapshot, path
+
+    def _prune_output_history(self):
+        """Keep latest.json, a rolling snapshot window and bounded event archives."""
+        snapshot_limit = max(24, int(os.getenv("SNAPSHOT_FILE_RETENTION", "288")))
+        snapshots = sorted(
+            self.output_dir.glob("snapshot_*.json"),
+            key=lambda item: item.stat().st_mtime,
+            reverse=True,
+        )
+        for obsolete in snapshots[snapshot_limit:]:
+            try:
+                obsolete.unlink()
+            except OSError as exc:
+                print("Snapshot retention cleanup failed:", type(exc).__name__)
+
+        retention_days = max(2, int(os.getenv("OUTPUT_RETENTION_DAYS", "14")))
+        cutoff = datetime.now(timezone.utc).timestamp() - retention_days * 86400
+        for group in ("live", "prematch", "prematch_maps", "maps", "bundles"):
+            folder = self.output_dir / group
+            if not folder.is_dir():
+                continue
+            for item in folder.iterdir():
+                if not item.is_file():
+                    continue
+                try:
+                    if item.stat().st_mtime < cutoff:
+                        item.unlink()
+                except OSError as exc:
+                    print("Output retention cleanup failed:", type(exc).__name__)
 
 
 if __name__ == "__main__":
