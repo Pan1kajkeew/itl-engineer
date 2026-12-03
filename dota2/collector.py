@@ -73,9 +73,11 @@ class SnapshotCollector:
         self.store = Store()
 
     def build(self):
-        captured = datetime.now(timezone.utc).isoformat()
         pro = fetch_pro_matches(limit=1000)
         live_source = fetch_live()
+        # Capture the wall-clock timestamp after the live response has arrived.
+        # This prevents valid upstream update_time values being classified as future.
+        captured = datetime.now(timezone.utc).isoformat()
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
         team_id_to_name = {}
