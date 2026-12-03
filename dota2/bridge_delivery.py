@@ -79,8 +79,11 @@ def deliver_analysis(
 
     delivered = 0
     failed = 0
+    sent_chunks = 0
+    deduplicated_recipients = 0
     for chat_id in recipients:
         sent_indexes = {int(x) for x in progress.get(chat_id, [])}
+        sent_for_recipient = 0
         try:
             for index, chunk in enumerate(chunks):
                 if index in sent_indexes:
@@ -88,20 +91,33 @@ def deliver_analysis(
                 suffix = f"\n\n(часть {index + 1}/{len(chunks)})" if len(chunks) > 1 else ""
                 sender(chat_id, chunk + suffix)
                 sent_indexes.add(index)
+                sent_for_recipient += 1
+                sent_chunks += 1
                 progress[chat_id] = sorted(sent_indexes)
                 state_store.set_state(state_key, progress)
             delivered += 1
+            if sent_for_recipient == 0:
+                deduplicated_recipients += 1
         except Exception as exc:
             failed += 1
             print("ChatGPT report delivery failed:", "chat_id=", chat_id, "error=", type(exc).__name__)
 
+    if failed:
+        delivery_status = "partial"
+    elif sent_chunks == 0:
+        delivery_status = "deduplicated"
+    else:
+        delivery_status = "delivered"
+
     return {
-        "status": "delivered" if failed == 0 else "partial",
+        "status": delivery_status,
         "analysis_id": analysis_id,
         "recipients": len(recipients),
         "delivered": delivered,
         "failed": failed,
         "chunks": len(chunks),
+        "sent_chunks": sent_chunks,
+        "deduplicated_recipients": deduplicated_recipients,
     }
 
 
