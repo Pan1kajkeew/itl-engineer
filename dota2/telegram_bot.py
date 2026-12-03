@@ -47,6 +47,30 @@ def _request_shutdown(signum, frame):
     STOP_EVENT.set()
 
 
+def telegram_http_error_info(exc):
+    """Extract a safe Telegram API error summary without logging the bot token URL."""
+    code = getattr(exc, "code", None)
+    description = str(getattr(exc, "reason", "") or "")
+    retry_after = None
+    try:
+        body = exc.read()
+        if body:
+            payload = json.loads(body.decode("utf-8", errors="replace"))
+            description = str(payload.get("description") or description)
+            retry_after = (payload.get("parameters") or {}).get("retry_after")
+    except Exception:
+        pass
+    return code, description[:180], retry_after
+
+
+def telegram_error_is_retryable(exc, code=None):
+    if code is None:
+        code = getattr(exc, "code", None)
+    if code is not None:
+        return int(code) == 429 or 500 <= int(code) <= 599
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
 def _api_url(method):
     if not BOT_TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not configured")
@@ -896,12 +920,36 @@ def run_bot():
                     elif update.get("callback_query"):
                         _handle_callback(update["callback_query"])
                 except Exception as exc:
-                    chat = (update.get("message") or {}).get("chat") or {}
-                    if chat.get("id"):
-                        try:
-                            send_message(chat["id"], f"Команда завершилась ошибкой: {type(exc).__name__}")
-                        except Exception:
-                            pass
+                    if isinstance(exc, urllib.error.HTTPError):
+                        code, description, retry_after = telegram_http_error_info(exc)
+                        print(
+                            "Telegram update HTTP error:",
+                            code,
+                            description or type(exc).__name__,
+                        )
+                        if telegram_error_is_retryable(exc, code):
+                            # Do not advance offset; Telegram will redeliver this
+                            # update after the transient error has cleared.
+                            if retry_after:
+                                time.sleep(min(max(int(retry_after), 1), 60))
+                            break
+                    else:
+                        print("Telegram update handler failed:", type(exc).__name__)
+                        chat = (update.get("message") or {}).get("chat") or {}
+                        if chat.get("id"):
+                            try:
+                                send_message(chat["id"], f"Команда завершилась ошибкой: {type(exc).__name__}")
+                            except Exception:
+                                pass
+                else:
+                    _save_offset(offset)
+                    if STOP_EVENT.is_set():
+                        break
+                    continue
+                # Permanent 4xx handler failures are acknowledged to avoid a
+                # poison update blocking the private chat queue indefinitely.
+                if isinstance(exc, urllib.error.HTTPError) and telegram_error_is_retryable(exc, getattr(exc, "code", None)):
+                    break
                 _save_offset(offset)
                 if STOP_EVENT.is_set():
                     break
