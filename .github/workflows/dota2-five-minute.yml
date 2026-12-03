@@ -13,7 +13,7 @@ on:
       - 'dota2/github_runner.py'
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 concurrency:
@@ -45,7 +45,7 @@ jobs:
           if git fetch --no-tags origin refs/heads/chatgpt-bridge-outbox:refs/remotes/origin/chatgpt-bridge-outbox; then
             git show origin/chatgpt-bridge-outbox:bridge/latest_analysis.json > bridge/latest_analysis.json
           else
-            printf '%s\\n' '{"schema_version":1,"status":"empty","analysis_id":null,"report_text":""}' > bridge/latest_analysis.json
+            printf '{}' > bridge/latest_analysis.json
             echo "ChatGPT outbox branch is not yet available; delivery will be skipped."
           fi
 
