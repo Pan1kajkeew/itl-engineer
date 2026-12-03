@@ -21,40 +21,25 @@ class Dota2Tests(unittest.TestCase):
         self.assertIsNone(parse_time("2026-12-03T10:00:00"))
 
     def test_age_and_freshness(self):
-        self.assertEqual(
-            age_seconds("2026-12-03T10:00:00Z", "2026-12-03T10:00:30Z"),
-            30,
-        )
-        self.assertEqual(
-            freshness_status("2026-12-03T10:00:00Z", "2026-12-03T10:02:00Z", 60),
-            "STALE",
-        )
+        self.assertEqual(age_seconds("2026-12-03T10:00:00Z", "2026-12-03T10:00:30Z"), 30)
+        self.assertEqual(freshness_status("2026-12-03T10:00:00Z", "2026-12-03T10:02:00Z", 60), "STALE")
         self.assertEqual(freshness_status(None, "2026-12-03T10:00:00Z"), "UNKNOWN")
 
     def test_grade_a_needs_independent_sources_and_result(self):
-        base = {
-            "source_count": 2,
-            "identity_confirmed": True,
-            "result_confirmed": True,
-            "independent_source_families": 1,
-            "teams": ["Team Yandex", "Opponent"],
-            "start_time": 1796292000,
-            "conflicts": [],
+        record = {
+            "source_count": 2, "identity_confirmed": True, "result_confirmed": True,
+            "independent_source_families": 1, "teams": ["Team Yandex", "Opponent"],
+            "start_time": 1796292000, "conflicts": [],
         }
-        self.assertEqual(evaluate_grade(base), "C")
-        base["independent_source_families"] = 2
-        self.assertEqual(evaluate_grade(base), "A")
+        self.assertEqual(evaluate_grade(record), "C")
+        record["independent_source_families"] = 2
+        self.assertEqual(evaluate_grade(record), "A")
 
     def test_live_normalization_and_staleness(self):
         game = {
-            "match_id": 100,
-            "radiant_name": "Team Yandex",
-            "dire_name": "Other",
-            "game_time_seconds": 900,
-            "last_update_time": 1796292000,
-            "delay_seconds": 5,
-            "radiant_score": 8,
-            "dire_score": 4,
+            "match_id": 100, "radiant_name": "Team Yandex", "dire_name": "Other",
+            "game_time_seconds": 900, "last_update_time": 1796292000,
+            "delay_seconds": 5, "radiant_score": 8, "dire_score": 4,
         }
         live = normalize_live_game(game, "2026-12-03T10:00:30Z", 60)
         self.assertEqual(live["match_id"], "100")
@@ -66,33 +51,22 @@ class Dota2Tests(unittest.TestCase):
         self.assertFalse(live["signal_eligible"])
 
     def test_checkpoints_are_only_due_once(self):
-        self.assertEqual(
-            due_game_checkpoints(15 * 60 + 10, {0, 10, 15}),
-            [20] if 15 * 60 + 10 >= 20 * 60 else [],
-        )
+        self.assertEqual(due_game_checkpoints(15 * 60 + 10, {0, 10, 15}), [])
         self.assertEqual(due_game_checkpoints(20 * 60 + 5, {0, 10, 15}), [20])
 
     def test_map_link_requires_match_id_and_matching_teams(self):
         history = [{
-            "match_id": 123,
-            "radiant_name": "Team Liquid",
-            "dire_name": "Opponent",
-            "radiant_win": True,
-            "duration": 2000,
-            "start_time": 1796292000,
+            "match_id": 123, "radiant_name": "Team Liquid", "dire_name": "Opponent",
+            "radiant_win": True, "duration": 2000, "start_time": 1796292000,
         }]
         maps = build_map_records(history)
         live = [{
-            "match_id": "123",
-            "radiant_team": "Team Liquid",
-            "dire_team": "Opponent",
-            "game_time_seconds": 900,
-            "freshness": "FRESH",
-            "data_age_seconds": 5,
+            "match_id": "123", "radiant_team": "Team Liquid", "dire_team": "Opponent",
+            "game_time_seconds": 900, "freshness": "FRESH", "data_age_seconds": 5,
         }]
         row = build_live_map_links(live, maps)[0]
         self.assertTrue(row["identity_confirmed"])
-        self.assertFalse(row["result_confirmed"] is False)
+        self.assertTrue(row["result_confirmed"])
         self.assertEqual(row["quality_grade"], "C")
 
     def test_fixture_add_and_remove(self):
@@ -100,8 +74,7 @@ class Dota2Tests(unittest.TestCase):
             path = Path(tmp) / "fixtures.json"
             with patch("dota2.fixtures.FIXTURES_PATH", path):
                 fixture, created = add_fixture(
-                    "Team Liquid", "Opponent",
-                    "2099-12-04T10:00:00Z", "BO3",
+                    "Team Liquid", "Opponent", "2099-12-04T10:00:00Z", "BO3",
                     "Tournament organiser", "https://example.com/schedule"
                 )
                 self.assertTrue(created)
