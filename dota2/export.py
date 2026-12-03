@@ -4,6 +4,8 @@ import json
 import os
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+from .identity import tracked_team_names
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -53,7 +55,7 @@ def build_analysis_bundle(output_dir=None, prompt_path=None, max_files_per_group
             "report_type": "DOTA2_CHATGPT_ANALYSIS_BUNDLE",
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
             "snapshot_captured_at_utc": snapshot.get("captured_at_utc"),
-            "target_teams": ["Team Yandex", "Team Liquid"],
+            "target_teams": tracked_team_names(),
             "bookmaker_data_used": False,
             "included_files": included,
             "excluded": [".env/API tokens", "SQLite runtime database", "unrelated repository files"],
