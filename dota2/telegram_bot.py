@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .collector import SnapshotCollector
 from .fixtures import add_fixture, read_fixtures, remove_fixture
+from .identity import canonical_team
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 
@@ -85,7 +86,6 @@ def _help():
         "/match MATCH_ID — подробный файл по конкретной карте\n"
         "/prompt — отправить инструкцию для анализа JSON в ChatGPT\n"
         "/status — состояние источников и решения\n"
-        "/prompt — прислать инструкцию для анализа JSON в ChatGPT\n"
         "/fixtures — подтверждённое вручную расписание\n"
         "/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL\n"
         "/removefixture ID — удалить расписание\n"
@@ -112,6 +112,69 @@ def _send_snapshot(chat_id):
     )
     send_document(chat_id, path, caption)
 
+
+
+def is_target_match_details(match):
+    if not isinstance(match, dict):
+        return False
+    return bool(
+        canonical_team(match.get("radiant_name"))
+        or canonical_team(match.get("dire_name"))
+    )
+
+
+def _send_match_details(chat_id, match_id):
+    if not str(match_id).isdigit():
+        send_message(chat_id, "Формат: /match 1234567890 — укажи числовой OpenDota match ID.")
+        return
+
+    result = fetch_match_details(int(match_id))
+    if result.get("status") != "OK" or not isinstance(result.get("match"), dict):
+        http_status = (result.get("meta") or {}).get("http_status")
+        send_message(chat_id, f"OpenDota не вернул детали матча {match_id}. HTTP: {http_status or 'unknown'}.")
+        return
+
+    match = result["match"]
+    if not is_target_match_details(match):
+        send_message(chat_id, "Этот матч не относится к Team Yandex или Team Liquid. Файл не отправлен.")
+        return
+
+    captured = datetime.now(timezone.utc).isoformat()
+    report = {
+        "schema_version": 1,
+        "report_type": "DOTA2_SINGLE_MAP_POSTMATCH_DETAILS",
+        "captured_at_utc": captured,
+        "source": "OpenDotaMatchDetails",
+        "source_meta": result.get("meta"),
+        "match_id": str(match.get("match_id") or match_id),
+        "teams": [match.get("radiant_name"), match.get("dire_name")],
+        "tracked_teams": [
+            name for name in (canonical_team(match.get("radiant_name")), canonical_team(match.get("dire_name")))
+            if name
+        ],
+        "match": match,
+        "bookmaker_data_used": False,
+        "decision": "NO_PICK",
+        "decision_reason": "This is a post-match evidence file, not a calibrated prediction.",
+    }
+    output = Path("dota2/output/maps")
+    output.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    path = output / f"map_{match_id}_{stamp}.json"
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    players = match.get("players") or []
+    purchases = sum(
+        len(player.get("purchase_log") or [])
+        for player in players if isinstance(player, dict)
+    )
+    caption = (
+        f"POST-MATCH MAP | {' — '.join(x for x in report['teams'] if x)}\\n"
+        f"Match ID: {match_id} | Duration: {match.get('duration')}s\\n"
+        f"Patch: {match.get('patch')} | Players: {len(players)} | Purchase events: {purchases}\\n"
+        "Decision: NO_PICK"
+    )
+    send_document(chat_id, path, caption)
 
 def _handle_message(message):
     chat_id = str((message.get("chat") or {}).get("id", ""))
@@ -150,6 +213,11 @@ def _handle_message(message):
             send_document(chat_id, path, "Последний сохранённый Dota 2 JSON-снимок.")
         else:
             send_message(chat_id, "Снимков пока нет. Используй /snapshot.")
+    elif command == "/match":
+        try:
+            _send_match_details(chat_id, args)
+        except Exception as exc:
+            send_message(chat_id, f"Не удалось получить детали карты: {type(exc).__name__}")
     elif command == "/prompt":
         path = Path("dota2/ANALYSIS_PROMPT.md")
         if path.exists():
