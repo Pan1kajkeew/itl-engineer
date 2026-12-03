@@ -1,43 +1,66 @@
 # Dota 2 Team Intelligence
 
-Отдельный аналитический контур для Team Yandex и Team Liquid.
+Отдельный аналитический контур для Team Yandex и Team Liquid. Другие команды используются только как соперники и контекст.
 
-## Источники и правила
-- OpenDota `/proMatches`: история профессиональных карт.
-- OpenDota `/live`: текущие live games, игровой таймер, счёт, net-worth lead и доступные поля игроков.
-- OpenDota `/matches/{match_id}`: post-match details, включая purchase logs, если replay уже обработан.
-- Букмекерские источники запрещены.
-- PandaScore не используется в этом betting-related процессе.
-- Будущее расписание серий добавляется в реестр только со ссылкой на источник. Серия и карта всегда хранятся раздельно.
+## Что делает система
+- Собирает историю профессиональных карт и текущую live-ленту из OpenDota.
+- Считает описательную форму на последних 20 картах и описательный Elo.
+- Хранит series fixtures отдельно от map records.
+- Отправляет JSON-снимки в Telegram по запросу и контрольные файлы по игровым таймингам.
+- Получает post-match match details по конкретному ID, включая purchase logs, если реплей уже обработан.
+- Сохраняет snapshots и deduplication state в SQLite и JSON.
+
+## Источники и ограничения
+- OpenDota /proMatches — профессиональные карты, результаты, команды, серия/турнир, время.
+- OpenDota /live — текущие live-состояния, игровой таймер, счёт, net-worth lead и доступные поля игроков.
+- OpenDota /matches/{match_id} — post-match details и purchase logs после обработки реплея.
+- Live /live не предоставляет гарантированную потоковую историю покупок предметов.
+- Live endpoint может не вернуть названия команд в строке матча; сборщик сопоставляет team ID с именами из proMatches.
+- Если timestamp неизвестен, возраст данных считается UNKNOWN. Если источник старше 60 секунд или сообщает задержку более 60 секунд, live signal запрещён.
+- Номер карты не придумывается: если источник не сообщает его, значение map_number остаётся null/unknown.
+- OpenDota /live может содержать не только турнирные матчи; система фильтрует Team Yandex и Team Liquid по известному team ID/имени.
+- Будущее расписание не публикуется OpenDota /proMatches. Fixtures вводятся через Telegram только с датой UTC и URL источника. Бот сохраняет ссылку, но сам не утверждает, что проверил страницу.
+- PandaScore не используется в этом betting-related pipeline. Букмекерские источники, линии, коэффициенты, implied probabilities, CLV и bookmaker EV запрещены.
 
 ## Telegram-команды
-- `/start`, `/help` — инструкция.
-- `/id` — numeric chat ID при настройке.
-- `/snapshot`, `/pull` — собрать JSON и отправить файл.
-- `/last` — отправить последний файл.
-- `/status` — состояние источников.
-- `/fixtures` — ручное расписание.
-- `/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL` — добавить серию.
-- `/removefixture ID` — удалить серию.
+- /start, /help — справка.
+- /id — показать numeric chat ID при настройке.
+- /snapshot или /pull — собрать полный JSON и отправить файл.
+- /last — повторно отправить последний полный JSON.
+- /status — состояние источников и решение.
+- /match MATCH_ID — отдельный файл post-match details по карте из последнего снимка.
+- /prompt — отправить текст инструкции для загрузки JSON в ChatGPT.
+- /fixtures — показать fixtures.
+- /addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL — добавить серию.
+- /removefixture ID — удалить fixture.
 
-## Настройка
-1. Создать Telegram-бота через @BotFather.
-2. Скопировать `.env.example` в `.env`.
-3. Указать `TELEGRAM_BOT_TOKEN`.
-4. Запустить `bash scripts/run_dota2_bot.sh`.
-5. Отправить боту `/start`, получить chat ID, добавить его в `TELEGRAM_ALLOWED_CHAT_IDS` и перезапустить процесс.
+## Жёсткие контрольные точки
+Перед серией: T−15, T−5 и T0. Проверка расписания выполняется локально каждые 5 секунд. Время серии хранится в UTC. Для T0 допускается окно ±30 секунд.
 
-## Данные и тайминг
-- `map_id` — OpenDota match ID отдельной карты.
-- `series_fixture_id` — ручная запись серии; не равна map ID.
-- `game_time_seconds` — игровой таймер текущей карты.
-- `source_updated_at` и `data_age_seconds` рассчитываются только по upstream timestamp. Неизвестный timestamp остаётся UNKNOWN.
-- Checkpoints: 0, 10, 15, 20, 29, 33, 40, 45, 50, 60 минут. Снимок для live-сигнала допускается при source freshness <=60 секунд и отставании checkpoint <=60 секунд.
-- Номер карты не вычисляется из предположений, если upstream его не сообщает.
-- Live endpoint не предоставляет полную live purchase log; покупки доступны в post-match details, если реплей обработан.
+Внутри карты: 0, 10, 15, 20, 29, 33, 40, 45, 50 и 60 минут игрового таймера. Live API опрашивается каждые 60 секунд в активном окне (от 15 минут до начала до 6 часов после начала), а вне активного окна — каждые 300 секунд. Снимок отправляется только если точка наблюдена с задержкой не более 60 секунд, timestamp известен и источник свежий. Пропущенные точки не отправляются задним числом.
 
-## Запуск и хранение
-Запускать как постоянно работающий процесс на VPS (systemd) или Android Termux. SQLite хранит dedup/checkpoint state; JSON snapshots сохраняются в `dota2/output`. Не запускайте несколько экземпляров бота с одним Telegram token одновременно.
+map_id — OpenDota match ID конкретной карты. series_fixture_id — отдельная fixture записи серии. Система не отождествляет их автоматически.
 
-## Модель
-Форма и Elo — описательные показатели, а не вероятности. Пока модель не прошла temporal holdout и калибровку, автоматический вывод — `NO_PICK`. После загрузки JSON в ChatGPT он анализируется с учётом source health, timestamps, состава, патча, соперника и игровых метрик.
+## Аналитика и решение
+- Форма — описательная частота побед в последнем окне, не вероятность будущей игры.
+- Elo — описательный рейтинг, не откалиброванная вероятность.
+- До temporal holdout, Brier/log-loss и calibration report автоматическое решение остаётся NO_PICK для серии и карты.
+- После получения JSON прикрепите его в ChatGPT вместе с текстом из /prompt. Файл сам по себе не передаётся в текущий чат автоматически.
+- Результат анализа должен отдельно описывать серию и карту, freshness, состав, патч, opponent, draft и игровые метрики, с объяснением причин.
+
+## Установка на VPS через Docker
+1. Создать Telegram-бота у @BotFather.
+2. На VPS клонировать репозиторий и перейти на feature/dota2-intelligence-bootstrap.
+3. Скопировать конфигурацию: cp .env.example .env, затем отредактировать .env.
+4. Указать TELEGRAM_BOT_TOKEN. Не отправляйте токен в ChatGPT и не коммитьте .env.
+5. Запустить docker compose up -d --build и проверить docker compose logs -f.
+6. Написать боту /start. Он покажет numeric chat ID. Добавить его в TELEGRAM_ALLOWED_CHAT_IDS, затем выполнить docker compose up -d --force-recreate.
+7. Добавить подтверждённую серию, например:
+/addfixture Team Yandex|Opponent|2026-12-03T16:00:00Z|BO3|Tournament site|https://example.com/schedule
+
+## Termux
+Нужны Python и Git. Запуск: cp .env.example .env, настроить .env, затем bash scripts/run_dota2_bot.sh.
+Отключите для Termux оптимизацию батареи и используйте wake lock. Android может остановить долгоживущий процесс; для надёжной работы расписания предпочтителен VPS с systemd или Docker Compose.
+
+## Текущая готовность модели
+Доступны описательная форма/Elo и post-match detail features. Полноценная live win-probability model не обучена и не откалибрована. Поэтому автоматический сигнал — NO_PICK, пока не появится достаточная выборка и честная проверка качества.
