@@ -116,6 +116,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(pre_match_checkpoint(5.0), 5)
         self.assertEqual(pre_match_checkpoint(0.0), 0)
         self.assertIsNone(pre_match_checkpoint(12.0))
+        self.assertEqual(pre_match_checkpoint(13.0), 15)
+        self.assertEqual(pre_match_checkpoint(7.5), 5)
+        self.assertIsNone(pre_match_checkpoint(11.0))
+        self.assertIsNone(pre_match_checkpoint(13.0, tolerance_seconds=30))
 
     def test_freshness_helpers(self):
         self.assertEqual(age_seconds("2026-12-03T10:00:00Z", "2026-12-03T10:00:30Z"), 30)
