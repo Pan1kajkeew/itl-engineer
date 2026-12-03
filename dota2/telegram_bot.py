@@ -23,6 +23,7 @@ from .identity import canonical_team, tracked_team_names, tracked_teams_by_tier
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
+from .store import Store
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -204,8 +205,13 @@ def _send_status(chat_id):
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
     q = data.get("data_quality", {})
+    store = Store()
+    telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
+    live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
     text = (
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
+        f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
+        f"Live monitor heartbeat: {live_heartbeat or 'UNKNOWN'}\n"
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
@@ -841,6 +847,7 @@ def run_bot():
         "| token is not logged."
     )
     initialize_auth()
+    worker_store = Store()
     live_thread = start_live_monitor(send_document, send_message, [])
     for chat_id in authorized_chat_ids():
         try:
@@ -857,6 +864,7 @@ def run_bot():
             if not live_thread.is_alive():
                 print("Live monitor thread stopped; restarting it.")
                 live_thread = start_live_monitor(send_document, send_message, [])
+            worker_store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
