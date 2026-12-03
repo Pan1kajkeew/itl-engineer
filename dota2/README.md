@@ -43,6 +43,40 @@
 - PandaScore series ID и game ID не отождествляются автоматически с OpenDota match_id.
 - Букмекерские источники, линии, коэффициенты, implied probabilities, CLV и bookmaker EV запрещены во всём проекте.
 
+## ChatGPT thread bridge (no API key)
+
+This bridge connects the GitHub collector, the ChatGPT scheduled monitor attached to the Dota analysis conversation, and Telegram delivery without an OpenAI API key.
+
+### Data flow
+
+1. The five-minute GitHub Actions collector publishes the latest successful evidence snapshot to branch `chatgpt-bridge-inbox`, file `bridge/latest.json`. The branch is force-updated as a rolling mailbox, so it contains only the latest snapshot rather than an ever-growing history.
+2. The ChatGPT monitor automation reads that file in its existing conversation context, compares it with the previous analysis in branch `chatgpt-bridge-outbox`, and performs the contextual analysis.
+3. When there is a material new event, the monitor updates `bridge/latest_analysis.json` on `chatgpt-bridge-outbox` with `status: "ready"`, a unique `analysis_id`, `source_snapshot_id`, `decision`, and a Telegram-safe `report_text`.
+4. On the next GitHub Actions cycle, the collector fetches that outbox file and sends the report to approved Telegram chat IDs. Per-chat delivery progress is saved in the encrypted runtime SQLite artifact to prevent duplicate delivery after retries.
+
+### Outbox JSON contract
+
+- `status` must be `ready`; `empty` or `no_update` is never delivered.
+- `analysis_id` must be unique for each material analysis.
+- `source_snapshot_id` must identify the exact evidence snapshot used.
+- `report_text` is plain text and is split safely under Telegram message limits.
+- Reports are sent only to users whose Telegram account is approved in the existing access database.
+
+### Important limitations and privacy
+
+- The ChatGPT scheduled monitor is hourly, not event-triggered. GitHub collects every five minutes, but GPT analysis and report delivery can be delayed by up to roughly an hour plus GitHub scheduler delay. This is not a 30-second live AI loop.
+- The bridge does not call OpenAI API and does not require an API key. It uses the connected ChatGPT/GitHub integration in the scheduled monitor's existing conversation.
+- The repository is public. Both bridge branches and their match-analysis payloads are therefore public. Never put bot tokens, phone numbers, Telegram chat IDs, private user data, or other secrets in either branch.
+- Bookmaker odds, lines, and market feeds are not used. Numeric win probabilities remain disabled until a model has been trained and validated on a time-separated dataset.
+- Telegram Serverless is not required for this first report-delivery bridge. GitHub Actions sends the approved reports via the existing Telegram Bot API integration. Serverless can be added later for cloud-hosted command handling after Telegram grants access.
+
+### Current bridge files
+
+- Input: `chatgpt-bridge-inbox:bridge/latest.json`
+- Output: `chatgpt-bridge-outbox:bridge/latest_analysis.json`
+- Delivery implementation: `dota2/bridge_delivery.py`
+- Collector workflow: `.github/workflows/dota2-five-minute.yml`
+
 ## Telegram: меню и кнопки
 
 После авторизации команда `/start` или `/panel` открывает inline-панель:
