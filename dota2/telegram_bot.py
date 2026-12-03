@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .collector import SnapshotCollector
-from .fixtures import add_fixture, read_fixtures, remove_fixture
+from .fixtures import add_fixture, read_fixtures, remove_fixture, upcoming_fixtures
 from .identity import canonical_team
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
@@ -261,7 +261,7 @@ def _handle_message(message):
         else:
             send_message(chat_id, f"Расписание синхронизировано. Найдено: {result.get('matches_seen', 0)}; добавлено: {result.get('created', 0)}; обновлено: {result.get('updated', 0)}; удалено устаревших: {result.get('removed', 0)}.")
     elif command == "/fixtures":
-        fixtures = read_fixtures()
+        fixtures = upcoming_fixtures(hours=24 * 7)
         if not fixtures:
             send_message(chat_id, "Нет подтверждённых fixtures. Добавь расписание через /addfixture и ссылку на источник.")
         else:
