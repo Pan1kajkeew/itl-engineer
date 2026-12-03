@@ -1,8 +1,13 @@
 import unittest
+import os
+from datetime import datetime, timedelta, timezone
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from dota2.analysis import build_elo, build_form
 from dota2.identity import canonical_team, tracked_team_names, tracked_teams_by_tier
 from dota2.telegram_bot import _main_keyboard
+from dota2.store import Store
 
 
 class TeamConfigTests(unittest.TestCase):
@@ -39,6 +44,37 @@ class TeamConfigTests(unittest.TestCase):
         self.assertEqual(form["Team Spirit"]["wins"], 1)
         self.assertEqual(form["PARIVISION"]["losses"], 1)
         self.assertIn("Aurora Gaming", form)
+
+    def test_store_prunes_old_snapshots_and_sent_events(self):
+        with TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {"DATA_DIR": temp}):
+                store = Store()
+                now = datetime.now(timezone.utc)
+                for index in range(30):
+                    stamp = (now - timedelta(minutes=30-index)).isoformat()
+                    store.save_snapshot(
+                        {
+                            "snapshot_id": f"snapshot-{index}",
+                            "captured_at_utc": stamp,
+                        },
+                        f"snapshot-{index}.json",
+                    )
+                old_event = (now - timedelta(days=120)).isoformat()
+                new_event = now.isoformat()
+                store.mark_event_once("old-event", old_event)
+                store.mark_event_once("new-event", new_event)
+                store.prune_history(snapshot_limit=24, event_retention_days=90)
+                with store.connect() as db:
+                    snapshot_count = db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
+                    old_exists = db.execute(
+                        "SELECT 1 FROM sent_events WHERE event_key='old-event'"
+                    ).fetchone()
+                    new_exists = db.execute(
+                        "SELECT 1 FROM sent_events WHERE event_key='new-event'"
+                    ).fetchone()
+                self.assertEqual(snapshot_count, 24)
+                self.assertIsNone(old_exists)
+                self.assertIsNotNone(new_exists)
 
     def test_inline_keyboard_exposes_user_and_admin_actions(self):
         user_menu = _main_keyboard(admin=False)
