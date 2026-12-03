@@ -34,14 +34,14 @@ jobs:
 
       - name: Validate required secrets
         env:
-          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
-          BOOTSTRAP_ADMIN_PHONE: \${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
-          PANDASCORE_TOKEN: \${{ secrets.PANDASCORE_TOKEN }}
-          DOTA2_STATE_KEY: \${{ secrets.DOTA2_STATE_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
+          PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
+          DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
         run: |
           set -euo pipefail
           for name in TELEGRAM_BOT_TOKEN BOOTSTRAP_ADMIN_PHONE PANDASCORE_TOKEN DOTA2_STATE_KEY; do
-            if [ -z "\${!name:-}" ]; then
+            if [ -z "${!name:-}" ]; then
               echo "::error::Missing GitHub Actions secret: $name"
               exit 1
             fi
@@ -49,12 +49,12 @@ jobs:
 
       - name: Collect matches, process Telegram commands and send event files
         env:
-          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
-          BOOTSTRAP_ADMIN_PHONE: \${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
-          PANDASCORE_TOKEN: \${{ secrets.PANDASCORE_TOKEN }}
-          DOTA2_STATE_KEY: \${{ secrets.DOTA2_STATE_KEY }}
-          GITHUB_TOKEN: \${{ github.token }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
+          PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
+          DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           DATA_DIR: data/runtime
           OUTPUT_DIR: dota2/output
           FIXTURES_PATH: data/runtime/fixtures.json
