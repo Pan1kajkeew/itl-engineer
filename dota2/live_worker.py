@@ -63,7 +63,7 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     now = datetime.now(timezone.utc)
     event_key = f"prematch:{fixture['id']}:{checkpoint}"
     captured = now.isoformat()
-    if not store.mark_event_once(event_key, captured):
+    if store.event_was_sent(event_key):
         return
     payload = {
         "schema_version": 1,
@@ -85,11 +85,15 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
         f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\n"
         f"Source: {fixture.get('source_name')} (link supplied, not fetched by bot)"
     )
+    delivered = False
     for chat_id in chat_ids:
         try:
             send_document(chat_id, path, caption)
+            delivered = True
         except Exception as exc:
             print("Prematch document delivery failed:", type(exc).__name__)
+    if delivered:
+        store.mark_event_once(event_key, captured)
 
 
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
@@ -136,11 +140,9 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                     if lag < 0 or lag > 60:
                         continue
                     event_key = f"{match_id}:{checkpoint}"
-                    if not store.mark_event_once("live:" + event_key, captured):
+                    if store.event_was_sent("live:" + event_key):
                         sent.add(checkpoint)
                         continue
-                    sent.add(checkpoint)
-                    store.set_state(state_key, sorted(sent))
                     path, payload = _write_checkpoint(
                         game, checkpoint, lag, source.get("meta")
                     )
@@ -152,11 +154,17 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                             f"(lag {lag}s)\nFreshness: {payload['freshness']} "
                             f"(age {payload['data_age_seconds']}s)\nDecision: NO_PICK"
                         )
+                        delivered = False
                         for chat_id in chat_ids:
                             try:
                                 send_document(chat_id, path, caption)
+                                delivered = True
                             except Exception as exc:
                                 print("Telegram document delivery failed:", type(exc).__name__)
+                        if delivered:
+                            store.mark_event_once("live:" + event_key, captured)
+                            sent.add(checkpoint)
+                            store.set_state(state_key, sorted(sent))
                     else:
                         print(
                             f"Checkpoint not sent as a live signal: match={match_id}, "
