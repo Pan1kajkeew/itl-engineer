@@ -574,6 +574,7 @@ def poll_telegram_updates(store: Store) -> int:
         if len(updates) < 100:
             break
 
+    store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
     print("TELEGRAM UPDATES PROCESSED:", processed)
     return processed
 
