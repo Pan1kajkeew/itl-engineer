@@ -25,7 +25,13 @@ def _fetch_page(path: str, page: int, per_page: int, token: str):
         return payload, response.status
 
 
-def _fetch(path: str, per_page: int = 100, max_pages: int = 5) -> dict:
+def _fetch(path: str, per_page: int = 100, max_pages: int | None = None) -> dict:
+    if max_pages is None:
+        try:
+            max_pages = int(os.getenv("PANDASCORE_MAX_PAGES", "2"))
+        except ValueError:
+            max_pages = 2
+    max_pages = min(max(int(max_pages), 1), 5)
     token = os.getenv("PANDASCORE_TOKEN", "").strip()
     fetched = datetime.now(timezone.utc).isoformat()
     if not token:

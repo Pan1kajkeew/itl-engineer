@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import time
 import urllib.parse
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from .collector import SnapshotCollector
 from .fixtures import add_fixture, read_fixtures, remove_fixture, upcoming_fixtures
+from .export import build_analysis_bundle
 from .identity import canonical_team
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
@@ -60,8 +62,9 @@ def send_document(chat_id, path, caption):
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode()
         )
     file_path = Path(path)
+    mime_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
     chunks.append(
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{file_path.name}\"\r\nContent-Type: application/json\r\n\r\n".encode()
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{file_path.name}\"\r\nContent-Type: {mime_type}\r\n\r\n".encode()
     )
     chunks.extend([file_path.read_bytes(), b"\r\n", f"--{boundary}--\r\n".encode()])
     request = urllib.request.Request(
@@ -94,11 +97,12 @@ def _help():
     return (
         "Dota 2 Team Intelligence\n"
         "/snapshot или /pull — собрать и отправить JSON-снимок\n"
+        "/bundle — ZIP с последним снимком и свежими checkpoint-файлами для ChatGPT\n"
         "/last — отправить последний снимок\n"
         "/match MATCH_ID — подробный файл по конкретной карте\n"
         "/prompt — отправить инструкцию для анализа JSON в ChatGPT\n"
         "/status — состояние источников и решения\n"
-        "/fixtures — список расписания\n"
+        "/fixtures или /schedule — список расписания\n"
         "/sync — обновить расписание из PandaScore\n"
         "/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL\n"
         "/removefixture ID — удалить расписание\n"
@@ -126,6 +130,19 @@ def _send_snapshot(chat_id):
     send_document(chat_id, path, caption)
 
 
+
+
+def _send_bundle(chat_id):
+    if not _latest_snapshot():
+        SnapshotCollector().build()
+    path, manifest = build_analysis_bundle()
+    caption = (
+        "Dota 2 analysis bundle\n"
+        f"Snapshot: {manifest.get('snapshot_captured_at_utc')}\n"
+        f"Files: {len(manifest.get('included_files', []))}\n"
+        "Contains JSON evidence and analysis prompt; excludes tokens and SQLite."
+    )
+    send_document(chat_id, path, caption)
 
 def is_target_match_details(match):
     if not isinstance(match, dict):
@@ -220,6 +237,11 @@ def _handle_message(message):
             _send_snapshot(chat_id)
         except Exception as exc:
             send_message(chat_id, f"Сбор снимка завершился ошибкой: {type(exc).__name__}")
+    elif command == "/bundle":
+        try:
+            _send_bundle(chat_id)
+        except Exception as exc:
+            send_message(chat_id, f"Не удалось собрать ZIP-пакет: {type(exc).__name__}")
     elif command == "/last":
         path = _latest_snapshot()
         if path:
@@ -257,11 +279,13 @@ def _handle_message(message):
         result = sync_pandascore_fixtures()
         if result.get("status") == "SKIPPED_NO_TOKEN":
             send_message(chat_id, "PandaScore не подключён: добавь PANDASCORE_TOKEN в .env и перезапусти контейнер. Ручные fixtures продолжают работать.")
+        elif result.get("status") == "PARTIAL":
+            send_message(chat_id, "PandaScore ответил частично. Старое расписание сохранено; повтори /sync позже.")
         elif result.get("status") != "OK":
             send_message(chat_id, "Не удалось обновить расписание из PandaScore. Проверь токен, тариф и доступность API.")
         else:
             send_message(chat_id, f"Расписание синхронизировано. Найдено: {result.get('matches_seen', 0)}; добавлено: {result.get('created', 0)}; обновлено: {result.get('updated', 0)}; удалено устаревших: {result.get('removed', 0)}.")
-    elif command == "/fixtures":
+    elif command in ("/fixtures", "/schedule"):
         fixtures = upcoming_fixtures(hours=24 * 7)
         if not fixtures:
             send_message(chat_id, "Нет подтверждённых fixtures. Добавь расписание через /addfixture и ссылку на источник.")
@@ -303,6 +327,20 @@ def run_bot():
     try:
         telegram_call("deleteWebhook", {"drop_pending_updates": "false"})
         identity = telegram_call("getMe")
+        try:
+            telegram_call("setMyCommands", {"commands": json.dumps([
+                {"command": "snapshot", "description": "Собрать свежий JSON-снимок"},
+                {"command": "bundle", "description": "ZIP-пакет для анализа в ChatGPT"},
+                {"command": "last", "description": "Последний сохранённый снимок"},
+                {"command": "status", "description": "Состояние источников"},
+                {"command": "schedule", "description": "Расписание целевых серий"},
+                {"command": "sync", "description": "Обновить расписание"},
+                {"command": "match", "description": "Post-match details по match ID"},
+                {"command": "prompt", "description": "Инструкция анализа для ChatGPT"},
+                {"command": "id", "description": "Показать chat ID"},
+            ], ensure_ascii=False)})
+        except Exception as command_error:
+            print("Telegram command menu setup failed:", type(command_error).__name__)
     except Exception as exc:
         raise SystemExit(f"Telegram startup check failed: {type(exc).__name__}") from exc
 

@@ -120,8 +120,8 @@ class SnapshotCollector:
             "bookmaker_data_used": False,
             "source_policy": {
                 "bookmaker_sources_allowed": False,
-                "sources": ["OpenDotaProMatches", "OpenDotaLive", "OpenDotaMatchDetails"],
-                "future_schedule_policy": "Only user-supplied fixtures with a source URL are treated as scheduled.",
+                "sources": ["OpenDotaProMatches", "OpenDotaLive", "OpenDotaMatchDetails", "PandaScoreFixturesOnly"],
+                "future_schedule_policy": "PandaScore fixtures and user-supplied UTC fixtures; PandaScore is not a map-statistics or prediction source.",
             },
             "source_health": {
                 "OpenDotaProMatches": {

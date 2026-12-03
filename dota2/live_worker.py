@@ -15,7 +15,7 @@ from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
 from .schedule import sync_pandascore_fixtures
 
-DEFAULT_INTERVAL = 60
+DEFAULT_INTERVAL = 30
 
 
 def _write_checkpoint(game, checkpoint, lag, source_meta):
@@ -170,16 +170,16 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
 
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
-    idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "60"))
+    idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
     store = Store()
     print(
         f"OpenDota live monitor started; active poll={interval}s, "
-        f"idle poll={idle_interval}s"
+        f"idle poll={idle_interval}s, PandaScore refresh={schedule_sync_interval}s"
     )
     last_live_poll = 0.0
     active_live_until = 0.0
     last_schedule_sync = 0.0
-    schedule_sync_interval = int(os.getenv('PANDASCORE_REFRESH_SECONDS', '600'))
+    schedule_sync_interval = max(30, int(os.getenv('PANDASCORE_REFRESH_SECONDS', '30')))
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
         # Bootstrap team names for live rows that expose IDs but omit names.
@@ -225,8 +225,8 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                         _send_prematch_map_checkpoint(
                             fixture, game, map_checkpoint, send_document, chat_ids, store
                         )
-                # Poll the live endpoint at 60s only from 15 minutes before
-                # start through 6 hours after start; otherwise use idle cadence.
+                # Poll the live endpoint more often from 15 minutes before
+                # a scheduled series through 6 hours after its scheduled start.
                 if -6 * 3600 <= seconds_until_start <= 15 * 60:
                     active_fixture_window = True
 
