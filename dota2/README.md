@@ -92,6 +92,8 @@ Blueprint находится в корне репозитория: `render.yaml`
 - Периодический полный snapshot / post-match sweep — раз в 300 секунд.
 - PandaScore schedule refresh — раз в 300 секунд.
 - SQLite, Telegram offset, fixtures, inbox и output-файлы размещаются под `/app/data` на постоянном диске.
+- `/status` показывает timestamps heartbeat Telegram polling и live monitor; Telegram heartbeat обновляется при каждом успешном polling cycle, live heartbeat — не реже раза в минуту.
+- Хранилище ограничено retention: до 288 последних snapshot-записей в SQLite и JSON-файлах, старые event/bundle файлы удаляются через 14 дней, старые sent-event rows — через 90 дней.
 - На старте бот устанавливает команды Telegram и публикует inline-меню для уже авторизованных пользователей.
 - Владелец Telegram `getUpdates` должен быть ровно один. Не запускай второй long-polling экземпляр с тем же токеном.
 
