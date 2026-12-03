@@ -18,14 +18,20 @@ function render() {
         <h2 style="margin-bottom: 5px;">Добрый день, Инженер</h2>
         <p style="color: var(--text-muted); margin: 0;">Готовы к новому выезду?</p>
       </div>
-      
+      ${DB.currentVisit && DB.currentVisit.store ? `
+        <div class="card" style="border-color: var(--accent);">
+          <h3 style="margin-top:0;">Незавершённый выезд</h3>
+          <div class="addr-main">${DB.currentVisit.store.address}</div>
+          <p style="color:var(--text-muted);font-size:12px;">Черновик сохранён на устройстве</p>
+          <button class="btn-primary" onclick="resumeChecklist()">Продолжить выезд</button>
+        </div>
+      ` : ''}
       <div class="card" style="text-align: center; padding: 40px 20px; border: none; background: linear-gradient(135deg, #0b3c5d 0%, #1d5a85 100%); color: white;">
         <div style="font-size: 48px; margin-bottom: 20px;">📋</div>
         <h3 style="margin-top: 0; color: white; font-size: 20px;">Новый выезд</h3>
         <p style="opacity: 0.8; margin-bottom: 24px;">Начните проверку оборудования</p>
         <button class="btn-primary" style="background: white; color: var(--primary); box-shadow: 0 4px 15px rgba(0,0,0,0.2);" onclick="go('new')">Начать сейчас</button>
       </div>
-
       <div class="card" style="display: flex; align-items: center; gap: 15px; cursor: pointer; margin-top: 20px;" onclick="go('visits')">
         <div style="font-size: 24px; background: #f1f5f9; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 12px;">🕒</div>
         <div style="flex: 1;">
@@ -142,6 +148,11 @@ function handleAddressInput(val) {
 
 // Global function for address selection
 window.selectStore = function(id) {
+  if (DB.currentVisit && DB.currentVisit.store &&
+      Array.isArray(DB.currentVisit.checklist) && DB.currentVisit.checklist.length > 0) {
+    alert('Сначала продолжите или завершите текущий выезд. Черновик уже сохранён.');
+    return;
+  }
   const store = STORES.find(s => s.id === id);
   if (!store) return;
 
@@ -151,7 +162,8 @@ window.selectStore = function(id) {
   document.getElementById('zone').innerText = store.zone;
   document.getElementById('network').innerText = store.network;
   document.getElementById('address-list').innerHTML = '';
-  
+  save();
+
   const btn = document.getElementById('start-btn');
   if (btn) {
     btn.style.opacity = '1';
@@ -167,10 +179,19 @@ async function startChecklist() {
   
   await loadEquipment();
   
-  DB.currentVisit.startedAt = new Date().toISOString();
+  DB.currentVisit.startedAt = DB.currentVisit.startedAt || new Date().toISOString();
   DB.currentVisit.status = 'draft';
-  DB.currentVisit.checklist = [];
-  
+  if (!Array.isArray(DB.currentVisit.checklist)) DB.currentVisit.checklist = [];
+  save();
+  go('checklist');
+}
+
+async function resumeChecklist() {
+  if (!DB.currentVisit || !DB.currentVisit.store) {
+    alert('Сохранённый черновик не найден');
+    return;
+  }
+  await loadEquipment();
   go('checklist');
 }
 
