@@ -1,6 +1,12 @@
 name: Dota 2 five-minute collector and Telegram delivery
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/dota2-five-minute.yml'
+      - 'dota2/**'
+      - 'requirements-dota2.txt'
   schedule:
     # Offset from minute 0 to reduce scheduler congestion at the top of the hour.
     - cron: "2-59/5 * * * *"
