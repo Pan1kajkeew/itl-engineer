@@ -83,7 +83,7 @@ class LiveEngineTests(unittest.TestCase):
     def test_confirmation_must_be_within_three_to_fifteen_minutes(self):
         result = assess_live_game(
             live_game(),
-            previous_state(captured_at_utc="2026-12-03T16:50:00+00:00"),
+            previous_state(captured_at_utc="2026-12-03T16:44:00+00:00"),
         )
         self.assertEqual(result["status"], "WAIT")
 

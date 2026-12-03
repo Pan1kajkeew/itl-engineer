@@ -87,8 +87,21 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
             "User-Agent": "ITL-Dota2-GitHub-Scheduler/1.0",
         },
     )
-    with _GITHUB_OPENER.open(request, timeout=60) as response:
-        return response.read()
+    last_error = None
+    for attempt in range(3):
+        try:
+            with _GITHUB_OPENER.open(request, timeout=60) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code < 500 or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            last_error = exc
+            if attempt == 2:
+                raise
+        time.sleep(1.0 * (attempt + 1))
+    raise RuntimeError("GitHub request failed after transient retries") from last_error
 
 
 def restore_runtime_state() -> bool:
