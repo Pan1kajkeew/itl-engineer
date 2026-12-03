@@ -30,6 +30,12 @@ def age_seconds(source_updated_at, captured_at):
 
 
 def freshness_status(source_updated_at, captured_at, stale_after=60):
+    source = parse_time(source_updated_at)
+    captured = parse_time(captured_at)
+    if source is None or captured is None:
+        return "UNKNOWN"
+    if (source - captured).total_seconds() > 5:
+        return "FUTURE_TIMESTAMP"
     age = age_seconds(source_updated_at, captured_at)
     if age is None:
         return "UNKNOWN"
