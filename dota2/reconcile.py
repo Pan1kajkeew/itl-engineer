@@ -33,15 +33,18 @@ def opendota_teams(match):
 
 
 def pandascore_winner(match):
-    opponents = match.get("opponents") or []
-    scores = []
-    for item in opponents:
+    team_names = {}
+    for item in match.get("opponents") or []:
         opponent = item.get("opponent") or {}
-        result = item.get("result") or {}
+        team_id = opponent.get("id")
+        if team_id is not None:
+            team_names[team_id] = canonical_team(opponent.get("name"))
+    scores = []
+    for result in match.get("results") or []:
+        team_id = result.get("team_id")
         score = result.get("score")
-        if score is None:
-            continue
-        scores.append((canonical_team(opponent.get("name")), score))
+        if team_id in team_names and score is not None:
+            scores.append((team_names[team_id], score))
     if len(scores) != 2 or scores[0][1] == scores[1][1]:
         return None
     return max(scores, key=lambda x: x[1])[0]
