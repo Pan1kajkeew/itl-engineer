@@ -73,8 +73,12 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                     continue
                 state_key = f"live-checkpoints:{match_id}"
                 sent = set(store.get_state(state_key, []))
-                for checkpoint in due_game_checkpoints(seconds, sent):
+                if not game.get("signal_eligible"):
+                    continue
+                for checkpoint in due_game_checkpoints(seconds, sent, max_lag_seconds=60):
                     lag = int(seconds - checkpoint * 60)
+                    if lag < 0 or lag > 60:
+                        continue
                     event_key = f"{match_id}:{checkpoint}"
                     if not store.mark_event_once("live:" + event_key, captured):
                         sent.add(checkpoint)
