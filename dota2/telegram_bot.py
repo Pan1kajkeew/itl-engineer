@@ -872,7 +872,7 @@ def run_bot():
         except Exception as exc:
             print("Startup panel delivery failed:", type(exc).__name__)
     offset = _load_offset()
-    while True:
+    while not STOP_EVENT.is_set():
         try:
             if not live_thread.is_alive():
                 print("Live monitor thread stopped; restarting it.")
@@ -903,6 +903,8 @@ def run_bot():
                         except Exception:
                             pass
                 _save_offset(offset)
+                if STOP_EVENT.is_set():
+                    break
         except KeyboardInterrupt:
             STOP_EVENT.set()
             break
