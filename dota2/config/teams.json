@@ -1,7 +1,71 @@
 {
   "teams": [
-    {"name": "Team Yandex", "aliases": ["Team Yandex", "Yandex"]},
-    {"name": "Team Liquid", "aliases": ["Team Liquid", "Liquid"]}
+    {
+      "name": "Team Yandex",
+      "tier": "core",
+      "aliases": [
+        "Team Yandex",
+        "Yandex"
+      ]
+    },
+    {
+      "name": "Team Liquid",
+      "tier": "core",
+      "aliases": [
+        "Team Liquid",
+        "Liquid"
+      ]
+    },
+    {
+      "name": "Team Spirit",
+      "tier": "core",
+      "aliases": [
+        "Team Spirit",
+        "Spirit"
+      ]
+    },
+    {
+      "name": "PARIVISION",
+      "tier": "core",
+      "aliases": [
+        "PARIVISION",
+        "Parivision",
+        "PARI"
+      ]
+    },
+    {
+      "name": "1win Team",
+      "tier": "extended",
+      "aliases": [
+        "1win Team",
+        "1win",
+        "1win team"
+      ]
+    },
+    {
+      "name": "Aurora Gaming",
+      "tier": "extended",
+      "aliases": [
+        "Aurora Gaming",
+        "Aurora"
+      ]
+    },
+    {
+      "name": "LGD Gaming",
+      "tier": "extended",
+      "aliases": [
+        "LGD Gaming",
+        "LGD"
+      ]
+    },
+    {
+      "name": "GamerLegion",
+      "tier": "extended",
+      "aliases": [
+        "GamerLegion",
+        "Gamer Legion"
+      ]
+    }
   ],
   "bookmaker_sources_allowed": false
 }
