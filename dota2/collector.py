@@ -15,6 +15,7 @@ from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
+from .schedule import sync_pandascore_fixtures
 
 
 def _team_history(matches):
@@ -94,6 +95,7 @@ class SnapshotCollector:
         live_games = tracked_live_games(
             live_source, captured, self.stale_after, team_id_to_name
         )
+        schedule_sync = sync_pandascore_fixtures()
         fixtures = upcoming_fixtures(hours=72)
         live_links = build_live_map_links(live_games, maps)
         fixture_candidates = build_fixture_map_candidates(fixtures, maps)
@@ -132,6 +134,7 @@ class SnapshotCollector:
                     "meta": live_source.get("meta"),
                     "records_received": len(live_source.get("matches", [])),
                 },
+                "PandaScoreSchedule": schedule_sync,
                 "OpenDotaMatchDetails": {
                     "requested": len(detail_payloads),
                     "successful": sum(x.get("status") == "OK" for x in detail_payloads),
