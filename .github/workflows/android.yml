@@ -3,8 +3,24 @@ name: Build ITL Engineer (Release)
 on:
   push:
     branches: [ main, feature/dota2-intelligence-bootstrap ]
+    paths:
+      - 'dist/**'
+      - 'data/**'
+      - 'android/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - '.github/workflows/android.yml'
   pull_request:
     branches: [ main ]
+    paths:
+      - 'dist/**'
+      - 'data/**'
+      - 'android/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,22 +36,19 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Validate JavaScript
+      - name: Validate JavaScript and catalogs
         run: npm test
-
-      - name: Test Dota 2 data quality
-        run: python -m unittest discover -s dota2/tests -v
 
       - name: Build web assets
         run: npm run build
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
