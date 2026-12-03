@@ -35,7 +35,7 @@ def _response_text(payload: dict) -> str:
         for content in item.get("content") or []:
             if content.get("type") in {"output_text", "text"} and content.get("text"):
                 parts.append(content["text"])
-    return "\\n".join(parts).strip()
+    return "\n".join(parts).strip()
 
 
 def _load_ledger(store: Store, now: datetime):
@@ -169,9 +169,9 @@ def analyze_live_games(snapshot: dict, store: Store, recipients: list[str]) -> i
                     send_message(
                         chat_id,
                         "🤖 GPT LIVE · " + str(game.get("radiant_team")) + " — " + str(game.get("dire_team"))
-                        + f"\\nМатч: {match_id} · возраст данных: {age} сек\\n"
-                        + report + f"\\n\\nМодель: {MODEL} · стоимость запроса: ${actual_cost:.6f}"
-                        + "\\nАналитический сигнал, не автоматическая ставка.",
+                        + f"\nМатч: {match_id} · возраст данных: {age} сек\n"
+                        + report + f"\n\nМодель: {MODEL} · стоимость запроса: ${actual_cost:.6f}"
+                        + "\nАналитический сигнал, не автоматическая ставка.",
                     )
                     sent += 1
                 except Exception as exc:
