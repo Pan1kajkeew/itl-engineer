@@ -4,6 +4,7 @@ import io
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -80,13 +81,13 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
 
 
 def restore_runtime_state() -> bool:
-    """Restore the latest encrypted runtime artifact from a previous Actions run."""
+    """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
     if not REPOSITORY:
         raise RuntimeError("GITHUB_REPOSITORY is not configured")
 
-    Fernet(STATE_KEY.encode("ascii"))  # Validate key before doing any work.
+    cipher = Fernet(STATE_KEY.encode("ascii"))  # Validate key before doing any work.
     api = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts?per_page=100"
     try:
         payload = json.loads(_github_request(api).decode("utf-8"))
@@ -101,45 +102,76 @@ def restore_runtime_state() -> bool:
         print("RUNTIME STATE: first run; no previous artifact")
         return False
 
-    artifact = max(artifacts, key=lambda x: x.get("created_at") or "")
-    artifact_id = artifact.get("id")
-    if not artifact_id:
-        raise RuntimeError("Latest runtime artifact has no id")
+    required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    selected_artifact = None
+    restored_files = None
+    last_error = None
 
-    archive_bytes = _github_request(
-        f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip",
-        accept="application/vnd.github+json",
-    )
-    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
-        members = [x for x in outer.namelist() if x.endswith("runtime-state.enc")]
-        if len(members) != 1:
-            raise RuntimeError("Runtime artifact does not contain exactly one encrypted state file")
-        encrypted = outer.read(members[0])
+    # A prior failed run may have uploaded an empty encrypted archive. Skip
+    # incomplete artifacts and fall back to the newest complete state snapshot.
+    for artifact in sorted(
+        artifacts,
+        key=lambda item: item.get("created_at") or "",
+        reverse=True,
+    ):
+        artifact_id = artifact.get("id")
+        if not artifact_id:
+            continue
+        try:
+            archive_bytes = _github_request(
+                f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip",
+                accept="application/vnd.github+json",
+            )
+            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
+                members = [name for name in outer.namelist() if name.endswith("runtime-state.enc")]
+                if len(members) != 1:
+                    raise RuntimeError("Artifact does not contain exactly one encrypted state file")
+                encrypted = outer.read(members[0])
 
-    try:
-        plain = Fernet(STATE_KEY.encode("ascii")).decrypt(encrypted)
-    except Exception as exc:
-        raise RuntimeError("Cannot decrypt runtime state; check DOTA2_STATE_KEY") from exc
+            plain = cipher.decrypt(encrypted)
+            with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                available = set(archive.namelist())
+                missing = required_members - available
+                if missing:
+                    raise RuntimeError(
+                        "Encrypted runtime archive is incomplete; missing: "
+                        + ", ".join(sorted(missing))
+                    )
+                restored_files = {name: archive.read(name) for name in required_members}
+
+            selected_artifact = artifact
+            break
+        except Exception as exc:
+            last_error = exc
+            print(
+                "RUNTIME STATE ARTIFACT SKIPPED:",
+                artifact_id,
+                "|",
+                type(exc).__name__,
+            )
+            # Authentication/permission failures apply to every artifact;
+            # do not silently fall back to an older snapshot in that case.
+            if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403):
+                raise RuntimeError("GitHub denied access to the runtime artifact") from exc
+
+    if selected_artifact is None or restored_files is None:
+        raise RuntimeError("No complete, decryptable runtime state artifact is available") from last_error
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(plain)) as archive:
-        allowed = {
-            "dota2.sqlite3": DB_PATH,
-            "fixtures.json": FIXTURES_PATH,
-            "latest.json": LATEST_PATH,
-        }
-        for name in archive.namelist():
-            if name not in allowed:
-                continue
-            target = allowed[name]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(name))
+    destinations = {
+        "dota2.sqlite3": DB_PATH,
+        "fixtures.json": FIXTURES_PATH,
+        "latest.json": LATEST_PATH,
+    }
+    for name, target in destinations.items():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(restored_files[name])
 
     print(
         "RUNTIME STATE RESTORED:",
-        artifact_id,
+        selected_artifact.get("id"),
         "| created:",
-        artifact.get("created_at"),
+        selected_artifact.get("created_at"),
     )
     return True
 
@@ -571,18 +603,26 @@ def run_cycle() -> dict:
 
 def main():
     error = None
+    cycle_succeeded = False
     try:
         run_cycle()
+        cycle_succeeded = True
     except Exception as exc:
         error = exc
         print("GITHUB SCHEDULER ERROR:", type(exc).__name__, str(exc)[:300])
-    finally:
+
+    if cycle_succeeded:
         try:
             save_runtime_state()
         except Exception as state_exc:
             print("RUNTIME STATE SAVE ERROR:", type(state_exc).__name__)
             if error is None:
                 error = state_exc
+    else:
+        # Keep the last known-good artifact. Never replace it with an empty
+        # or partial state archive after a failed restore/collection cycle.
+        print("RUNTIME STATE SAVE SKIPPED: cycle failed; last good artifact preserved")
+
     if error is not None:
         raise error
 
