@@ -5,6 +5,8 @@ import json
 import re
 import mimetypes
 import os
+import signal
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -36,6 +38,13 @@ ALLOWED_CHAT_IDS = {
 }
 OFFSET_FILE = Path(os.getenv("TELEGRAM_OFFSET_FILE", str(Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "telegram_offset.json")))
 API = "https://api.telegram.org/bot{token}/{method}"
+
+STOP_EVENT = threading.Event()
+
+
+def _request_shutdown(signum, frame):
+    print("Telegram bot shutdown requested:", signum)
+    STOP_EVENT.set()
 
 
 def _api_url(method):
@@ -813,6 +822,10 @@ def run_bot():
     if not BOT_TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
 
+    STOP_EVENT.clear()
+    signal.signal(signal.SIGTERM, _request_shutdown)
+    signal.signal(signal.SIGINT, _request_shutdown)
+
     # Long polling and an active webhook cannot be used simultaneously.
     # Preserve pending updates so commands sent during a restart are not discarded.
     try:
@@ -891,11 +904,16 @@ def run_bot():
                             pass
                 _save_offset(offset)
         except KeyboardInterrupt:
-            raise
+            STOP_EVENT.set()
+            break
         except Exception as exc:
+            if STOP_EVENT.is_set():
+                break
             code = getattr(exc, "code", None)
             print("Telegram polling error:", type(exc).__name__, f"HTTP {code}" if code else "")
             time.sleep(5)
+
+    print("Telegram bot stopped cleanly; last confirmed update offset:", offset)
 
 
 if __name__ == "__main__":
