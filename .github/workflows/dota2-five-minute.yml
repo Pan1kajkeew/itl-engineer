@@ -67,6 +67,7 @@ jobs:
           SOURCE_STALE_SECONDS: "60"
           POSTMATCH_DETAIL_LIMIT: "1"
           PANDASCORE_MAX_PAGES: "1"
+# Use Render as the single Telegram getUpdates owner only after its persistent worker is live.
           TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
         run: python -m dota2.github_runner
 
