@@ -6,7 +6,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .checkpoints import due_game_checkpoints
+from .checkpoints import due_game_checkpoints, pre_match_checkpoint
+from .fixtures import upcoming_fixtures
+from .quality import parse_time
 from .live import tracked_live_games
 from .providers.opendota import fetch_live
 from .store import Store
@@ -57,15 +59,69 @@ def _write_checkpoint(game, checkpoint, lag, source_meta):
     return path, payload
 
 
+def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, store):
+    now = datetime.now(timezone.utc)
+    event_key = f"prematch:{fixture['id']}:{checkpoint}"
+    captured = now.isoformat()
+    if not store.mark_event_once(event_key, captured):
+        return
+    payload = {
+        "schema_version": 1,
+        "report_type": "DOTA2_PREMATCH_CHECKPOINT",
+        "captured_at_utc": captured,
+        "fixture": fixture,
+        "checkpoint_minutes_before_start": checkpoint,
+        "bookmaker_data_used": False,
+        "decision": "NO_PICK",
+        "decision_reason": "This is a schedule reminder, not a match prediction.",
+    }
+    output = Path("dota2/output/prematch")
+    output.mkdir(parents=True, exist_ok=True)
+    name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    path = output / name
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    caption = (
+        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
+        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\n"
+        f"Source: {fixture.get('source_name')} (link supplied, not fetched by bot)"
+    )
+    for chat_id in chat_ids:
+        try:
+            send_document(chat_id, path, caption)
+        except Exception as exc:
+            print("Prematch document delivery failed:", type(exc).__name__)
+
+
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     store = Store()
     print(f"OpenDota live monitor started; poll interval={interval}s")
+    last_live_poll = 0.0
     while True:
         try:
+            now_utc = datetime.now(timezone.utc)
+            for fixture in upcoming_fixtures(hours=72):
+                scheduled = parse_time(fixture.get("scheduled_start_utc"))
+                if not scheduled:
+                    continue
+                minutes_until_start = (scheduled - now_utc).total_seconds() / 60
+                checkpoint = pre_match_checkpoint(minutes_until_start)
+                if checkpoint is not None:
+                    _send_prematch_checkpoint(
+                        fixture, checkpoint, send_document, chat_ids, store
+                    )
+
+            if time.monotonic() - last_live_poll < interval:
+                time.sleep(5)
+                continue
+
             source = fetch_live()
             captured = datetime.now(timezone.utc).isoformat()
-            games = tracked_live_games(source, captured, int(os.getenv("SOURCE_STALE_SECONDS", "60")))
+            team_id_to_name = store.get_state("opendota_team_id_to_name", {})
+            games = tracked_live_games(
+                source, captured, int(os.getenv("SOURCE_STALE_SECONDS", "60")), team_id_to_name
+            )
+            last_live_poll = time.monotonic()
             for game in games:
                 match_id = game.get("match_id")
                 seconds = game.get("game_time_seconds")
@@ -108,7 +164,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                         )
         except Exception as exc:
             print("Live monitor error:", type(exc).__name__, str(exc)[:200])
-        time.sleep(max(30, interval))
+        time.sleep(5)
 
 
 def start_live_monitor(send_document, send_message, chat_ids):
