@@ -3,8 +3,10 @@ let STORES = [];
 async function loadStores() {
   try {
     const res = await fetch('data/stores.catalog.json');
+    if (!res.ok) throw new Error('Stores catalog HTTP ' + res.status);
     const json = await res.json();
-    STORES = json.stores || [];
+    if (!Array.isArray(json.stores)) throw new Error('Stores catalog has no stores array');
+    STORES = json.stores;
     console.log(`Адресов загружено: ${STORES.length}`);
   } catch (e) {
     alert('Ошибка загрузки адресной программы');
