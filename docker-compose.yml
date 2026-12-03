@@ -10,6 +10,7 @@ services:
     environment:
       DATA_DIR: /app/data/runtime
       OUTPUT_DIR: /app/dota2/output
+      FIXTURES_PATH: /app/data/runtime/fixtures.json
     volumes:
       - ./data/runtime:/app/data/runtime
       - ./dota2/output:/app/dota2/output
