@@ -82,7 +82,8 @@ class LiveWatcher(threading.Thread):
     def _live_poll(self):
         payload = fetch_live()
         captured = iso_now()
-        games = tracked_live_games(payload, captured, self.stale_after)
+        team_id_to_name = (self.cached_snapshot or {}).get("opendota_team_id_map", {})
+        games = tracked_live_games(payload, captured, self.stale_after, team_id_to_name)
         if self.cached_snapshot is None:
             self.cached_snapshot = {}
         self.cached_snapshot["live_games"] = games
@@ -166,7 +167,7 @@ class LiveWatcher(threading.Thread):
 
             fixtures = (self.cached_snapshot or {}).get("series", [])
             now_utc = datetime.now(timezone.utc)
-            active_window = False
+            active_window = bool((self.cached_snapshot or {}).get("live_games"))
             for item in fixtures:
                 start = parse_time(item.get("begin_at") or item.get("scheduled_at"))
                 if start and -360 <= (start - now_utc).total_seconds() <= 6 * 3600:
