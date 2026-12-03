@@ -4,7 +4,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+node_modules/
+dist/data/
 data/runtime/
-dota2/output/*.json
+dota2/output/*
 !dota2/output/.gitkeep
-*.sqlite3

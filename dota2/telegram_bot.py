@@ -5,236 +5,232 @@ import os
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 from .collector import SnapshotCollector
-from .store import Store
+from .fixtures import add_fixture, read_fixtures, remove_fixture
+from .live_worker import start_live_monitor
+
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+ALLOWED_CHAT_IDS = {
+    x.strip() for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
+}
+OFFSET_FILE = Path("dota2/output/telegram_offset.json")
+API = "https://api.telegram.org/bot{token}/{method}"
 
 
-BOT_API = "https://api.telegram.org/bot{token}/{method}"
+def _api_url(method):
+    if not BOT_TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is not configured")
+    return API.format(token=BOT_TOKEN, method=method)
 
 
-class TelegramClient:
-    def __init__(self, token: str):
-        if not token:
-            raise ValueError("TELEGRAM_BOT_TOKEN is required")
-        self.token = token
+def send_message(chat_id, text):
+    body = urllib.parse.urlencode({"chat_id": str(chat_id), "text": text}).encode()
+    request = urllib.request.Request(_api_url("sendMessage"), data=body)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not payload.get("ok"):
+        raise RuntimeError(payload.get("description", "Telegram sendMessage failed"))
+    return payload.get("result")
 
-    def call(self, method: str, payload: dict | None = None, timeout: int = 35):
-        body = json.dumps(payload or {}).encode("utf-8")
-        request = urllib.request.Request(
-            BOT_API.format(token=self.token, method=method),
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        if not result.get("ok"):
-            raise RuntimeError(f"Telegram API {method} failed: {result.get('description', 'unknown error')}")
-        return result.get("result")
 
-    def send_message(self, chat_id: int | str, text: str, reply_markup: dict | None = None):
-        payload = {"chat_id": chat_id, "text": text[:3900], "disable_web_page_preview": True}
-        if reply_markup:
-            payload["reply_markup"] = reply_markup
-        return self.call("sendMessage", payload, timeout=20)
-
-    def send_document(self, chat_id: int | str, path: str | Path, caption: str = ""):
-        path = Path(path)
-        boundary = "----ITLDotaBoundary7MA4YWxkTrZu0gW"
-        chunks = []
-        def field(name, value):
-            chunks.append(
-                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode()
-            )
-        field("chat_id", str(chat_id))
-        if caption:
-            field("caption", caption[:900])
+def send_document(chat_id, path, caption):
+    boundary = "----ITL-Dota2-" + uuid.uuid4().hex
+    fields = [("chat_id", str(chat_id)), ("caption", caption)]
+    chunks = []
+    for key, value in fields:
         chunks.append(
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{path.name}\"\r\nContent-Type: application/json\r\n\r\n".encode()
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode()
         )
-        chunks.append(path.read_bytes())
-        chunks.append(f"\r\n--{boundary}--\r\n".encode())
-        request = urllib.request.Request(
-            BOT_API.format(token=self.token, method="sendDocument"),
-            data=b"".join(chunks),
-            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=60) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        if not result.get("ok"):
-            raise RuntimeError(f"Telegram sendDocument failed: {result.get('description', 'unknown error')}")
-        return result.get("result")
+    file_path = Path(path)
+    chunks.append(
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{file_path.name}\"\r\nContent-Type: application/json\r\n\r\n".encode()
+    )
+    chunks.extend([file_path.read_bytes(), b"\r\n", f"--{boundary}--\r\n".encode()])
+    request = urllib.request.Request(
+        _api_url("sendDocument"),
+        data=b"".join(chunks),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not payload.get("ok"):
+        raise RuntimeError(payload.get("description", "Telegram sendDocument failed"))
+    return payload.get("result")
 
 
-class TelegramBot:
-    def __init__(self, collector: SnapshotCollector | None = None, store: Store | None = None):
-        self.token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-        self.api = TelegramClient(self.token)
-        self.collector = collector or SnapshotCollector()
-        self.store = store or Store()
-        self.allowed_chat_ids = {
-            value.strip() for value in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",")
-            if value.strip()
-        }
-        self.bot_username = ""
+def _load_offset():
+    try:
+        return int(json.loads(OFFSET_FILE.read_text(encoding="utf-8")).get("offset", 0))
+    except Exception:
+        return 0
 
-    @staticmethod
-    def _commands(text: str) -> str:
-        value = (text or "").strip().split()[0].lower()
-        return value.split("@", 1)[0]
 
-    def _keyboard(self):
-        return {
-            "keyboard": [
-                [{"text": "📦 Снимок"}, {"text": "📅 Матчи"}],
-                [{"text": "🔴 LIVE"}, {"text": "🧪 Источники"}],
-                [{"text": "📄 Последний файл"}, {"text": "❔ Помощь"}],
-            ],
-            "resize_keyboard": True,
-            "is_persistent": True,
-        }
+def _save_offset(offset):
+    OFFSET_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = OFFSET_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps({"offset": offset}), encoding="utf-8")
+    temp.replace(OFFSET_FILE)
 
-    def _is_allowed(self, chat_id) -> bool:
-        return str(chat_id) in self.allowed_chat_ids
 
-    def _help(self):
-        return (
-            "Dota 2 Intelligence — Team Yandex / Team Liquid\n\n"
-            "/snapshot — собрать и отправить полный JSON\n"
-            "/matches — расписание и результаты + JSON\n"
-            "/live — текущие live-данные + JSON\n"
-            "/last — отправить последний файл\n"
-            "/health — состояние источников\n"
-            "/help — эта справка\n\n"
-            "Серии и карты учитываются отдельно. Букмекерские данные запрещены. "
-            "Пока модель не откалибрована, решение остаётся NO_PICK."
-        )
+def _help():
+    return (
+        "Dota 2 Team Intelligence\n"
+        "/snapshot или /pull — собрать и отправить JSON-снимок\n"
+        "/last — отправить последний снимок\n"
+        "/status — состояние источников и решения\n"
+        "/fixtures — подтверждённое вручную расписание\n"
+        "/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL\n"
+        "/removefixture ID — удалить расписание\n"
+        "/id — показать chat ID\n"
+        "Автоматические live checkpoint-файлы отправляются только при свежих данных. "
+        "Букмекерские источники отключены."
+    )
 
-    def _start_message(self, message: dict):
-        chat = message.get("chat") or {}
-        sender = message.get("from") or {}
-        chat_id = chat.get("id")
-        user_id = sender.get("id")
-        if not self._is_allowed(chat_id):
-            return (
-                "Бот запущен. Для первоначальной настройки сохрани эти идентификаторы:\n"
-                f"TELEGRAM_ALLOWED_CHAT_IDS={chat_id}\n"
-                f"Telegram user ID: {user_id}\n\n"
-                "Добавь chat ID в .env на своём сервере и перезапусти бота. "
-                "До добавления ID доступ к файлам и аналитике закрыт."
+
+def _latest_snapshot():
+    path = Path("dota2/output/latest.json")
+    return path if path.exists() else None
+
+
+def _send_snapshot(chat_id):
+    snapshot, path = SnapshotCollector().build()
+    counts = snapshot.get("data_quality", {})
+    caption = (
+        f"Dota 2 snapshot | {snapshot['captured_at_utc']}\n"
+        f"OpenDota history maps: {counts.get('tracked_history_maps', 0)}\n"
+        f"Live target games: {counts.get('live_games', 0)}\n"
+        f"Fresh live: {counts.get('live_fresh', 0)} | stale: {counts.get('live_stale', 0)}\n"
+        "Decision: NO_PICK (model not calibrated)"
+    )
+    send_document(chat_id, path, caption)
+
+
+def _handle_message(message):
+    chat_id = str((message.get("chat") or {}).get("id", ""))
+    text = (message.get("text") or "").strip()
+    if not chat_id or not text:
+        return
+    first = text.split()[0]
+    command = first.split("@", 1)[0].lower()
+    args = text[len(first):].strip()
+
+    if not ALLOWED_CHAT_IDS:
+        if command in ("/start", "/id", "/help"):
+            send_message(
+                chat_id,
+                f"Режим первичной настройки. Твой numeric chat ID: {chat_id}\n"
+                "Добавь его в TELEGRAM_ALLOWED_CHAT_IDS в .env и перезапусти бота. "
+                "До этого выдача аналитических файлов отключена."
             )
-        return "Dota 2 Intelligence подключён. Выбери команду в меню."
+        return
+    if chat_id not in ALLOWED_CHAT_IDS:
+        send_message(chat_id, "Доступ запрещён.")
+        return
 
-    def _send_snapshot(self, chat_id, mode="full"):
-        snapshot, path = self.collector.build()
-        counts = {
-            "series": len(snapshot.get("series", [])),
-            "maps": len(snapshot.get("maps", [])),
-            "live": len(snapshot.get("live_games", [])),
-        }
-        caption = (
-            f"Снимок {snapshot['captured_at_utc']} UTC\n"
-            f"Серии: {counts['series']} | Карты: {counts['maps']} | LIVE: {counts['live']}\n"
-            "Решение: NO_PICK | Bookmaker data: disabled"
-        )
-        self.api.send_document(chat_id, path, caption)
-        return caption
-
-    def _last(self, chat_id):
-        row = self.store.latest_snapshot()
-        if not row:
-            self.api.send_message(chat_id, "Снимков пока нет. Отправь /snapshot.")
-            return
-        path, payload = row
-        target = Path(path)
-        if not target.exists():
-            target = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "latest.json"
-        if target.exists():
-            self.api.send_document(chat_id, target, "Последний сохранённый аналитический снимок.")
+    if command in ("/start", "/help"):
+        send_message(chat_id, _help())
+    elif command == "/id":
+        send_message(chat_id, f"Chat ID: {chat_id}")
+    elif command in ("/snapshot", "/pull", "/report"):
+        try:
+            _send_snapshot(chat_id)
+        except Exception as exc:
+            send_message(chat_id, f"Сбор снимка завершился ошибкой: {type(exc).__name__}: {str(exc)[:250]}")
+    elif command == "/last":
+        path = _latest_snapshot()
+        if path:
+            send_document(chat_id, path, "Последний сохранённый Dota 2 JSON-снимок.")
         else:
-            self.api.send_message(chat_id, "Файл снимка не найден в хранилище. Отправь /snapshot.")
-
-    def _health(self, chat_id):
-        row = self.store.latest_snapshot()
-        if not row:
-            self.api.send_message(chat_id, "Нет снимков. Отправь /snapshot.")
-            return
-        _, raw = row
-        snapshot = json.loads(raw)
-        lines = [f"Снимок: {snapshot.get('captured_at_utc')}"]
-        for name, info in (snapshot.get("source_health") or {}).items():
-            lines.append(f"{name}: {info.get('status')}")
-        lines.append(f"Серии: {len(snapshot.get('series', []))}; карты: {len(snapshot.get('maps', []))}; live: {len(snapshot.get('live_games', []))}")
-        lines.append("Решение: NO_PICK; модель не откалибрована.")
-        self.api.send_message(chat_id, "\n".join(lines))
-
-    def handle_update(self, update: dict):
-        message = update.get("message") or {}
-        chat = message.get("chat") or {}
-        chat_id = chat.get("id")
-        text = (message.get("text") or "").strip()
-        if not chat_id or not text:
-            return
-
-        command = self._commands(text)
-        if command in ("/start", "/help") and not self._is_allowed(chat_id):
-            self.api.send_message(chat_id, self._start_message(message))
-            return
-        if not self._is_allowed(chat_id):
-            # Do not expose snapshots or source details to unapproved chats.
-            return
-
-        if command == "/start":
-            self.api.send_message(chat_id, self._start_message(message), self._keyboard())
-        elif command in ("/help", "❔"):
-            self.api.send_message(chat_id, self._help(), self._keyboard())
-        elif command in ("/snapshot", "📦"):
-            self._send_snapshot(chat_id)
-        elif command in ("/matches", "📅"):
-            snapshot, path = self.collector.build()
-            rows = snapshot.get("series", [])
-            lines = ["Team Yandex / Team Liquid — расписание:"]
-            for item in rows[:20]:
-                lines.append(
-                    f"{item.get('begin_at') or 'время не указано'} | "
-                    f"{' vs '.join(item.get('teams') or [])} | {item.get('status')}"
-                )
-            if len(lines) == 1:
-                lines.append("В текущем ответе поставщика целевые матчи не найдены.")
-            self.api.send_message(chat_id, "\n".join(lines))
-            self.api.send_document(chat_id, path, "JSON со свежими расписанием, сериями, картами и состоянием источников.")
-        elif command in ("/live", "🔴"):
-            self._send_snapshot(chat_id, "live")
-        elif command in ("/last", "📄"):
-            self._last(chat_id)
-        elif command in ("/health", "🧪"):
-            self._health(chat_id)
+            send_message(chat_id, "Снимков пока нет. Используй /snapshot.")
+    elif command == "/status":
+        path = _latest_snapshot()
+        if not path:
+            send_message(chat_id, "Бот запущен. Снимков ещё нет. OpenDota будет проверен при /snapshot.")
         else:
-            self.api.send_message(chat_id, "Команда не распознана. Отправь /help.", self._keyboard())
+            data = json.loads(path.read_text(encoding="utf-8"))
+            health = data.get("source_health", {})
+            send_message(
+                chat_id,
+                f"Bot: running\nOpenDota proMatches: {health.get('OpenDotaProMatches', {}).get('status')}\n"
+                f"OpenDota live: {health.get('OpenDotaLive', {}).get('status')}\n"
+                f"Live games: {len(data.get('live_games', []))}\n"
+                f"Fixtures: {len(data.get('series_fixtures', []))}\n"
+                f"Decision: {data.get('decision', {}).get('series', 'NO_PICK')}"
+            )
+    elif command == "/fixtures":
+        fixtures = read_fixtures()
+        if not fixtures:
+            send_message(chat_id, "Нет подтверждённых fixtures. Добавь расписание через /addfixture и ссылку на источник.")
+        else:
+            lines = [
+                f"{x.get('id')} | {' — '.join(x.get('teams', []))} | "
+                f"{x.get('scheduled_start_utc')} | {x.get('series_format')} | {x.get('source_name')}"
+                for x in fixtures[-20:]
+            ]
+            send_message(chat_id, "\n".join(lines))
+    elif command == "/addfixture":
+        parts = [x.strip() for x in args.split("|")]
+        if len(parts) != 6:
+            send_message(chat_id, "Формат: /addfixture Team Yandex|Opponent|2026-12-03T16:00:00Z|BO3|Tournament site|https://...")
+            return
+        try:
+            fixture, created = add_fixture(*parts)
+            send_message(
+                chat_id,
+                ("Добавлено: " if created else "Уже существует: ")
+                + f"{fixture['id']} | {' — '.join(fixture['teams'])} | "
+                + fixture["scheduled_start_utc"] + " | " + fixture["series_format"]
+            )
+        except Exception as exc:
+            send_message(chat_id, f"Ошибка fixture: {exc}")
+    elif command == "/removefixture":
+        removed = remove_fixture(args)
+        send_message(chat_id, "Fixture удалён." if removed else "Fixture ID не найден.")
+    else:
+        send_message(chat_id, "Неизвестная команда. Используй /help.")
 
-    def run(self):
-        me = self.api.call("getMe", {}, timeout=20)
-        self.bot_username = me.get("username", "")
-        print(f"Telegram bot started: @{self.bot_username or 'unknown'}")
-        print(f"Allowlisted chats: {len(self.allowed_chat_ids)}")
-        offset = int(self.store.get_state("telegram_update_offset", 0))
-        while True:
-            try:
-                updates = self.api.call(
-                    "getUpdates",
-                    {"offset": offset, "timeout": 25, "limit": 50, "allowed_updates": ["message"]},
-                    timeout=35,
-                ) or []
-                for update in updates:
-                    try:
-                        self.handle_update(update)
-                    except Exception as exc:
-                        print("Telegram update error:", type(exc).__name__, str(exc)[:240])
-                    offset = max(offset, int(update.get("update_id", 0)) + 1)
-                    self.store.set_state("telegram_update_offset", offset)
-            except Exception as exc:
-                print("Telegram polling error:", type(exc).__name__, str(exc)[:240])
-                time.sleep(5)
+
+def run_bot():
+    if not BOT_TOKEN:
+        raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
+    print("Telegram long-polling bot started. Bot token is not logged.")
+    if ALLOWED_CHAT_IDS:
+        start_live_monitor(send_document, send_message, sorted(ALLOWED_CHAT_IDS))
+    offset = _load_offset()
+    while True:
+        try:
+            params = urllib.parse.urlencode({
+                "timeout": 25,
+                "offset": offset,
+                "allowed_updates": json.dumps(["message"]),
+            })
+            request = urllib.request.Request(_api_url("getUpdates") + "?" + params)
+            with urllib.request.urlopen(request, timeout=35) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            if not payload.get("ok"):
+                raise RuntimeError(payload.get("description", "Telegram getUpdates failed"))
+            for update in payload.get("result", []):
+                offset = max(offset, int(update["update_id"]) + 1)
+                try:
+                    if update.get("message"):
+                        _handle_message(update["message"])
+                except Exception as exc:
+                    chat = (update.get("message") or {}).get("chat") or {}
+                    if chat.get("id"):
+                        try:
+                            send_message(chat["id"], f"Команда завершилась ошибкой: {type(exc).__name__}: {str(exc)[:200]}")
+                        except Exception:
+                            pass
+                _save_offset(offset)
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:
+            print("Telegram polling error:", type(exc).__name__, str(exc)[:200])
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    run_bot()

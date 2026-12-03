@@ -1,0 +1,21 @@
+[Unit]
+Description=ITL Dota 2 Telegram Intelligence Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/itl-engineer
+EnvironmentFile=/opt/itl-engineer/.env
+ExecStart=/usr/bin/python3 -m dota2.telegram_bot
+Restart=always
+RestartSec=5
+User=itlbot
+Group=itlbot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/itl-engineer/dota2/output /opt/itl-engineer/data/runtime /opt/itl-engineer/dota2/config
+
+[Install]
+WantedBy=multi-user.target
