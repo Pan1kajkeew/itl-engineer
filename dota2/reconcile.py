@@ -52,12 +52,8 @@ def build_map_records(opendota_matches):
             "source_family": "OpenDota",
             "source_updated_at": None,
         }
-        row["quality_grade"] = evaluate_grade({
-            "source_count": 1,
-            "teams": teams,
-            "start_time": start,
-            "conflicts": [],
-        })
+        # A map from the sole OpenDota provider family is not independently verified.
+        row["quality_grade"] = "C"
         output.append(row)
     return output
 
