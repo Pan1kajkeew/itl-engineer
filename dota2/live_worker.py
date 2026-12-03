@@ -271,18 +271,21 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     last_schedule_sync = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
-        # Bootstrap team names for live rows that expose IDs but omit names.
-        history = fetch_pro_matches(limit=1000)
-        mapping = {}
-        for match in history.get("matches", []):
-            for side in ("radiant", "dire"):
-                team_id = match.get(f"{side}_team_id")
-                name = match.get(f"{side}_name")
-                if team_id is not None and name:
-                    mapping[str(team_id)] = name
-        if mapping:
-            store.set_state("opendota_team_id_to_name", mapping)
-            team_id_to_name = mapping
+        # A temporary upstream error must not kill the live-monitor thread.
+        try:
+            history = fetch_pro_matches(limit=1000)
+            mapping = {}
+            for match in history.get("matches", []):
+                for side in ("radiant", "dire"):
+                    team_id = match.get(f"{side}_team_id")
+                    name = match.get(f"{side}_name")
+                    if team_id is not None and name:
+                        mapping[str(team_id)] = name
+            if mapping:
+                store.set_state("opendota_team_id_to_name", mapping)
+                team_id_to_name = mapping
+        except Exception as exc:
+            print("Live team ID bootstrap failed; will retry after next snapshot:", type(exc).__name__)
 
     while True:
         try:
