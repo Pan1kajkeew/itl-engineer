@@ -177,6 +177,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
         f"idle poll={idle_interval}s"
     )
     last_live_poll = 0.0
+    active_live_until = 0.0
     last_schedule_sync = 0.0
     schedule_sync_interval = int(os.getenv('PANDASCORE_REFRESH_SECONDS', '600'))
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
@@ -229,7 +230,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                 if -6 * 3600 <= seconds_until_start <= 15 * 60:
                     active_fixture_window = True
 
-            current_interval = interval if active_fixture_window else idle_interval
+            current_interval = interval if (active_fixture_window or time.monotonic() < active_live_until) else idle_interval
             if time.monotonic() - last_live_poll < current_interval:
                 time.sleep(5)
                 continue
@@ -241,6 +242,10 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                 source, captured, int(os.getenv("SOURCE_STALE_SECONDS", "60")), team_id_to_name
             )
             last_live_poll = time.monotonic()
+            if games:
+                # Once a tracked live match is discovered, keep the 30s cadence
+                # even if its fixture was missing or the tournament delayed it.
+                active_live_until = last_live_poll + 6 * 3600
             for game in games:
                 match_id = game.get("match_id")
                 seconds = game.get("game_time_seconds")
