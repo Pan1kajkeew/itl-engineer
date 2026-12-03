@@ -28,6 +28,9 @@ jobs:
       - name: Validate JavaScript
         run: npm test
 
+      - name: Test Dota 2 data quality
+        run: python -m unittest discover -s dota2/tests -v
+
       - name: Build web assets
         run: npm run build
 
