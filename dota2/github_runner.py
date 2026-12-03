@@ -40,6 +40,29 @@ FIXTURES_PATH = Path(os.getenv("FIXTURES_PATH", str(RUNTIME_DIR / "fixtures.json
 LATEST_PATH = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "latest.json"
 
 
+class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward GitHub credentials to the external artifact blob host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+
+        source_host = urllib.parse.urlsplit(req.full_url).hostname
+        target_host = urllib.parse.urlsplit(newurl).hostname
+        if source_host != target_host:
+            # GitHub's artifact API redirects to a short-lived signed blob URL.
+            # That URL authenticates itself; forwarding the GitHub bearer token
+            # can cause the blob service to reject the request with HTTP 401.
+            redirected.remove_header("Authorization")
+            redirected.remove_header("X-GitHub-Api-Version")
+            redirected.remove_header("Accept")
+        return redirected
+
+
+_GITHUB_OPENER = urllib.request.build_opener(_GitHubRedirectHandler())
+
+
 def _github_request(url: str, accept: str = "application/vnd.github+json"):
     if not GITHUB_TOKEN:
         raise RuntimeError("GITHUB_TOKEN is required to restore Actions state")
@@ -52,7 +75,7 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
             "User-Agent": "ITL-Dota2-GitHub-Scheduler/1.0",
         },
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with _GITHUB_OPENER.open(request, timeout=60) as response:
         return response.read()
 
 
