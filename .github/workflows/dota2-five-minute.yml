@@ -38,6 +38,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dota2.txt
 
+      - name: Fetch ChatGPT analysis outbox
+        run: |
+          set -euo pipefail
+          mkdir -p bridge
+          if git fetch --no-tags origin refs/heads/chatgpt-bridge-outbox:refs/remotes/origin/chatgpt-bridge-outbox; then
+            git show origin/chatgpt-bridge-outbox:bridge/latest_analysis.json > bridge/latest_analysis.json
+          else
+            printf '%s\\n' '{"schema_version":1,"status":"empty","analysis_id":null,"report_text":""}' > bridge/latest_analysis.json
+            echo "ChatGPT outbox branch is not yet available; delivery will be skipped."
+          fi
+
       - name: Validate required secrets
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -67,9 +78,31 @@ jobs:
           SOURCE_STALE_SECONDS: "60"
           POSTMATCH_DETAIL_LIMIT: "1"
           PANDASCORE_MAX_PAGES: "1"
+          CHATGPT_BRIDGE_ENABLED: "true"
+          CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
 # Use Render as the single Telegram getUpdates owner only after its persistent worker is live.
           TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
         run: python -m dota2.github_runner
+
+      - name: Publish latest Dota snapshot to ChatGPT inbox branch
+        if: success() && hashFiles('dota2/output/latest.json') != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s dota2/output/latest.json
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          git -C "$temp_dir" init -b chatgpt-bridge-inbox
+          git -C "$temp_dir" config user.name "github-actions[bot]"
+          git -C "$temp_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p "$temp_dir/bridge"
+          cp dota2/output/latest.json "$temp_dir/bridge/latest.json"
+          git -C "$temp_dir" add bridge/latest.json
+          git -C "$temp_dir" commit -m "data: publish latest Dota snapshot for ChatGPT"
+          git -C "$temp_dir" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
       - name: Upload encrypted runtime state for the next five-minute run
         if: always() && hashFiles('data/runtime-state.enc') != ''
