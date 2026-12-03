@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
-from .identity import canonical_team
+from .identity import canonical_team, tracked_team_names
 
 
-TARGETS = ("Team Yandex", "Team Liquid")
+TARGETS = tuple(tracked_team_names())
 
 
 def _name(value):
@@ -84,13 +84,15 @@ def build_elo(matches, k=32.0):
         ratings[dire] = rb + k * ((1.0 - score_a) - (1.0 - expected_a))
         counts[radiant] += 1
         counts[dire] += 1
+    tracked = set(TARGETS)
     return {
         team: {
-            "rating": round(ratings[_name(team)], 1),
-            "matches_in_sample": counts[_name(team)],
-            "status": "DESCRIPTIVE_ONLY" if counts[_name(team)] >= 5 else "INSUFFICIENT_SAMPLE",
+            "rating": round(ratings[team], 1),
+            "matches_in_sample": counts[team],
+            "status": "DESCRIPTIVE_ONLY" if counts[team] >= 5 else "INSUFFICIENT_SAMPLE",
+            "tracked": team in tracked,
         }
-        for team in TARGETS
+        for team in ratings
     }
 
 
@@ -107,7 +109,7 @@ def analyze_fixtures(matches, fixtures):
         ca = elo.get(a, {}).get("matches_in_sample", 0)
         cb = elo.get(b, {}).get("matches_in_sample", 0)
         lean = "INSUFFICIENT_DATA"
-        if ca >= 5 and cb >= 5:
+        if ca >= 5 and cb >= 5 and ra is not None and rb is not None:
             delta = ra - rb
             if delta >= 50:
                 lean = teams[0]
