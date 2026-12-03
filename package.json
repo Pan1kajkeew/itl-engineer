@@ -1,10 +1,10 @@
 {
   "name": "itl-engineer",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "scripts": {
     "build": "node -e \"const fs=require('node:fs'); fs.mkdirSync('dist/data',{recursive:true}); fs.cpSync('data','dist/data',{recursive:true}); console.log('Runtime catalogs copied to dist/data');\"",
-    "test": "node --check dist/app.js && node --check dist/audit.js && node --check dist/checklist.js && node --check dist/address.js"
+    "test": "node -e \"const fs=require('node:fs'); for (const f of ['data/equipment.catalog.json','data/stores.catalog.json','data/network.presets.json','data/audit.catalog.json']) JSON.parse(fs.readFileSync(f,'utf8')); const s=JSON.parse(fs.readFileSync('data/stores.catalog.json','utf8')); if (s.meta.storesCount !== s.stores.length) throw new Error('storesCount does not match stores array');\" && node --check dist/app.js && node --check dist/audit.js && node --check dist/checklist.js && node --check dist/address.js && node --check dist/storage.js && node --check dist/export.js"
   },
   "dependencies": {
     "@capacitor/core": "^6.0.0"
