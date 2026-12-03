@@ -14,7 +14,6 @@ from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
 from .access import authorized_chat_ids
-from .schedule import sync_pandascore_fixtures
 
 DEFAULT_INTERVAL = 30
 
