@@ -118,6 +118,20 @@ class PipelineTests(unittest.TestCase):
             "STALE",
         )
 
+    def test_match_details_are_restricted_to_target_teams(self):
+        self.assertTrue(is_target_match_details({
+            "radiant_name": "Team Liquid",
+            "dire_name": "Opponent",
+        }))
+        self.assertTrue(is_target_match_details({
+            "radiant_name": "Opponent",
+            "dire_name": "Team Yandex",
+        }))
+        self.assertFalse(is_target_match_details({
+            "radiant_name": "Other A",
+            "dire_name": "Other B",
+        }))
+
 
 if __name__ == "__main__":
     unittest.main()
