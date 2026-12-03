@@ -55,9 +55,17 @@ class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
             # GitHub's artifact API redirects to a short-lived signed blob URL.
             # That URL authenticates itself; forwarding the GitHub bearer token
             # can cause the blob service to reject the request with HTTP 401.
-            redirected.remove_header("Authorization")
-            redirected.remove_header("X-GitHub-Api-Version")
-            redirected.remove_header("Accept")
+            sensitive_headers = {
+                "authorization",
+                "x-github-api-version",
+                "accept",
+            }
+            for header_name in list(redirected.headers):
+                if header_name.lower() in sensitive_headers:
+                    redirected.remove_header(header_name)
+            for header_name in list(redirected.unredirected_hdrs):
+                if header_name.lower() in sensitive_headers:
+                    redirected.remove_header(header_name)
         return redirected
 
 
