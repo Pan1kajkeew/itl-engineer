@@ -111,6 +111,63 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
         store.mark_event_once(event_key, captured)
 
 
+
+def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat_ids, store):
+    now = datetime.now(timezone.utc)
+    game_id = game.get("pandascore_game_id")
+    if not game_id:
+        return
+    event_key = f"premap:{fixture['id']}:{game_id}:{checkpoint}"
+    captured = now.isoformat()
+    if store.event_was_sent(event_key):
+        return
+
+    payload, _ = SnapshotCollector().build()
+    payload["report_type"] = "DOTA2_PREMATCH_MAP_CHECKPOINT"
+    payload["event"] = {
+        "type": "PRE_MATCH_MAP",
+        "fixture_id": fixture["id"],
+        "series_external_match_id": fixture.get("external_match_id"),
+        "pandascore_game_id": str(game_id),
+        "map_number": game.get("map_number"),
+        "teams": fixture.get("teams", []),
+        "series_format": fixture.get("series_format"),
+        "scheduled_map_start_utc": game.get("begin_at"),
+        "checkpoint_minutes_before_start": checkpoint,
+        "source_name": fixture.get("source_name"),
+        "source_updated_at": fixture.get("source_updated_at"),
+        "schedule_verification": fixture.get("verification"),
+        "event_captured_at_utc": captured,
+    }
+    payload["decision"] = {
+        "series": "NO_PICK",
+        "current_map": "NO_PICK",
+        "reason": ["Map pre-start snapshot is evidence only; no calibrated prediction model."],
+    }
+
+    output = Path("dota2/output/prematch_maps")
+    output.mkdir(parents=True, exist_ok=True)
+    name = f"premap_{fixture['id']}_{game_id}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    path = output / name
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    caption = (
+        f"PRE-MAP T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\\n"
+        f"Map ID: {game_id} | Map number: {game.get('map_number') or 'unknown'}\\n"
+        f"Map start: {game.get('begin_at')} UTC | Series: {fixture.get('series_format')}\\n"
+        "Decision: NO_PICK"
+    )
+    delivered = False
+    for chat_id in chat_ids:
+        try:
+            send_document(chat_id, path, caption)
+            delivered = True
+        except Exception as exc:
+            print("Premap document delivery failed:", type(exc).__name__)
+    if delivered:
+        store.mark_event_once(event_key, captured)
+
+
+
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "60"))
@@ -157,6 +214,16 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                     _send_prematch_checkpoint(
                         fixture, checkpoint, send_document, chat_ids, store
                     )
+                for game in fixture.get("games") or []:
+                    game_start = parse_time(game.get("begin_at"))
+                    if not game_start:
+                        continue
+                    map_minutes_until_start = (game_start - now_utc).total_seconds() / 60
+                    map_checkpoint = pre_match_checkpoint(map_minutes_until_start)
+                    if map_checkpoint is not None:
+                        _send_prematch_map_checkpoint(
+                            fixture, game, map_checkpoint, send_document, chat_ids, store
+                        )
                 # Poll the live endpoint at 60s only from 15 minutes before
                 # start through 6 hours after start; otherwise use idle cadence.
                 if -6 * 3600 <= seconds_until_start <= 15 * 60:
