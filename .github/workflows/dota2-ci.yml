@@ -23,6 +23,10 @@ on:
       - '.github/workflows/dota2-ci.yml'
   workflow_dispatch:
 
+concurrency:
+  group: dota2-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
