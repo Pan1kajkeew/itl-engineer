@@ -2,7 +2,7 @@ name: Dota 2 Intelligence CI
 
 on:
   push:
-    branches: [ feature/dota2-intelligence-bootstrap ]
+    branches: [ main, feature/dota2-intelligence-bootstrap ]
     paths:
       - 'dota2/**'
       - 'Dockerfile.dota2'
