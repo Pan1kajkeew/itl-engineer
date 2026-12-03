@@ -1,0 +1,58 @@
+from __future__ import annotations
+from .identity import canonical_team
+from .quality import age_seconds, freshness_status
+
+def _first(record: dict, *keys):
+    for key in keys:
+        value = record.get(key)
+        if value is not None:
+            return value
+    return None
+
+def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60) -> dict:
+    updated = _first(game, "last_update_time", "updated_at", "source_updated_at")
+    age = age_seconds(updated, captured_at)
+    delay = _first(game, "delay_seconds", "stream_delay_s")
+    radiant = canonical_team(_first(game, "radiant_name", "radiant_team_name"))
+    dire = canonical_team(_first(game, "dire_name", "dire_team_name"))
+    clock = _first(game, "game_time", "game_time_seconds", "duration")
+    if clock is not None:
+        try:
+            clock = int(clock)
+        except (ValueError, TypeError):
+            clock = None
+    freshness = freshness_status(updated, captured_at, stale_after)
+    if delay is not None and (not isinstance(delay, (int, float)) or delay > stale_after):
+        freshness = "STALE"
+    tracked = [team for team in (radiant, dire) if team]
+    return {
+        "match_id": str(_first(game, "match_id", "id") or ""),
+        "league_id": game.get("league_id"),
+        "radiant_team": radiant or game.get("radiant_name"),
+        "dire_team": dire or game.get("dire_name"),
+        "tracked_teams": tracked,
+        "radiant_score": _first(game, "radiant_score", "radiant_kills"),
+        "dire_score": _first(game, "dire_score", "dire_kills"),
+        "radiant_lead": _first(game, "radiant_lead", "radiant_net_worth_lead"),
+        "game_time_seconds": clock,
+        "map_number": _first(game, "game_number", "map_number"),
+        "source_updated_at": updated,
+        "captured_at_utc": captured_at,
+        "data_age_seconds": age,
+        "source_delay_seconds": delay,
+        "freshness": freshness,
+        "players": game.get("players"),
+        "picks_bans": game.get("picks_bans"),
+        "spectators": game.get("spectators"),
+        "signal_eligible": bool(tracked) and freshness == "FRESH" and clock is not None
+    }
+
+def tracked_live_games(payload: dict, captured_at: str, stale_after: int = 60) -> list[dict]:
+    result = []
+    for game in payload.get("matches", []):
+        if not isinstance(game, dict):
+            continue
+        item = normalize_live_game(game, captured_at, stale_after)
+        if item["tracked_teams"]:
+            result.append(item)
+    return result
