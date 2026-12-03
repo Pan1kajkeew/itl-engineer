@@ -4,11 +4,10 @@ from .collector import SnapshotCollector
 def main():
     snapshot, path = SnapshotCollector().build()
     print(f"Snapshot saved: {path}")
-    print(f"Series: {len(snapshot['series'])}")
-    print(f"Maps: {len(snapshot['maps'])}")
-    print(f"Live target games: {len(snapshot['live_games'])}")
+    print(f"Maps: {len(snapshot['map_records'])}")
+    print(f"Live games: {len(snapshot['live_games'])}")
+    print(f"Fixtures: {len(snapshot['series_fixtures'])}")
     print("Decision: NO_PICK")
-    print("Bookmaker data used: False")
 
 
 if __name__ == "__main__":

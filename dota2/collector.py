@@ -1,15 +1,43 @@
 from __future__ import annotations
+
 import json
 import os
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from .providers.pandascore import fetch_matches as fetch_pandascore
-from .providers.opendota import fetch_pro_matches, fetch_live
-from .reconcile import build_series_records, build_map_records, build_series_map_candidates
+from .checkpoints import GAME_CHECKPOINT_MINUTES
+from .fixtures import upcoming_fixtures
+from .identity import canonical_team
 from .live import tracked_live_games
+from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
+from .providers.opendota import fetch_pro_matches, fetch_live
+
+
+TARGETS = {"Team Yandex", "Team Liquid"}
+
+
+def _team_history(matches):
+    result = []
+    seen = set()
+    for match in matches:
+        match_id = match.get("match_id")
+        if match_id is None or str(match_id) in seen:
+            continue
+        seen.add(str(match_id))
+        radiant = match.get("radiant_name") or match.get("radiant_team")
+        dire = match.get("dire_name") or match.get("dire_team")
+        if not any(canonical_team(x) for x in (radiant, dire)):
+            continue
+        result.append(match)
+    return result
+
+
+def _grade_counts(rows):
+    return dict(Counter(x.get("quality_grade", "C") for x in rows))
+
 
 class SnapshotCollector:
     def __init__(self):
@@ -18,75 +46,75 @@ class SnapshotCollector:
         self.stale_after = int(os.getenv("SOURCE_STALE_SECONDS", "60"))
         self.store = Store()
 
-    @staticmethod
-    def _counts(records):
-        counts = {}
-        for record in records:
-            grade = record.get("quality_grade", "C")
-            counts[grade] = counts.get(grade, 0) + 1
-        return counts
-
     def build(self):
-        panda = fetch_pandascore()
-        pro = fetch_pro_matches()
-        live = fetch_live()
         captured = datetime.now(timezone.utc).isoformat()
+        pro = fetch_pro_matches()
+        live_source = fetch_live()
 
-        series = build_series_records(panda.get("matches", []))
-        maps = build_map_records(pro.get("matches", []))
-        live_games = tracked_live_games(live, captured, self.stale_after)
-        candidates = build_series_map_candidates(series, maps)
+        history = _team_history(pro.get("matches", []))
+        maps = build_map_records(history)
+        live_games = tracked_live_games(live_source, captured, self.stale_after)
+        fixtures = upcoming_fixtures(hours=72)
+        live_links = build_live_map_links(live_games, maps)
+        fixture_candidates = build_fixture_map_candidates(fixtures, maps)
 
         snapshot = {
             "schema_version": 2,
             "snapshot_id": str(uuid4()),
+            "report_type": "DOTA2_TEAM_INTELLIGENCE_SNAPSHOT",
             "captured_at_utc": captured,
             "timezone": "UTC",
             "target_teams": ["Team Yandex", "Team Liquid"],
             "bookmaker_data_used": False,
             "source_policy": {
                 "bookmaker_sources_allowed": False,
-                "pandascore_scope": "free fixtures, schedule and series results only",
-                "pandascore_per_game_stats": False,
-                "pandascore_live_frames": False,
-                "opendota_live_feed": True
+                "sources": ["OpenDotaProMatches", "OpenDotaLive"],
+                "future_schedule_policy": "Only user-supplied fixtures with a source URL are treated as scheduled.",
             },
             "source_health": {
-                "PandaScore": {"status": panda.get("status"), "endpoints": panda.get("endpoints", {}),
-                               "records_received": len(panda.get("matches", []))},
-                "OpenDotaProMatches": {"status": pro.get("status"),
-                                       "fetched_at_utc": (pro.get("meta") or {}).get("fetched_at_utc"),
-                                       "records_received": len(pro.get("matches", []))},
-                "OpenDotaLive": {"status": live.get("status"),
-                                 "fetched_at_utc": (live.get("meta") or {}).get("fetched_at_utc"),
-                                 "records_received": len(live.get("matches", []))}
+                "OpenDotaProMatches": {
+                    "status": pro.get("status"),
+                    "meta": pro.get("meta"),
+                    "records_received": len(pro.get("matches", [])),
+                },
+                "OpenDotaLive": {
+                    "status": live_source.get("status"),
+                    "meta": live_source.get("meta"),
+                    "records_received": len(live_source.get("matches", [])),
+                },
             },
-            "series": series,
-            "maps": maps,
+            "series_fixtures": fixtures,
+            "map_records": maps,
             "live_games": live_games,
-            "series_map_candidates": candidates,
+            "live_map_links": live_links,
+            "fixture_map_candidates": fixture_candidates,
+            "checkpoint_policy_minutes": list(GAME_CHECKPOINT_MINUTES),
             "forecast": {
                 "model_status": "NOT_CALIBRATED",
+                "numeric_probabilities_emitted": False,
                 "series_forecast": "NOT_AVAILABLE",
                 "map_forecast": "NOT_AVAILABLE",
-                "reason": "No temporally validated and calibrated prediction model is installed."
+                "reason": "A temporally validated and calibrated prediction model has not yet been established.",
             },
             "decision": {
                 "series": "NO_PICK",
                 "current_map": "NO_PICK",
                 "reason": [
-                    "Prediction model is not calibrated.",
-                    f"Live decision requires source data age <= {self.stale_after} seconds.",
-                    "Bookmaker odds, lines and expected value are intentionally not collected."
-                ]
+                    "No calibrated probability model.",
+                    f"Live source must be FRESH and not older than {self.stale_after} seconds.",
+                    "Bookmaker data is intentionally excluded.",
+                ],
             },
             "data_quality": {
-                "series_grade_counts": self._counts(series),
-                "map_grade_counts": self._counts(maps),
-                "map_links_are_candidates_only": True,
-                "missing_live_timestamps": sum(x.get("data_age_seconds") is None for x in live_games),
-                "stale_live_games": sum(x.get("freshness") == "STALE" for x in live_games)
-            }
+                "tracked_history_maps": len(maps),
+                "live_games": len(live_games),
+                "live_fresh": sum(x.get("freshness") == "FRESH" for x in live_games),
+                "live_stale": sum(x.get("freshness") == "STALE" for x in live_games),
+                "live_unknown_freshness": sum(x.get("freshness") == "UNKNOWN" for x in live_games),
+                "map_grade_counts": _grade_counts(maps),
+                "live_link_grade_counts": _grade_counts(live_links),
+                "series_fixture_links_are_candidates_only": True,
+            },
         }
 
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -97,10 +125,11 @@ class SnapshotCollector:
         self.store.save_snapshot(snapshot, str(path))
         return snapshot, path
 
+
 if __name__ == "__main__":
     snapshot, path = SnapshotCollector().build()
     print("Snapshot:", path)
-    print("Series:", len(snapshot["series"]))
-    print("Maps:", len(snapshot["maps"]))
-    print("Live target games:", len(snapshot["live_games"]))
+    print("Map records:", len(snapshot["map_records"]))
+    print("Live games:", len(snapshot["live_games"]))
+    print("Fixtures:", len(snapshot["series_fixtures"]))
     print("Decision:", snapshot["decision"])

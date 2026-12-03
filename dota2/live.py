@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from .identity import canonical_team
 from .quality import age_seconds, freshness_status
 
@@ -11,42 +12,33 @@ def _first(record: dict, *keys):
     return None
 
 
-def _name(value):
-    if isinstance(value, dict):
-        value = value.get("name") or value.get("team_name")
-    return canonical_team(value) or value
-
-
-def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60,
-                        team_id_to_name: dict | None = None) -> dict:
+def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60) -> dict:
     updated = _first(game, "last_update_time", "updated_at", "source_updated_at")
     age = age_seconds(updated, captured_at)
     delay = _first(game, "delay_seconds", "stream_delay_s")
-    radiant_value = _first(game, "radiant_name", "radiant_team_name", "radiant_team")
-    dire_value = _first(game, "dire_name", "dire_team_name", "dire_team")
-    radiant = _name(radiant_value)
-    dire = _name(dire_value)
-
-    team_id_to_name = team_id_to_name or {}
-    if not radiant:
-        radiant = canonical_team(team_id_to_name.get(str(game.get("radiant_team_id"))))
-    if not dire:
-        dire = canonical_team(team_id_to_name.get(str(game.get("dire_team_id"))))
-
-    clock = _first(game, "game_time", "game_time_seconds", "duration")
-    if clock is not None:
-        try:
-            clock = int(clock)
-        except (ValueError, TypeError):
-            clock = None
+    radiant_raw = _first(game, "radiant_name", "radiant_team_name")
+    dire_raw = _first(game, "dire_name", "dire_team_name")
+    radiant = canonical_team(radiant_raw) or radiant_raw
+    dire = canonical_team(dire_raw) or dire_raw
+    clock = _first(game, "game_time_seconds", "game_time", "duration")
+    try:
+        clock = int(clock) if clock is not None else None
+    except (ValueError, TypeError):
+        clock = None
 
     freshness = freshness_status(updated, captured_at, stale_after)
-    if delay is not None and (not isinstance(delay, (int, float)) or delay > stale_after):
+    if isinstance(delay, (int, float)) and delay > stale_after:
         freshness = "STALE"
+    elif updated is None:
+        freshness = "UNKNOWN"
 
-    tracked = [team for team in (radiant, dire) if team in ("Team Yandex", "Team Liquid")]
+    tracked = [canonical_team(x) for x in (radiant_raw, dire_raw)]
+    tracked = [x for x in tracked if x]
+    match_id = _first(game, "match_id", "id")
+
     return {
-        "match_id": str(_first(game, "match_id", "id") or ""),
+        "match_id": str(match_id) if match_id is not None else None,
+        "map_id": str(match_id) if match_id is not None else None,
         "league_id": game.get("league_id"),
         "radiant_team": radiant,
         "dire_team": dire,
@@ -55,6 +47,7 @@ def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60,
         "dire_score": _first(game, "dire_score", "dire_kills"),
         "radiant_lead": _first(game, "radiant_lead", "radiant_net_worth_lead"),
         "game_time_seconds": clock,
+        "game_minute": round(clock / 60, 2) if clock is not None else None,
         "map_number": _first(game, "game_number", "map_number"),
         "source_updated_at": updated,
         "captured_at_utc": captured_at,
@@ -68,13 +61,12 @@ def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60,
     }
 
 
-def tracked_live_games(payload: dict, captured_at: str, stale_after: int = 60,
-                       team_id_to_name: dict | None = None) -> list[dict]:
+def tracked_live_games(payload: dict, captured_at: str, stale_after: int = 60) -> list[dict]:
     result = []
     for game in payload.get("matches", []):
         if not isinstance(game, dict):
             continue
-        item = normalize_live_game(game, captured_at, stale_after, team_id_to_name)
+        item = normalize_live_game(game, captured_at, stale_after)
         if item["tracked_teams"]:
             result.append(item)
     return result
