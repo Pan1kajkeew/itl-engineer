@@ -13,7 +13,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: chatgpt-bridge-telegram-delivery
+  # Share the collector lock so Telegram DB state cannot be restored/saved concurrently.
+  group: dota2-five-minute-pipeline
   cancel-in-progress: false
 
 jobs:
@@ -75,3 +76,21 @@ jobs:
           DATA_DIR: data/runtime
           CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
         run: python -m dota2.bridge_delivery
+
+      - name: Persist delivery deduplication state
+        env:
+          DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
+          DATA_DIR: data/runtime
+          FIXTURES_PATH: data/runtime/fixtures.json
+          OUTPUT_DIR: dota2/output
+        run: python -c "from dota2.github_runner import save_runtime_state; save_runtime_state()"
+
+      - name: Upload encrypted runtime state
+        if: always() && hashFiles('data/runtime-state.enc') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dota2-runtime-state
+          path: data/runtime-state.enc
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
