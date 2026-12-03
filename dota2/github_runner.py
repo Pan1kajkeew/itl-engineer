@@ -528,6 +528,13 @@ def poll_telegram_updates(store: Store) -> int:
         print("TELEGRAM: token missing; command polling skipped")
         return 0
 
+    bot_info = telegram_call("getMe", timeout=20)
+    bot_username = (bot_info or {}).get("username")
+    print(
+        "TELEGRAM BOT API: OK",
+        f"@{bot_username}" if bot_username else "username unavailable",
+    )
+
     if not store.get_state("telegram_webhook_cleared", False):
         try:
             telegram_call("deleteWebhook", {"drop_pending_updates": "false"})
