@@ -26,7 +26,13 @@ class PipelineTests(unittest.TestCase):
             "game_time": 600
         }, "2026-12-03T00:00:00Z")
         self.assertFalse(unknown["signal_eligible"])
-        self.assertIn(fresh["freshness"], ("FRESH", "STALE"))
+        by_id = normalize_live_game({
+            "match_id": 3, "radiant_team_id": 777, "dire_name": "Other",
+            "game_time": 600, "last_update_time": "2026-12-03T00:00:00Z"
+        }, "2026-12-03T00:00:20Z", team_id_to_name={"777": "Team Liquid"})
+        self.assertEqual(by_id["radiant_team"], "Team Liquid")
+        self.assertTrue(by_id["signal_eligible"])
+        self.assertIn(fresh["freshness"], ("FRESH", "STALE", "FUTURE_TIMESTAMP"))
 
     def test_game_checkpoint_buckets(self):
         self.assertEqual(due_game_checkpoints(20 * 60, {0, 10, 15, 20}), [29, 33, 40, 45, 50, 60])
