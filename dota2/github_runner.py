@@ -524,6 +524,10 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
 
 
 def poll_telegram_updates(store: Store) -> int:
+    mode = os.getenv("TELEGRAM_UPDATES_MODE", "github-actions").strip().lower()
+    if mode not in {"github-actions", "actions", "github"}:
+        print("TELEGRAM UPDATE POLLING DISABLED:", mode, "| persistent bot owns getUpdates")
+        return 0
     if not BOT_TOKEN:
         print("TELEGRAM: token missing; command polling skipped")
         return 0
@@ -594,10 +598,20 @@ def run_cycle() -> dict:
     print("SNAPSHOT:", snapshot_path)
     print("SOURCES:", json.dumps(snapshot.get("source_health", {}), ensure_ascii=False))
     
+    telegram_mode = os.getenv("TELEGRAM_UPDATES_MODE", "github-actions").strip().lower()
     telegram_updates = poll_telegram_updates(store)
-    live_sent = _send_live_observations(snapshot, store)
-    prematch_sent = _send_prematch_events(snapshot, store)
-    postmatch_sent = _send_new_map_results(snapshot, store, first_run=not restored)
+    if telegram_mode in {"render", "worker", "external"}:
+        # The persistent worker owns Telegram polling and live/prematch delivery.
+        # GitHub Actions remains a data snapshot runner; this prevents competing
+        # getUpdates consumers and duplicate Telegram notifications.
+        live_sent = 0
+        prematch_sent = 0
+        postmatch_sent = 0
+        print("TELEGRAM DELIVERY OWNED BY PERSISTENT WORKER; GitHub notification delivery skipped")
+    else:
+        live_sent = _send_live_observations(snapshot, store)
+        prematch_sent = _send_prematch_events(snapshot, store)
+        postmatch_sent = _send_new_map_results(snapshot, store, first_run=not restored)
 
     result = {
         "captured_at_utc": snapshot.get("captured_at_utc"),
