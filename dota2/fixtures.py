@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-FIXTURES_PATH = Path("dota2/config/fixtures.json")
+FIXTURES_PATH = Path(os.getenv("FIXTURES_PATH", str(Path(os.getenv("DATA_DIR", "data/runtime")) / "fixtures.json")) )
 TRACKED = {"team yandex", "yandex", "team liquid", "liquid"}
 
 
