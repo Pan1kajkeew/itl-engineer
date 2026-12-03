@@ -1,9 +1,6 @@
-name: ChatGPT analysis delivery to Telegram
+name: Manual ChatGPT report delivery fallback
 
 on:
-  push:
-    branches:
-      - chatgpt-bridge-outbox
   workflow_dispatch:
 
 permissions:
