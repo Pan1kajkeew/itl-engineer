@@ -656,6 +656,18 @@ def main():
         error = exc
         print("GITHUB SCHEDULER ERROR:", type(exc).__name__, str(exc)[:300])
 
+    if cycle_succeeded and os.getenv("CHATGPT_BRIDGE_ENABLED", "").strip().lower() in {"1", "true", "yes"}:
+        try:
+            from .bridge_delivery import deliver_analysis
+
+            analysis_path = Path(os.getenv("CHATGPT_ANALYSIS_PATH", "bridge/latest_analysis.json"))
+            bridge_result = deliver_analysis(analysis_path)
+            print("CHATGPT BRIDGE DELIVERY:", json.dumps(bridge_result, ensure_ascii=False))
+        except Exception as bridge_exc:
+            # Bridge delivery must not invalidate an otherwise successful data
+            # collection cycle. The next scheduled run will retry the report.
+            print("CHATGPT BRIDGE ERROR:", type(bridge_exc).__name__, str(bridge_exc)[:200])
+
     if cycle_succeeded:
         try:
             save_runtime_state()
