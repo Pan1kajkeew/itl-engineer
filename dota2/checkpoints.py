@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-GAME_CHECKPOINT_MINUTES = (0, 10, 15, 20, 29, 33, 40, 45, 50, 60)
+GAME_CHECKPOINT_MINUTES = (0, 10, 15, 20, 30, 33, 40, 45, 50, 60)
 PRE_MATCH_CHECKPOINTS_MINUTES = (15, 5, 0)
 
 
@@ -24,10 +24,19 @@ def due_game_checkpoints(
     return due
 
 
-def pre_match_checkpoint(minutes_until_start: float | None) -> int | None:
-    if minutes_until_start is None:
+def pre_match_checkpoint(
+    minutes_until_start: float | None,
+    tolerance_seconds: int = 150,
+) -> int | None:
+    """Map a 5-minute scheduler run to the closest explicit pre-start target.
+
+    The default +/-150s window accommodates one five-minute Actions interval.
+    The actual timestamp delta must still be recorded in the notification.
+    """
+    if minutes_until_start is None or tolerance_seconds < 0:
         return None
+    tolerance_minutes = tolerance_seconds / 60
     for point in PRE_MATCH_CHECKPOINTS_MINUTES:
-        if point - 0.5 <= minutes_until_start <= point + 0.5:
+        if abs(minutes_until_start - point) * 60 <= tolerance_seconds:
             return point
     return None
