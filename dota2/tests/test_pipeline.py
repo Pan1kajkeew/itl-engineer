@@ -211,6 +211,25 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(second["updated"], 0)
             self.assertEqual({x["id"] for x in rows}, {"manual-1", "pandascore-321"})
 
+    def test_partial_pandascore_failure_does_not_delete_saved_fixtures(self):
+        existing = {
+            "fixtures": [
+                {"id": "manual-1", "teams": ["Team Yandex", "Opponent"]},
+                {"id": "pandascore-555", "teams": ["Team Liquid", "Opponent"]},
+            ]
+        }
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixtures.json"
+            original = __import__("json").dumps(existing)
+            path.write_text(original, encoding="utf-8")
+            with patch("dota2.schedule.FIXTURES_PATH", path), \
+                 patch("dota2.fixtures.FIXTURES_PATH", path), \
+                 patch("dota2.schedule.fetch_upcoming_matches", return_value={"status":"ERROR","matches":[]}), \
+                 patch("dota2.schedule.fetch_running_matches", return_value={"status":"OK","matches":[]}):
+                result = sync_pandascore_fixtures()
+            self.assertEqual(result["status"], "PARTIAL")
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
 
 if __name__ == "__main__":
     unittest.main()
