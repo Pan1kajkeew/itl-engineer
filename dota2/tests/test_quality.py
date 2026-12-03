@@ -7,8 +7,8 @@ from dota2.reconcile import reconcile, canonical_team
 class QualityTests(unittest.TestCase):
     def test_aliases(self):
         self.assertEqual(canonical_team("Team Liquid"), "team liquid")
-        self.assertEqual(tracked("Yandex"), "team yandex")
-        self.assertIsNone(tracked("Unknown"))
+        self.assertEqual(canonical_team("Yandex"), "team yandex")
+        self.assertEqual(canonical_team("Unknown"), "unknown")
 
     def test_timestamp_without_timezone_is_unknown(self):
         self.assertIsNone(parse_time("2026-12-03T10:00:00"))
@@ -28,7 +28,7 @@ class QualityTests(unittest.TestCase):
             "radiant_name": "Team Liquid", "dire_name": "CyberHero",
             "radiant_win": True, "duration": 2000
         }]
-        # A non-tracked opponent is intentionally ignored by the tracked-team identity filter.
+        # The full opponent identity is matched, not only the tracked team.
         result = reconcile(p, o)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["quality_grade"], "A")
