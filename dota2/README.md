@@ -14,13 +14,14 @@
 - OpenDota /proMatches — профессиональные карты, результаты, команды, серия/турнир, время.
 - OpenDota /live — текущие live-состояния, игровой таймер, счёт, net-worth lead и доступные поля игроков.
 - OpenDota /matches/{match_id} — post-match details и purchase logs после обработки реплея.
+- PandaScore /dota2/matches/upcoming и /running — расписание серий, формат BO, статусы, переносы и турнирный контекст. Нужен отдельный API token; это esports data provider, не букмекер.
 - Live /live не предоставляет гарантированную потоковую историю покупок предметов.
 - Live endpoint может не вернуть названия команд в строке матча; сборщик сопоставляет team ID с именами из proMatches.
 - Если timestamp неизвестен, возраст данных считается UNKNOWN. Если источник старше 60 секунд или сообщает задержку более 60 секунд, live signal запрещён.
 - Номер карты не придумывается: если источник не сообщает его, значение map_number остаётся null/unknown.
 - OpenDota /live может содержать не только турнирные матчи; система фильтрует Team Yandex и Team Liquid по известному team ID/имени.
-- Будущее расписание не публикуется OpenDota /proMatches. Fixtures вводятся через Telegram только с датой UTC и URL источника. Бот сохраняет ссылку, но сам не утверждает, что проверил страницу. Расписание считается USER_PROVIDED, пока не подтверждено независимым источником.
-- PandaScore не используется в этом betting-related pipeline. Букмекерские источники, линии, коэффициенты, implied probabilities, CLV и bookmaker EV запрещены.
+- Будущее расписание не публикуется OpenDota /proMatches. Fixtures автоматически синхронизируются из PandaScore при наличии PANDASCORE_TOKEN; ручной ввод остаётся резервом. API-запись содержит внешний match ID, scheduled_at/begin_at, формат серии и reschedule status. Если PandaScore недоступен или токен не задан, система не выдумывает расписание и сохраняет ручные fixtures.
+- PandaScore используется только как дополнительный источник расписания и статуса серий; игровой live/statistics pipeline остаётся на OpenDota. Букмекерские источники, линии, коэффициенты, implied probabilities, CLV и bookmaker EV запрещены.
 
 ## Telegram-команды
 - /start, /help — справка.
@@ -31,6 +32,7 @@
 - /match MATCH_ID — отдельный файл post-match details по карте из последнего снимка.
 - /prompt — отправить текст инструкции для загрузки JSON в ChatGPT.
 - /fixtures — показать fixtures.
+- /sync — вручную обновить расписание из PandaScore.
 - /addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL — добавить серию.
 - /removefixture ID — удалить fixture.
 
@@ -52,7 +54,7 @@ map_id — OpenDota match ID конкретной карты. series_fixture_id 
 1. Создать Telegram-бота у @BotFather.
 2. На VPS клонировать репозиторий и перейти на feature/dota2-intelligence-bootstrap.
 3. Скопировать конфигурацию: cp .env.example .env, затем отредактировать .env.
-4. Указать TELEGRAM_BOT_TOKEN. Не отправляйте токен в ChatGPT и не коммитьте .env.
+4. Указать TELEGRAM_BOT_TOKEN и (для автоматического расписания) PANDASCORE_TOKEN. Не отправляйте токены в ChatGPT и не коммитьте .env.
 5. Запустить docker compose up -d --build и проверить docker compose logs -f.
 6. Написать боту /start. Он покажет numeric chat ID. Добавить его в TELEGRAM_ALLOWED_CHAT_IDS, затем выполнить docker compose up -d --force-recreate.
 7. Добавить подтверждённую серию, например:
