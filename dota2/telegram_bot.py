@@ -647,10 +647,10 @@ def _receive_telegram_document(message):
     else:
         send_message(
             message["chat"]["id"],
-            "✅ Файл принят и сохранён локально. Автоматическая передача в ChatGPT пока не включена.\n"
+            "✅ Файл принят Telegram-ботом в текущем запуске GitHub Actions.\n"
             f"Имя: {safe_name}\n"
-            "Для GitHub inbox нужен отдельный PRIVATE-репозиторий, GITHUB_TOKEN с Contents: Read and write, "
-            "а также GITHUB_INBOX_REPOSITORY в .env. В публичный репозиторий файлы не отправляются.",
+            "Диск GitHub runner временный. Чтобы передать файл в текущий чат ChatGPT, скачай его из своего сообщения в Telegram и прикрепи здесь. "
+            "Автопередача возможна только через отдельно настроенный PRIVATE GitHub inbox; в публичный репозиторий файлы не загружаются.",
         )
 
 
