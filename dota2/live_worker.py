@@ -177,6 +177,84 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
 
 
 
+def _send_new_map_results(snapshot, store, send_document, chat_ids):
+    records = snapshot.get("map_records") or []
+    seen = set(str(x) for x in store.get_state("postmatch_seen_map_ids", []))
+    current_ids = {
+        str(row.get("map_id"))
+        for row in records
+        if row.get("map_id") is not None
+    }
+
+    if store.get_state("postmatch_baseline_initialized", False) is not True:
+        store.set_state("postmatch_seen_map_ids", sorted(current_ids)[-2000:])
+        store.set_state("postmatch_baseline_initialized", True)
+        print("POSTMATCH NOTIFICATIONS: persistent-worker baseline initialized")
+        return 0
+
+    fresh = [
+        row for row in records
+        if row.get("map_id") is not None
+        and str(row.get("map_id")) not in seen
+        and row.get("map_winner")
+    ]
+    fresh.sort(key=lambda row: row.get("start_time") or 0)
+    delivered_ids = []
+    sent_count = 0
+
+    for row in fresh[:5]:
+        map_id = str(row["map_id"])
+        event_key = "postmatch-map:" + map_id
+        if store.event_was_sent(event_key):
+            delivered_ids.append(map_id)
+            continue
+        payload = {
+            "schema_version": 1,
+            "report_type": "DOTA2_POSTMATCH_MAP_RESULT",
+            "captured_at_utc": snapshot.get("captured_at_utc"),
+            "source": row.get("source"),
+            "match_id": map_id,
+            "map_id": map_id,
+            "series_id": row.get("series_id"),
+            "teams": row.get("teams"),
+            "tracked_teams": row.get("tracked_teams"),
+            "map_winner": row.get("map_winner"),
+            "radiant_win": row.get("radiant_win"),
+            "duration_seconds": row.get("duration_seconds"),
+            "league": row.get("league_name"),
+            "quality_grade": row.get("quality_grade", "C"),
+            "bookmaker_data_used": False,
+            "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
+            "decision": "NO_PICK",
+        }
+        output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "maps"
+        output.mkdir(parents=True, exist_ok=True)
+        path = output / f"postmatch_{map_id}.json"
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        caption = (
+            "🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ\\n"
+            f"⚔️ {' — '.join(row.get('teams') or [])}\\n"
+            f"🏆 Победитель карты: {row.get('map_winner')}\\n"
+            f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\\n"
+            "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\\n"
+            "Решение: NO_PICK"
+        )
+        delivered = False
+        for chat_id in _delivery_chats(chat_ids):
+            try:
+                send_document(chat_id, path, caption)
+                delivered = True
+            except Exception as exc:
+                print("Post-match result delivery failed:", type(exc).__name__)
+        if delivered:
+            store.mark_event_once(event_key, datetime.now(timezone.utc).isoformat())
+            delivered_ids.append(map_id)
+            sent_count += 1
+
+    store.set_state("postmatch_seen_map_ids", sorted(seen | set(delivered_ids))[-2000:])
+    return sent_count
+
+
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
@@ -188,6 +266,8 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     )
     last_live_poll = 0.0
     active_live_until = 0.0
+    snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
+    last_snapshot = 0.0
     last_schedule_sync = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
@@ -211,6 +291,27 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                 sync_result = sync_pandascore_fixtures()
                 last_schedule_sync = time.monotonic()
                 print('PandaScore schedule sync:', sync_result.get('status'), sync_result.get('matches_seen', 0))
+            if time.monotonic() - last_snapshot >= snapshot_interval:
+                try:
+                    snapshot, snapshot_path = SnapshotCollector().build()
+                    postmatch_sent = _send_new_map_results(
+                        snapshot, store, send_document, chat_ids
+                    )
+                    last_snapshot = time.monotonic()
+                    print(
+                        "PERIODIC SNAPSHOT:",
+                        snapshot_path,
+                        "| maps:", len(snapshot.get("map_records") or []),
+                        "| new post-match notifications:", postmatch_sent,
+                    )
+                except Exception as snapshot_error:
+                    print(
+                        "Periodic snapshot failed:",
+                        type(snapshot_error).__name__,
+                        str(snapshot_error)[:200],
+                    )
+                    last_snapshot = time.monotonic() - snapshot_interval + 60
+
             fixture_rows = read_fixtures()
             active_fixture_window = False
             for fixture in fixture_rows:
