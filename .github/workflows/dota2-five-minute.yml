@@ -40,6 +40,7 @@ jobs:
 
 # ChatGPT bridge: publish the latest evidence to chatgpt-bridge-inbox and deliver ready analyses from chatgpt-bridge-outbox.
 # A push to this workflow file also provides an immediate, manual bridge-delivery test; cron remains the fallback.
+# Re-run after bridge delivery changes to verify encrypted-state restoration and duplicate suppression.
       - name: Fetch ChatGPT analysis outbox
         run: |
           set -euo pipefail
