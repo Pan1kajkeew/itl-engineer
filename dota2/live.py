@@ -12,12 +12,22 @@ def _first(record: dict, *keys):
     return None
 
 
-def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60) -> dict:
+def normalize_live_game(
+    game: dict,
+    captured_at: str,
+    stale_after: int = 60,
+    team_id_to_name: dict | None = None,
+) -> dict:
     updated = _first(game, "last_update_time", "updated_at", "source_updated_at")
+    team_id_to_name = team_id_to_name or {}
     age = age_seconds(updated, captured_at)
     delay = _first(game, "delay_seconds", "stream_delay_s")
     radiant_raw = _first(game, "radiant_name", "radiant_team_name")
     dire_raw = _first(game, "dire_name", "dire_team_name")
+    if radiant_raw is None:
+        radiant_raw = team_id_to_name.get(str(game.get("radiant_team_id")))
+    if dire_raw is None:
+        dire_raw = team_id_to_name.get(str(game.get("dire_team_id")))
     radiant = canonical_team(radiant_raw) or radiant_raw
     dire = canonical_team(dire_raw) or dire_raw
     clock = _first(game, "game_time_seconds", "game_time", "duration")
@@ -61,12 +71,17 @@ def normalize_live_game(game: dict, captured_at: str, stale_after: int = 60) -> 
     }
 
 
-def tracked_live_games(payload: dict, captured_at: str, stale_after: int = 60) -> list[dict]:
+def tracked_live_games(
+    payload: dict,
+    captured_at: str,
+    stale_after: int = 60,
+    team_id_to_name: dict | None = None,
+) -> list[dict]:
     result = []
     for game in payload.get("matches", []):
         if not isinstance(game, dict):
             continue
-        item = normalize_live_game(game, captured_at, stale_after)
+        item = normalize_live_game(game, captured_at, stale_after, team_id_to_name)
         if item["tracked_teams"]:
             result.append(item)
     return result
