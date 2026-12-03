@@ -44,9 +44,8 @@ def normalize_pandascore_fixture(match):
     try:
         number = int(number)
     except (TypeError, ValueError):
-        return None
-    if number not in (1, 3, 5):
-        return None
+        number = None
+    series_format = f"BO{number}" if number in (1, 3, 5) else "UNKNOWN"
 
     match_id = str(match["id"])
     league = (match.get("league") or {}).get("name")
@@ -73,7 +72,7 @@ def normalize_pandascore_fixture(match):
         "teams": teams,
         "games": games,
         "scheduled_start_utc": parsed.isoformat().replace("+00:00", "Z"),
-        "series_format": f"BO{number}",
+        "series_format": series_format,
         "source_name": "PandaScore API",
         "source_url": f"https://api.pandascore.co/dota2/matches/{quote(match_id)}",
         "source_docs_url": DOC_URL,
@@ -84,7 +83,7 @@ def normalize_pandascore_fixture(match):
         "league": league,
         "tournament": tournament,
         "added_at_utc": datetime.now(timezone.utc).isoformat(),
-        "verification": "PANDASCORE_API_MATCH_RECORD",
+        "verification": "PANDASCORE_FIXTURE_RECORD_ONLY",
     }
 
 
