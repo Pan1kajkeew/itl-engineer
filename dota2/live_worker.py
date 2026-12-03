@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .checkpoints import due_game_checkpoints, pre_match_checkpoint
-from .fixtures import upcoming_fixtures
+from .fixtures import read_fixtures
 from .quality import parse_time
 from .live import tracked_live_games
-from .providers.opendota import fetch_live
+from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
 
 DEFAULT_INTERVAL = 60
@@ -101,10 +101,25 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     store = Store()
     print(f"OpenDota live monitor started; poll interval={interval}s")
     last_live_poll = 0.0
+    team_id_to_name = store.get_state("opendota_team_id_to_name", {})
+    if not team_id_to_name:
+        # Bootstrap team names for live rows that expose IDs but omit names.
+        history = fetch_pro_matches(limit=1000)
+        mapping = {}
+        for match in history.get("matches", []):
+            for side in ("radiant", "dire"):
+                team_id = match.get(f"{side}_team_id")
+                name = match.get(f"{side}_name")
+                if team_id is not None and name:
+                    mapping[str(team_id)] = name
+        if mapping:
+            store.set_state("opendota_team_id_to_name", mapping)
+            team_id_to_name = mapping
+
     while True:
         try:
             now_utc = datetime.now(timezone.utc)
-            for fixture in upcoming_fixtures(hours=72):
+            for fixture in read_fixtures():
                 scheduled = parse_time(fixture.get("scheduled_start_utc"))
                 if not scheduled:
                     continue
@@ -121,7 +136,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
 
             source = fetch_live()
             captured = datetime.now(timezone.utc).isoformat()
-            team_id_to_name = store.get_state("opendota_team_id_to_name", {})
+            team_id_to_name = store.get_state("opendota_team_id_to_name", team_id_to_name)
             games = tracked_live_games(
                 source, captured, int(os.getenv("SOURCE_STALE_SECONDS", "60")), team_id_to_name
             )
