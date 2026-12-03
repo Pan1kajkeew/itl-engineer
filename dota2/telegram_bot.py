@@ -209,6 +209,7 @@ def _send_status(chat_id):
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
+        f"Отслеживаемые команды: {len(tracked_team_names())}\n"
         f"Карт в истории: {q.get('tracked_history_maps', 0)}\n"
         f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
         f"Снимок: {data.get('captured_at_utc')}\n"
@@ -221,7 +222,7 @@ def _send_status(chat_id):
 def _send_fixtures(chat_id):
     fixtures = upcoming_fixtures(hours=24 * 7)
     if not fixtures:
-        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий с отслеживаемыми командами нет.")
+        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий по восьми отслеживаемым командам нет.")
         return
     lines = ["📅 РАСПИСАНИЕ · UTC"]
     for row in fixtures[:15]:
@@ -813,6 +814,8 @@ def run_bot():
         identity = telegram_call("getMe")
         try:
             telegram_call("setMyCommands", {"commands": json.dumps([
+                {"command": "start", "description": "Открыть главное меню"},
+                {"command": "help", "description": "Список команд"},
                 {"command": "snapshot", "description": "Собрать свежий JSON-снимок"},
                 {"command": "bundle", "description": "ZIP-пакет для анализа в ChatGPT"},
                 {"command": "last", "description": "Последний сохранённый снимок"},
