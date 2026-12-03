@@ -4,6 +4,7 @@ services:
     runtime: docker
     region: frankfurt
     plan: 0.5c-512mb
+    maxShutdownDelaySeconds: 60
     dockerfilePath: ./Dockerfile.dota2
     dockerContext: .
     disk:
