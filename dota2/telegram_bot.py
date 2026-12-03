@@ -8,6 +8,7 @@ import os
 import signal
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -932,6 +933,8 @@ def run_bot():
                             # update after the transient error has cleared.
                             if retry_after:
                                 time.sleep(min(max(int(retry_after), 1), 60))
+                            else:
+                                time.sleep(5)
                             break
                     else:
                         print("Telegram update handler failed:", type(exc).__name__)
