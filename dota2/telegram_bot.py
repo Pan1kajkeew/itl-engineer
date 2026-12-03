@@ -11,6 +11,7 @@ from pathlib import Path
 from .collector import SnapshotCollector
 from .fixtures import add_fixture, read_fixtures, remove_fixture
 from .live_worker import start_live_monitor
+from .providers.opendota import fetch_match_details
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ALLOWED_CHAT_IDS = {
@@ -80,6 +81,8 @@ def _help():
         "Dota 2 Team Intelligence\n"
         "/snapshot или /pull — собрать и отправить JSON-снимок\n"
         "/last — отправить последний снимок\n"
+        "/match MATCH_ID — подробный файл по конкретной карте\n"
+        "/prompt — отправить инструкцию для анализа JSON в ChatGPT\n"
         "/status — состояние источников и решения\n"
         "/prompt — прислать инструкцию для анализа JSON в ChatGPT\n"
         "/fixtures — подтверждённое вручную расписание\n"
