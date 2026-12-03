@@ -55,7 +55,7 @@ map_id — OpenDota match ID конкретной карты. series_fixture_id 
 2. На VPS клонировать репозиторий и перейти на feature/dota2-intelligence-bootstrap.
 3. Скопировать конфигурацию: cp .env.example .env, затем отредактировать .env.
 4. Указать TELEGRAM_BOT_TOKEN и (для автоматического расписания) PANDASCORE_TOKEN. Не отправляйте токены в ChatGPT и не коммитьте .env.
-5. Запустить docker compose up -d --build и проверить docker compose logs -f.
+5. Запустить bash scripts/deploy_dota2_vps.sh (скрипт проверит .env, конфигурацию Compose, соберёт контейнер и покажет последние логи). Для ручного запуска: docker compose up -d --build и docker compose logs -f.
 6. Написать боту /start. Он покажет numeric chat ID. Добавить его в TELEGRAM_ALLOWED_CHAT_IDS, затем выполнить docker compose up -d --force-recreate.
 7. Добавить подтверждённую серию, например:
 /addfixture Team Yandex|Opponent|2026-12-03T16:00:00Z|BO3|Tournament site|https://example.com/schedule
