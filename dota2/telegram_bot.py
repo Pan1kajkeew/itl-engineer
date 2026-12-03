@@ -14,6 +14,7 @@ from .fixtures import add_fixture, read_fixtures, remove_fixture
 from .identity import canonical_team
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
+from .schedule import sync_pandascore_fixtures
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ALLOWED_CHAT_IDS = {
@@ -97,7 +98,8 @@ def _help():
         "/match MATCH_ID — подробный файл по конкретной карте\n"
         "/prompt — отправить инструкцию для анализа JSON в ChatGPT\n"
         "/status — состояние источников и решения\n"
-        "/fixtures — подтверждённое вручную расписание\n"
+        "/fixtures — список расписания\n"
+        "/sync — обновить расписание из PandaScore\n"
         "/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL\n"
         "/removefixture ID — удалить расписание\n"
         "/id — показать chat ID\n"
@@ -250,6 +252,14 @@ def _handle_message(message):
                 f"Fixtures: {len(data.get('series_fixtures', []))}\n"
                 f"Decision: {data.get('decision', {}).get('series', 'NO_PICK')}"
             )
+    elif command == "/sync":
+        result = sync_pandascore_fixtures()
+        if result.get("status") == "SKIPPED_NO_TOKEN":
+            send_message(chat_id, "PandaScore не подключён: добавь PANDASCORE_TOKEN в .env и перезапусти контейнер. Ручные fixtures продолжают работать.")
+        elif result.get("status") != "OK":
+            send_message(chat_id, "Не удалось обновить расписание из PandaScore. Проверь токен, тариф и доступность API.")
+        else:
+            send_message(chat_id, f"Расписание синхронизировано. Найдено: {result.get('matches_seen', 0)}; добавлено: {result.get('created', 0)}; обновлено: {result.get('updated', 0)}; удалено устаревших: {result.get('removed', 0)}.")
     elif command == "/fixtures":
         fixtures = read_fixtures()
         if not fixtures:
