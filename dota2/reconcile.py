@@ -1,103 +1,89 @@
-from .quality import normalize_name, parse_time, evaluate_grade
+from __future__ import annotations
+from .identity import canonical_team
+from .quality import parse_time
 
+def _opponent_rows(match):
+    result = []
+    for row in match.get("opponents") or []:
+        opponent = row.get("opponent") if isinstance(row, dict) else None
+        opponent = opponent if isinstance(opponent, dict) else (row if isinstance(row, dict) else {})
+        result.append({"team_id": opponent.get("id"), "name": opponent.get("name")})
+    return result
 
-ALIASES = {
-    "team yandex": "team yandex",
-    "yandex": "team yandex",
-    "team liquid": "team liquid",
-    "liquid": "team liquid",
-}
+def _series_score(match):
+    teams = {str(x["team_id"]): x["name"] for x in _opponent_rows(match) if x.get("team_id") is not None}
+    return [
+        {"team_id": str(x.get("team_id")), "team_name": teams.get(str(x.get("team_id"))), "score": x.get("score")}
+        for x in (match.get("results") or [])
+    ]
 
-
-def canonical_team(name):
-    normalized = normalize_name(name)
-    return ALIASES.get(normalized, normalized)
-
-
-def pandascore_teams(match):
-    opponents = match.get("opponents") or []
-    names = []
-    for item in opponents:
-        opponent = item.get("opponent") or {}
-        name = canonical_team(opponent.get("name"))
-        if name:
-            names.append(name)
-    return sorted(names)
-
-
-def opendota_teams(match):
-    return sorted(filter(None, [
-        canonical_team(match.get("radiant_name")),
-        canonical_team(match.get("dire_name")),
-    ]))
-
-
-def pandascore_winner(match):
-    team_names = {}
-    for item in match.get("opponents") or []:
-        opponent = item.get("opponent") or {}
-        team_id = opponent.get("id")
-        if team_id is not None:
-            team_names[team_id] = canonical_team(opponent.get("name"))
-    scores = []
-    for result in match.get("results") or []:
-        team_id = result.get("team_id")
-        score = result.get("score")
-        if team_id in team_names and score is not None:
-            scores.append((team_names[team_id], score))
-    if len(scores) != 2 or scores[0][1] == scores[1][1]:
-        return None
-    return max(scores, key=lambda x: x[1])[0]
-
-
-def reconcile(panda, open_matches):
+def build_series_records(pandascore_matches):
     output = []
-    for match in panda:
-        pteams = pandascore_teams(match)
-        if len(pteams) != 2 or not any(t in ("team yandex", "team liquid") for t in pteams):
+    for match in pandascore_matches:
+        opponents = _opponent_rows(match)
+        names = [x.get("name") for x in opponents if x.get("name")]
+        tracked = [canonical_team(x) for x in names if canonical_team(x)]
+        if not tracked:
             continue
-        ptime = parse_time(match.get("begin_at"))
-        candidates = []
-        for od in open_matches:
-            ote = opendota_teams(od)
-            if ote != pteams:
-                continue
-            otime = parse_time(od.get("start_time"))
-            if ptime and otime and abs((ptime - otime).total_seconds()) <= 30 * 60:
-                candidates.append(od)
+        output.append({
+            "series_fixture_id": str(match.get("match_id")), "series_id": match.get("serie_id"),
+            "name": match.get("name"), "teams": names, "tracked_teams": tracked,
+            "begin_at": match.get("begin_at"), "scheduled_at": match.get("scheduled_at"),
+            "status": match.get("status"), "number_of_games": match.get("number_of_games"),
+            "series_score": _series_score(match), "league": match.get("league"),
+            "tournament": match.get("tournament"), "source": "PandaScore fixtures",
+            "quality_grade": "C",
+            "quality_reason": "Fixtures tier confirms series-level context; it does not expose per-game map data."
+        })
+    return output
 
-        conflicts = []
-        if len(candidates) > 1:
-            conflicts.append("multiple_opendota_candidates")
-        candidate = candidates[0] if len(candidates) == 1 else None
-        record = {
-            "pandascore_id": match.get("id"),
-            "name": match.get("name"),
-            "teams": pteams,
-            "start_time": match.get("begin_at"),
-            "status": match.get("status"),
-            "source_count": 1,
-            "matched_independent_sources": 0,
-            "conflicts": conflicts,
-        }
-        if candidate:
-            record.update({
-                "opendota_match_id": candidate.get("match_id"),
-                "source_count": 2,
-                "matched_independent_sources": 2,
-                "opendota_radiant": candidate.get("radiant_name"),
-                "opendota_dire": candidate.get("dire_name"),
-                "opendota_radiant_win": candidate.get("radiant_win"),
-                "opendota_duration": candidate.get("duration"),
-            })
-            p_winner = pandascore_winner(match)
-            if p_winner and match.get("status") == "finished":
-                o_winner = canonical_team(
-                    candidate.get("radiant_name") if candidate.get("radiant_win")
-                    else candidate.get("dire_name")
-                )
-                if p_winner != o_winner:
-                    conflicts.append("winner_result_mismatch")
-        record["quality_grade"] = evaluate_grade(record)
-        output.append(record)
+def build_map_records(opendota_matches):
+    output = []
+    for match in opendota_matches:
+        radiant, dire = match.get("radiant_name"), match.get("dire_name")
+        tracked = [canonical_team(x) for x in (radiant, dire) if canonical_team(x)]
+        if not tracked:
+            continue
+        winner = None
+        if isinstance(match.get("radiant_win"), bool):
+            winner = radiant if match["radiant_win"] else dire
+        output.append({
+            "map_id": str(match.get("match_id")), "series_id": None,
+            "start_time": match.get("start_time"), "radiant_team": radiant,
+            "dire_team": dire, "radiant_win": match.get("radiant_win"),
+            "map_winner": winner, "duration_seconds": match.get("duration"),
+            "league_name": match.get("league_name"), "source": "OpenDota proMatches",
+            "quality_grade": "C",
+            "quality_reason": "Single map-level provider record; exact series linkage is not established."
+        })
+    return output
+
+def build_series_map_candidates(series_records, map_records, window_hours=6):
+    output = []
+    for series in series_records:
+        ptime = parse_time(series.get("begin_at") or series.get("scheduled_at"))
+        series_names = sorted((canonical_team(x) or " ".join(str(x).casefold().split())) for x in series.get("teams", []))
+        candidates = []
+        for game in map_records:
+            game_names = sorted((canonical_team(x) or " ".join(str(x).casefold().split()))
+                                for x in (game.get("radiant_team"), game.get("dire_team")) if x)
+            if game_names != series_names:
+                continue
+            gtime = parse_time(game.get("start_time"))
+            if ptime is None or gtime is None:
+                continue
+            delta = abs((ptime - gtime).total_seconds())
+            if delta <= window_hours * 3600:
+                candidates.append({
+                    "map_id": game["map_id"], "start_time": game.get("start_time"),
+                    "map_winner": game.get("map_winner"),
+                    "delta_minutes_from_series_start": round(delta / 60, 1)
+                })
+        output.append({
+            "series_fixture_id": series.get("series_fixture_id"),
+            "candidate_maps": sorted(candidates, key=lambda x: x["delta_minutes_from_series_start"]),
+            "status": "CANDIDATES_ONLY" if candidates else "NO_MAP_CANDIDATE",
+            "quality_grade": "C",
+            "warning": "Series fixture is not the same entity as a single map; candidate links are not verified."
+        })
     return output
