@@ -73,6 +73,11 @@ jobs:
           BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
           PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_LIVE_ENABLED: "true"
+          OPENAI_MODEL: "gpt-6-luna"
+          OPENAI_MONTHLY_BUDGET_USD: "5"
+          OPENAI_LIVE_MIN_INTERVAL_SECONDS: "600"
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           DATA_DIR: data/runtime

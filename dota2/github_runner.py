@@ -18,6 +18,7 @@ from .collector import SnapshotCollector
 from .fixtures import read_fixtures
 from .live import tracked_live_games
 from .live_engine import assess_live_game
+from .ai_live import analyze_live_games
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
@@ -729,12 +730,14 @@ def run_cycle() -> dict:
         # getUpdates consumers and duplicate Telegram notifications.
         live_sent = 0
         rule_signals_sent = 0
+        ai_live_sent = 0
         prematch_sent = 0
         postmatch_sent = 0
         print("TELEGRAM DELIVERY OWNED BY PERSISTENT WORKER; GitHub notification delivery skipped")
     else:
         live_sent = _send_live_observations(snapshot, store)
         rule_signals_sent = _send_live_rule_signals(snapshot, store)
+        ai_live_sent = analyze_live_games(snapshot, store, _recipients())
         prematch_sent = _send_prematch_events(snapshot, store)
         postmatch_sent = _send_new_map_results(snapshot, store, first_run=not restored)
 
@@ -746,6 +749,7 @@ def run_cycle() -> dict:
         "live_games": len(snapshot.get("live_games") or []),
         "live_notifications": live_sent,
         "rule_signals_sent": rule_signals_sent,
+        "ai_live_notifications": ai_live_sent,
         "rule_engine_mode": "rule_based_no_openai_api",
         "prematch_notifications": prematch_sent,
         "postmatch_notifications": postmatch_sent,
