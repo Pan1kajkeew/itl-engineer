@@ -3,14 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from .identity import canonical_team
 from urllib.parse import urlparse
 
 FIXTURES_PATH = Path(os.getenv("FIXTURES_PATH", str(Path(os.getenv("DATA_DIR", "data/runtime")) / "fixtures.json")) )
-TRACKED = {"team yandex", "yandex", "team liquid", "liquid"}
-
 
 def _utc_datetime(value: str):
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -34,9 +33,9 @@ def add_fixture(team1, team2, scheduled_start_utc, series_format, source_name, s
     teams = [str(team1).strip(), str(team2).strip()]
     if len(teams) != 2 or not all(teams):
         raise ValueError("Укажи две команды.")
+    if not any(canonical_team(x) for x in teams):
+        raise ValueError("В серии должна участвовать одна из восьми отслеживаемых команд.")
     normalized = [" ".join(x.casefold().replace("_", " ").split()) for x in teams]
-    if not any(x in TRACKED for x in normalized):
-        raise ValueError("В серии должна участвовать Team Yandex или Team Liquid.")
     try:
         scheduled = _utc_datetime(str(scheduled_start_utc).strip())
     except (ValueError, TypeError) as exc:
