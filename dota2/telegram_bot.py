@@ -841,7 +841,7 @@ def run_bot():
         "| token is not logged."
     )
     initialize_auth()
-    start_live_monitor(send_document, send_message, [])
+    live_thread = start_live_monitor(send_document, send_message, [])
     for chat_id in authorized_chat_ids():
         try:
             send_message(
@@ -854,6 +854,9 @@ def run_bot():
     offset = _load_offset()
     while True:
         try:
+            if not live_thread.is_alive():
+                print("Live monitor thread stopped; restarting it.")
+                live_thread = start_live_monitor(send_document, send_message, [])
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
