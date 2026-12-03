@@ -6,6 +6,7 @@ from dota2.identity import canonical_team
 from dota2.live import normalize_live_game
 from dota2.quality import age_seconds, evaluate_grade, freshness_status
 from dota2.reconcile import build_map_records, build_live_map_links, build_fixture_map_candidates
+from dota2.telegram_bot import is_target_match_details
 
 
 class PipelineTests(unittest.TestCase):
