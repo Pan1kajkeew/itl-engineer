@@ -67,6 +67,7 @@ jobs:
           SOURCE_STALE_SECONDS: "60"
           POSTMATCH_DETAIL_LIMIT: "1"
           PANDASCORE_MAX_PAGES: "1"
+          TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
         run: python -m dota2.github_runner
 
       - name: Upload encrypted runtime state for the next five-minute run
