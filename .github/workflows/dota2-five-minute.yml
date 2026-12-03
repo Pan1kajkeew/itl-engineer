@@ -39,6 +39,7 @@ jobs:
           python -m pip install -r requirements-dota2.txt
 
 # ChatGPT bridge: publish the latest evidence to chatgpt-bridge-inbox and deliver ready analyses from chatgpt-bridge-outbox.
+# A push to this workflow file also provides an immediate, manual bridge-delivery test; cron remains the fallback.
       - name: Fetch ChatGPT analysis outbox
         run: |
           set -euo pipefail
