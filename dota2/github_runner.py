@@ -28,6 +28,8 @@ from .telegram_bot import (
     send_document,
     send_message,
     telegram_call,
+    telegram_http_error_info,
+    telegram_error_is_retryable,
 )
 
 REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
@@ -560,18 +562,31 @@ def poll_telegram_updates(store: Store) -> int:
         )
         if not updates:
             break
+        retryable_failure = False
         for update in updates:
+            update_offset = max(offset, int(update.get("update_id", 0)) + 1)
             try:
                 if update.get("message"):
                     _handle_message(update["message"])
                 elif update.get("callback_query"):
                     _handle_callback(update["callback_query"])
             except Exception as exc:
-                print("Telegram update handler failed:", type(exc).__name__)
-            offset = max(offset, int(update.get("update_id", 0)) + 1)
+                if isinstance(exc, urllib.error.HTTPError):
+                    code, description, retry_after = telegram_http_error_info(exc)
+                    print(
+                        "Telegram update HTTP error:",
+                        code,
+                        description or type(exc).__name__,
+                    )
+                    if telegram_error_is_retryable(exc, code):
+                        retryable_failure = True
+                        break
+                else:
+                    print("Telegram update handler failed:", type(exc).__name__)
+            offset = update_offset
             store.set_state("telegram_update_offset", offset)
             processed += 1
-        if len(updates) < 100:
+        if retryable_failure or len(updates) < 100:
             break
 
     store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
