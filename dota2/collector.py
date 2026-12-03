@@ -10,7 +10,7 @@ from uuid import uuid4
 from .analysis import analyze_fixtures
 from .checkpoints import GAME_CHECKPOINT_MINUTES
 from .fixtures import upcoming_fixtures
-from .identity import canonical_team
+from .identity import canonical_team, tracked_team_names
 from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
@@ -116,7 +116,7 @@ class SnapshotCollector:
             "report_type": "DOTA2_TEAM_INTELLIGENCE_SNAPSHOT",
             "captured_at_utc": captured,
             "timezone": "UTC",
-            "target_teams": ["Team Yandex", "Team Liquid"],
+            "target_teams": tracked_team_names(),
             "bookmaker_data_used": False,
             "source_policy": {
                 "bookmaker_sources_allowed": False,
