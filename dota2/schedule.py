@@ -82,9 +82,10 @@ def sync_pandascore_fixtures():
             "removed": 0,
             "matches_seen": 0,
         }
-    if upcoming.get("status") != "OK" and running.get("status") != "OK":
+    if upcoming.get("status") != "OK" or running.get("status") != "OK":
+        # A partial response must never delete fixtures from the failed endpoint.
         return {
-            "status": "ERROR",
+            "status": "PARTIAL",
             "created": 0,
             "updated": 0,
             "removed": 0,
