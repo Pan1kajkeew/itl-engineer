@@ -1,12 +1,12 @@
 import unittest
 
 from dota2.quality import evaluate_grade, normalize_name, parse_time
-from dota2.reconcile import reconcile, tracked
+from dota2.reconcile import reconcile, canonical_team
 
 
 class QualityTests(unittest.TestCase):
     def test_aliases(self):
-        self.assertEqual(tracked("Team Liquid"), "team liquid")
+        self.assertEqual(canonical_team("Team Liquid"), "team liquid")
         self.assertEqual(tracked("Yandex"), "team yandex")
         self.assertIsNone(tracked("Unknown"))
 
