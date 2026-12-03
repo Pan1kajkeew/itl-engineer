@@ -1,0 +1,60 @@
+name: Dota 2 Intelligence CI
+
+on:
+  push:
+    branches: [ feature/dota2-intelligence-bootstrap ]
+    paths:
+      - 'dota2/**'
+      - 'Dockerfile.dota2'
+      - 'docker-compose.yml'
+      - '.env.example'
+      - '.github/workflows/dota2-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'dota2/**'
+      - 'Dockerfile.dota2'
+      - 'docker-compose.yml'
+      - '.env.example'
+      - '.github/workflows/dota2-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Compile Python package
+        run: python -m compileall -q dota2
+
+      - name: Run unit tests
+        run: python -m unittest discover -s dota2/tests -v
+
+  package-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and test ITL web application
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+
+      - name: Build Dota 2 bot container
+        run: docker build -f Dockerfile.dota2 -t itl-dota2-intelligence:ci .
