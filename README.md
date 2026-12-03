@@ -1,8 +1,8 @@
 # ITL Engineer
 
-Мобильный инструмент для выездных IT-инженеров: адресный каталог, чек-лист оборудования, история выездов и отчёты.
+Мобильный инструмент для выездных IT-инженеров: каталог магазинов, чек-лист оборудования, история выездов и отчёты.
 
-## Запуск Android / Web
+## Web / Android
 ```bash
 npm install
 npm test
@@ -10,35 +10,21 @@ npm run build
 npx cap sync android
 ```
 
-Android APK собирается GitHub Actions. Рабочая ветка разработки: `feature/dota2-intelligence-bootstrap`.
+APK проверяется отдельным GitHub Actions workflow при изменениях мобильного приложения.
 
 ## Dota 2 Team Intelligence
-Отдельная подсистема мониторинга Team Yandex и Team Liquid находится в `dota2/`.
-
-- OpenDota: профессиональные карты и публичная live-лента.
-- PandaScore Free: расписание, статусы и результаты серий.
-- Букмекерские источники полностью исключены.
-- До калибровки модели решение остаётся `NO_PICK`.
-- Снимки JSON выдаются Telegram-ботом по команде и на контрольных точках.
+Отдельная подсистема для Team Yandex и Team Liquid находится в dota2/.
+- OpenDota: pro matches, live snapshots, post-match match details.
+- Будущие серии добавляются с URL и точным временем UTC через Telegram-команду.
+- Контрольные точки привязаны к реальному game clock и свежести источника.
+- В JSON доступны историческая форма, описательный Elo, live-метрики и purchase logs после обработки реплея.
+- Серия и карта не смешиваются; неподтверждённая связь остаётся candidate.
+- Букмекерские источники полностью запрещены.
+- Пока модель не прошла временную валидацию и калибровку, решение — NO_PICK.
 
 См. [dota2/README.md](dota2/README.md).
 
-## Telegram-сервис (VDS / Docker)
-1. Создай бота через [@BotFather](https://t.me/BotFather) и получи токен.
-2. На сервере клонируй репозиторий и перейди в рабочую ветку.
-3. Выполни:
-   ```bash
-   cp .env.example .env
-   nano .env
-   ```
-4. Заполни `TELEGRAM_BOT_TOKEN` и при необходимости `PANDASCORE_TOKEN`. Секреты не коммить.
-5. Запусти:
-   ```bash
-   docker compose up -d --build
-   docker compose logs -f
-   ```
-6. Напиши боту `/start`. Он покажет chat ID. Добавь его в `TELEGRAM_ALLOWED_CHAT_IDS`, перезапусти контейнер.
+## Telegram bot (VPS / Termux)
+Бот присылает JSON-файл по /pull, /snapshot, /last, а также автоматически на контрольных точках. Пользователь вручную прикрепляет полученный JSON в ChatGPT для анализа.
 
-Команды: `/snapshot`, `/matches`, `/live`, `/last`, `/health`, `/help`.
-
-**Важно:** Telegram-бот работает как постоянный процесс на VDS/Termux. GitHub Actions используется для CI/сборки и не гарантирует точность cron до секунды.
+Полная инструкция по развёртыванию и командам — в [dota2/README.md](dota2/README.md).
