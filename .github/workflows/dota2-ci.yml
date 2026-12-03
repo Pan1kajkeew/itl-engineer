@@ -5,6 +5,7 @@ on:
     branches: [ feature/dota2-intelligence-bootstrap ]
     paths:
       - 'dota2/**'
+      - 'scripts/**'
       - 'Dockerfile.dota2'
       - 'docker-compose.yml'
       - '.env.example'
@@ -35,6 +36,9 @@ jobs:
 
       - name: Compile Python package
         run: python -m compileall -q dota2
+
+      - name: Validate deployment scripts
+        run: bash -n scripts/deploy_dota2_systemd.sh scripts/deploy_dota2_vps.sh
 
       - name: Run unit tests
         run: python -m unittest discover -s dota2/tests -v
