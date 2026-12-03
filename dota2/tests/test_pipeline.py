@@ -196,13 +196,13 @@ class PipelineTests(unittest.TestCase):
             path = Path(tmp) / "fixtures.json"
             path.write_text('{"fixtures":[{"id":"manual-1","teams":["Team Yandex","Other"]}]}', encoding="utf-8")
             with patch("dota2.schedule.FIXTURES_PATH", path), \
+                 patch("dota2.fixtures.FIXTURES_PATH", path), \
                  patch("dota2.schedule.fetch_upcoming_matches", return_value={"status":"OK","matches":[match]}), \
                  patch("dota2.schedule.fetch_running_matches", return_value={"status":"OK","matches":[]}):
                 first = sync_pandascore_fixtures()
                 second = sync_pandascore_fixtures()
                 from dota2.fixtures import read_fixtures
-                with patch("dota2.fixtures.FIXTURES_PATH", path):
-                    rows = read_fixtures()
+                rows = read_fixtures()
             self.assertEqual(first["created"], 1)
             self.assertEqual(second["created"], 0)
             self.assertEqual(second["updated"], 0)
