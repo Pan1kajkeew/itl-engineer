@@ -13,6 +13,7 @@ from .quality import parse_time
 from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
+from .schedule import sync_pandascore_fixtures
 
 DEFAULT_INTERVAL = 60
 
@@ -119,6 +120,8 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
         f"idle poll={idle_interval}s"
     )
     last_live_poll = 0.0
+    last_schedule_sync = 0.0
+    schedule_sync_interval = int(os.getenv('PANDASCORE_REFRESH_SECONDS', '600'))
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
         # Bootstrap team names for live rows that expose IDs but omit names.
@@ -137,6 +140,10 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     while True:
         try:
             now_utc = datetime.now(timezone.utc)
+            if time.monotonic() - last_schedule_sync >= schedule_sync_interval:
+                sync_result = sync_pandascore_fixtures()
+                last_schedule_sync = time.monotonic()
+                print('PandaScore schedule sync:', sync_result.get('status'), sync_result.get('matches_seen', 0))
             fixture_rows = read_fixtures()
             active_fixture_window = False
             for fixture in fixture_rows:
