@@ -20,7 +20,8 @@ class QualityTests(unittest.TestCase):
         p = [{
             "id": 1, "name": "Liquid vs X", "begin_at": "2026-12-03T10:00:00Z",
             "status": "finished",
-            "opponents": [{"opponent": {"name": "Team Liquid"}}, {"opponent": {"name": "CyberHero"}}]
+            "opponents": [{"opponent": {"id": 10, "name": "Team Liquid"}}, {"opponent": {"id": 20, "name": "CyberHero"}}],
+            "results": [{"team_id": 10, "score": 2}, {"team_id": 20, "score": 0}]
         }]
         o = [{
             "match_id": 99, "start_time": 1796292000,
@@ -30,7 +31,7 @@ class QualityTests(unittest.TestCase):
         # A non-tracked opponent is intentionally ignored by the tracked-team identity filter.
         result = reconcile(p, o)
         self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["quality_grade"], "B")
+        self.assertEqual(result[0]["quality_grade"], "A")
 
 
 if __name__ == "__main__":
