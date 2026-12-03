@@ -2,6 +2,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 def database_path():
@@ -58,6 +59,25 @@ class Store:
                 (snapshot["snapshot_id"], snapshot["captured_at_utc"], file_path,
                  json.dumps(snapshot, ensure_ascii=False))
             )
+
+    def prune_history(self, snapshot_limit=288, event_retention_days=90):
+        """Bound persistent SQLite growth while keeping a rolling evidence window."""
+        snapshot_limit = max(24, int(snapshot_limit))
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=max(7, int(event_retention_days)))).isoformat()
+        with self.connect() as db:
+            db.execute(
+                """
+                DELETE FROM snapshots
+                WHERE snapshot_id NOT IN (
+                    SELECT snapshot_id FROM snapshots
+                    ORDER BY captured_at_utc DESC
+                    LIMIT ?
+                )
+                """,
+                (snapshot_limit,),
+            )
+            db.execute("DELETE FROM sent_events WHERE sent_at_utc < ?", (cutoff,))
+            db.commit()
 
     def latest_snapshot(self):
         with self.connect() as db:
