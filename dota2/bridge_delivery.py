@@ -18,7 +18,7 @@ def split_telegram_text(value: str, limit: int = TELEGRAM_SAFE_LENGTH) -> list[s
         return []
     chunks: list[str] = []
     while len(text) > limit:
-        split_at = text.rfind("\\n", 0, limit + 1)
+        split_at = text.rfind("\n", 0, limit + 1)
         if split_at < limit // 2:
             split_at = limit
         chunks.append(text[:split_at].strip())
@@ -48,11 +48,7 @@ def deliver_analysis(
     try:
         analysis = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        return {
-            "status": "invalid",
-            "reason": type(exc).__name__,
-            "delivered": 0,
-        }
+        return {"status": "invalid", "reason": type(exc).__name__, "delivered": 0}
 
     if not isinstance(analysis, dict) or str(analysis.get("status", "")).lower() != "ready":
         return {"status": "skipped", "reason": "analysis_not_ready", "delivered": 0}
@@ -72,8 +68,6 @@ def deliver_analysis(
         return {"status": "skipped", "reason": "no_approved_recipients", "delivered": 0}
 
     if sender is None:
-        # Import lazily so unit tests and non-delivery code do not initialize
-        # the Telegram transport unnecessarily.
         from .telegram_bot import send_message
         sender = send_message
 
@@ -91,7 +85,7 @@ def deliver_analysis(
             for index, chunk in enumerate(chunks):
                 if index in sent_indexes:
                     continue
-                suffix = f"\\n\\n(часть {index + 1}/{len(chunks)})" if len(chunks) > 1 else ""
+                suffix = f"\n\n(часть {index + 1}/{len(chunks)})" if len(chunks) > 1 else ""
                 sender(chat_id, chunk + suffix)
                 sent_indexes.add(index)
                 progress[chat_id] = sorted(sent_indexes)
@@ -99,11 +93,7 @@ def deliver_analysis(
             delivered += 1
         except Exception as exc:
             failed += 1
-            print(
-                "ChatGPT report delivery failed:",
-                "chat_id=", chat_id,
-                "error=", type(exc).__name__,
-            )
+            print("ChatGPT report delivery failed:", "chat_id=", chat_id, "error=", type(exc).__name__)
 
     return {
         "status": "delivered" if failed == 0 else "partial",
