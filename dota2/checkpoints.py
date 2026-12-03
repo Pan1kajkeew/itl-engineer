@@ -37,6 +37,10 @@ def pre_match_checkpoint(
         return None
     tolerance_minutes = tolerance_seconds / 60
     for point in PRE_MATCH_CHECKPOINTS_MINUTES:
+        # T0 is a pre-start notification only; never label a post-start
+        # snapshot as PRE-MATCH, even when the scheduler was delayed.
+        if point == 0 and minutes_until_start < 0:
+            continue
         if abs(minutes_until_start - point) * 60 <= tolerance_seconds:
             return point
     return None
