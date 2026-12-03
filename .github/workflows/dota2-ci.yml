@@ -8,7 +8,9 @@ on:
       - 'Dockerfile.dota2'
       - 'docker-compose.yml'
       - '.env.example'
+      - 'requirements-dota2.txt'
       - '.github/workflows/dota2-ci.yml'
+      - '.github/workflows/dota2-five-minute.yml'
   pull_request:
     branches: [ main ]
     paths:
@@ -32,6 +34,9 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+
+      - name: Install Dota 2 runtime dependency
+        run: python -m pip install -r requirements-dota2.txt
 
       - name: Compile Python package
         run: python -m compileall -q dota2
