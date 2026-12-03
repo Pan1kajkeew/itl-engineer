@@ -15,11 +15,11 @@ from pathlib import Path
 from .collector import SnapshotCollector
 from .fixtures import add_fixture, read_fixtures, remove_fixture, upcoming_fixtures
 from .access import (
-    admin_chat_ids, approve_user, get_user,
+    admin_chat_ids, approve_user, authorized_chat_ids, get_user,
     initialize_auth, is_admin, is_authorized, list_users, register_contact, set_user_status,
 )
 from .export import build_analysis_bundle
-from .identity import canonical_team
+from .identity import canonical_team, tracked_teams_by_tier
 from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
@@ -93,6 +93,7 @@ def _main_keyboard(admin=False):
             {"text": "📅 Расписание", "callback_data": "panel:schedule"},
             {"text": "🩺 Статус системы", "callback_data": "panel:status"},
         ],
+        [{"text": "📊 Отслеживаемые команды", "callback_data": "panel:teams"}],
     ]
     if admin:
         rows.extend([
@@ -232,6 +233,28 @@ def _send_fixtures(chat_id):
     send_message(chat_id, "\n".join(lines))
 
 
+def _send_team_list(chat_id):
+    groups = tracked_teams_by_tier()
+    core = groups.get("core", [])
+    extended = groups.get("extended", [])
+    lines = [
+        "📊 DOTA 2 INTELLIGENCE · TEAM UNIVERSE",
+        f"Всего отслеживается: {len(core) + len(extended)} команд",
+        "",
+        f"🎯 ОСНОВНОЙ ФОКУС ({len(core)}):",
+    ]
+    lines.extend(f"• {name}" for name in core)
+    lines.extend(["", f"🔎 РАСШИРЕННЫЙ МОНИТОРИНГ ({len(extended)}):"])
+    lines.extend(f"• {name}" for name in extended)
+    lines.extend([
+        "",
+        "Все восемь команд участвуют в фильтрации истории и live-ленты.",
+        "Другие коллективы используются как соперники и контекст.",
+        "Букмекерские данные и коэффициенты отключены.",
+    ])
+    send_message(chat_id, chr(10).join(lines), reply_markup=_main_keyboard(admin=is_admin(chat_id)))
+
+
 def _send_pending_requests(chat_id):
     pending = list_users(status="pending")
     if not pending:
@@ -346,6 +369,8 @@ def _handle_callback(query):
             _send_status(chat_id)
         elif panel_action == "schedule":
             _send_fixtures(chat_id)
+        elif panel_action == "teams":
+            _send_team_list(chat_id)
         elif panel_action == "requests" and admin:
             _send_pending_requests(chat_id)
         elif panel_action == "users" and admin:
@@ -410,6 +435,7 @@ def _help():
         "/match MATCH_ID — подробный файл по конкретной карте\n"
         "/prompt — отправить инструкцию для анализа JSON в ChatGPT\n"
         "/status — состояние источников и решения\n"
+        "/teams — список восьми отслеживаемых команд\n"
         "/fixtures или /schedule — список расписания\n"
         "/sync — обновить расписание из PandaScore\n"
         "/addfixture TEAM1|TEAM2|YYYY-MM-DDTHH:MM:SSZ|BO3|SOURCE|URL\n"
@@ -729,6 +755,8 @@ def _handle_message(message):
             send_message(chat_id, "Файл ANALYSIS_PROMPT.md не найден.")
     elif command == "/status":
         _send_status(chat_id)
+    elif command == "/teams":
+        _send_team_list(chat_id)
     elif command in ("/fixtures", "/schedule"):
         _send_fixtures(chat_id)
     elif command == "/sync":
@@ -790,6 +818,7 @@ def run_bot():
                 {"command": "bundle", "description": "ZIP-пакет для анализа в ChatGPT"},
                 {"command": "last", "description": "Последний сохранённый снимок"},
                 {"command": "status", "description": "Состояние источников"},
+                {"command": "teams", "description": "Восемь отслеживаемых команд"},
                 {"command": "schedule", "description": "Расписание целевых серий"},
                 {"command": "sync", "description": "Обновить расписание"},
                 {"command": "match", "description": "Post-match details по match ID"},
@@ -811,6 +840,15 @@ def run_bot():
     )
     initialize_auth()
     start_live_monitor(send_document, send_message, [])
+    for chat_id in authorized_chat_ids():
+        try:
+            send_message(
+                chat_id,
+                "✅ Dota 2 Intelligence запущен. Кнопочное меню готово:",
+                reply_markup=_main_keyboard(admin=is_admin(chat_id)),
+            )
+        except Exception as exc:
+            print("Startup panel delivery failed:", type(exc).__name__)
     offset = _load_offset()
     while True:
         try:
