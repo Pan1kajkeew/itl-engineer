@@ -31,6 +31,8 @@ python3 -m venv "$APP_DIR/.venv"
 
 mkdir -p "$APP_DIR/data/runtime" "$APP_DIR/dota2/output"
 chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR/data" "$APP_DIR/dota2/output" "$APP_DIR/.venv"
+chown "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR/.env"
+chmod 600 "$APP_DIR/.env"
 
 cat > "$UNIT_PATH" <<EOF
 [Unit]
@@ -52,7 +54,6 @@ TimeoutStopSec=30
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ProtectHome=true
 ReadWritePaths=$APP_DIR/data/runtime $APP_DIR/dota2/output
 
 [Install]
