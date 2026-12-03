@@ -38,6 +38,11 @@ class Store:
                 (key, json.dumps(value))
             )
 
+    def event_was_sent(self, event_key):
+        with self.connect() as db:
+            row = db.execute("SELECT 1 FROM sent_events WHERE event_key=?", (event_key,)).fetchone()
+        return row is not None
+
     def mark_event_once(self, event_key, sent_at_utc):
         with self.connect() as db:
             try:
