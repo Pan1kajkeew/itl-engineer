@@ -108,8 +108,12 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
 
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
+    idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
     store = Store()
-    print(f"OpenDota live monitor started; poll interval={interval}s")
+    print(
+        f"OpenDota live monitor started; active poll={interval}s, "
+        f"idle poll={idle_interval}s"
+    )
     last_live_poll = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
     if not team_id_to_name:
@@ -129,18 +133,26 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     while True:
         try:
             now_utc = datetime.now(timezone.utc)
-            for fixture in read_fixtures():
+            fixture_rows = read_fixtures()
+            active_fixture_window = False
+            for fixture in fixture_rows:
                 scheduled = parse_time(fixture.get("scheduled_start_utc"))
                 if not scheduled:
                     continue
-                minutes_until_start = (scheduled - now_utc).total_seconds() / 60
+                seconds_until_start = (scheduled - now_utc).total_seconds()
+                minutes_until_start = seconds_until_start / 60
                 checkpoint = pre_match_checkpoint(minutes_until_start)
                 if checkpoint is not None:
                     _send_prematch_checkpoint(
                         fixture, checkpoint, send_document, chat_ids, store
                     )
+                # Poll the live endpoint at 60s only from 15 minutes before
+                # start through 6 hours after start; otherwise use idle cadence.
+                if -6 * 3600 <= seconds_until_start <= 15 * 60:
+                    active_fixture_window = True
 
-            if time.monotonic() - last_live_poll < interval:
+            current_interval = interval if active_fixture_window else idle_interval
+            if time.monotonic() - last_live_poll < current_interval:
                 time.sleep(5)
                 continue
 
