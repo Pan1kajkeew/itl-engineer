@@ -1,0 +1,41 @@
+services:
+  - type: worker
+    name: dota2-intelligence-bot
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.dota2
+    dockerContext: .
+    disk:
+      name: dota2-runtime-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PHONE
+        sync: false
+      - key: PANDASCORE_TOKEN
+        sync: false
+      - key: DATA_DIR
+        value: /app/data/runtime
+      - key: OUTPUT_DIR
+        value: /app/data/output
+      - key: FIXTURES_PATH
+        value: /app/data/runtime/fixtures.json
+      - key: TELEGRAM_OFFSET_FILE
+        value: /app/data/output/telegram_offset.json
+      - key: TELEGRAM_UPDATES_MODE
+        value: render
+      - key: LIVE_POLL_SECONDS
+        value: "30"
+      - key: IDLE_POLL_SECONDS
+        value: "300"
+      - key: PANDASCORE_REFRESH_SECONDS
+        value: "300"
+      - key: DOTA2_SNAPSHOT_INTERVAL_SECONDS
+        value: "300"
+      - key: SOURCE_STALE_SECONDS
+        value: "60"
+      - key: POSTMATCH_DETAIL_LIMIT
+        value: "1"
