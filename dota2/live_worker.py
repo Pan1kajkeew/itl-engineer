@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .checkpoints import due_game_checkpoints, pre_match_checkpoint
+from .collector import SnapshotCollector
 from .fixtures import read_fixtures
 from .quality import parse_time
 from .live import tracked_live_games
@@ -65,7 +66,8 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     captured = now.isoformat()
     if store.event_was_sent(event_key):
         return
-    # Build the complete analytical snapshot at the schedule checkpoint.
+
+    # Collect current history and live evidence at the scheduled checkpoint.
     payload, _ = SnapshotCollector().build()
     payload["report_type"] = "DOTA2_PREMATCH_SERIES_CHECKPOINT"
     payload["event"] = {
@@ -83,17 +85,19 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     payload["decision"] = {
         "series": "NO_PICK",
         "current_map": "NO_PICK",
-        "reason": ["Pre-match snapshot is evidence only; model is not calibrated."],
+        "reason": ["Pre-match snapshot is evidence only; prediction model is not calibrated."],
     }
+
     output = Path("dota2/output/prematch")
     output.mkdir(parents=True, exist_ok=True)
     name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     caption = (
-        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
-        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\n"
-        f"Source: {fixture.get('source_name')} (link supplied, not fetched by bot)"
+        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\\n"
+        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\\n"
+        f"Source: {fixture.get('source_name')} (link supplied by user)\\n"
+        f"Maps in history: {len(payload.get('map_records', []))} | Decision: NO_PICK"
     )
     delivered = False
     for chat_id in chat_ids:
