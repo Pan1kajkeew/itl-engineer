@@ -24,6 +24,10 @@ class Dota2Tests(unittest.TestCase):
         self.assertEqual(age_seconds("2026-12-03T10:00:00Z", "2026-12-03T10:00:30Z"), 30)
         self.assertEqual(freshness_status("2026-12-03T10:00:00Z", "2026-12-03T10:02:00Z", 60), "STALE")
         self.assertEqual(freshness_status(None, "2026-12-03T10:00:00Z"), "UNKNOWN")
+        self.assertEqual(
+            freshness_status("2026-12-03T10:01:00Z", "2026-12-03T10:00:00Z"),
+            "FUTURE_TIMESTAMP",
+        )
 
     def test_grade_a_needs_independent_sources_and_result(self):
         record = {
