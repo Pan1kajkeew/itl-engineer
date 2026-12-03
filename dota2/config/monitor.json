@@ -1,8 +1,8 @@
 {
   "live_poll_seconds": 30,
-  "idle_poll_seconds": 300,
+  "idle_poll_seconds": 60,
   "pandascore_refresh_seconds": 30,
-  "pandascore_max_pages": 2,
+  "pandascore_max_pages": 1,
   "checkpoint_minutes": [
     0,
     10,

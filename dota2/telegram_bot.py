@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import json
+import re
 import mimetypes
 import os
 import time
@@ -12,6 +14,10 @@ from pathlib import Path
 
 from .collector import SnapshotCollector
 from .fixtures import add_fixture, read_fixtures, remove_fixture, upcoming_fixtures
+from .access import (
+    admin_chat_ids, approve_user, get_user,
+    initialize_auth, is_admin, is_authorized, list_users, register_contact, set_user_status,
+)
 from .export import build_analysis_bundle
 from .identity import canonical_team
 from .live_worker import start_live_monitor
@@ -19,6 +25,11 @@ from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+GITHUB_INBOX_REPOSITORY = os.getenv("GITHUB_INBOX_REPOSITORY", "").strip()
+GITHUB_INBOX_BRANCH = os.getenv("GITHUB_INBOX_BRANCH", "main").strip()
+MAX_INBOX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_CHAT_IDS = {
     x.strip() for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
 }
@@ -43,14 +54,311 @@ def telegram_call(method, params=None, timeout=30):
     return payload.get("result")
 
 
-def send_message(chat_id, text):
-    body = urllib.parse.urlencode({"chat_id": str(chat_id), "text": text}).encode()
+def send_message(chat_id, text, reply_markup=None):
+    params = {"chat_id": str(chat_id), "text": text}
+    if reply_markup is not None:
+        params["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+    body = urllib.parse.urlencode(params).encode()
     request = urllib.request.Request(_api_url("sendMessage"), data=body)
     with urllib.request.urlopen(request, timeout=30) as response:
         payload = json.loads(response.read().decode("utf-8"))
     if not payload.get("ok"):
         raise RuntimeError(payload.get("description", "Telegram sendMessage failed"))
     return payload.get("result")
+
+
+def _inline_keyboard(rows):
+    return {"inline_keyboard": rows}
+
+
+def _contact_keyboard():
+    return {
+        "keyboard": [[{
+            "text": "📱 Подтвердить номер телефона",
+            "request_contact": True,
+        }]],
+        "resize_keyboard": True,
+        "one_time_keyboard": True,
+        "input_field_placeholder": "Подтвердите свой номер",
+    }
+
+
+def _main_keyboard(admin=False):
+    rows = [
+        [
+            {"text": "📥 Получить снимок", "callback_data": "panel:snapshot"},
+            {"text": "📦 Пакет для ChatGPT", "callback_data": "panel:bundle"},
+        ],
+        [
+            {"text": "📅 Расписание", "callback_data": "panel:schedule"},
+            {"text": "🩺 Статус системы", "callback_data": "panel:status"},
+        ],
+    ]
+    if admin:
+        rows.extend([
+            [
+                {"text": "👥 Заявки доступа", "callback_data": "panel:requests"},
+                {"text": "🔐 Пользователи", "callback_data": "panel:users"},
+            ],
+            [{"text": "⚙️ Админ-панель", "callback_data": "panel:admin"}],
+        ])
+    return _inline_keyboard(rows)
+
+
+def _edit_message(chat_id, message_id, text, reply_markup=None):
+    params = {"chat_id": str(chat_id), "message_id": int(message_id), "text": text}
+    if reply_markup is not None:
+        params["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+    return telegram_call("editMessageText", params)
+
+
+def _notify_pending_user(user):
+    markup = _inline_keyboard([[
+        {"text": "✅ Разрешить", "callback_data": f"access:approve:{user['telegram_user_id']}"},
+        {"text": "⛔ Отклонить", "callback_data": f"access:reject:{user['telegram_user_id']}"},
+    ]])
+    message = (
+        "🔔 ЗАПРОС ДОСТУПА\n"
+        f"Имя: {user.get('display_name') or 'не указано'}\n"
+        f"Телефон: {user.get('phone_e164')}\n"
+        f"Telegram ID: {user.get('telegram_user_id')}\n"
+        "Подтверди или отклони доступ."
+    )
+    for admin_chat in admin_chat_ids():
+        try:
+            send_message(admin_chat, message, reply_markup=markup)
+        except Exception as exc:
+            print("Admin access request delivery failed:", type(exc).__name__)
+
+
+def _process_contact(message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    contact = message.get("contact") or {}
+    chat_id = str(chat.get("id", ""))
+    sender_id = sender.get("id")
+    if chat.get("type") != "private":
+        send_message(chat_id, "Авторизация доступна только в личном чате с ботом.")
+        return
+    if not sender_id or contact.get("user_id") is None or int(contact.get("user_id")) != int(sender_id):
+        send_message(
+            chat_id,
+            "Нужен именно ваш собственный контакт. Нажмите кнопку подтверждения телефона и отправьте контакт Telegram.",
+            reply_markup=_contact_keyboard(),
+        )
+        return
+
+    display_name = " ".join(
+        x for x in (sender.get("first_name"), sender.get("last_name")) if x
+    )
+    state, user = register_contact(
+        sender_id,
+        chat_id,
+        contact.get("phone_number"),
+        display_name,
+        BOOTSTRAP_ADMIN_PHONE,
+    )
+    if state == "ADMIN_BOOTSTRAPPED":
+        send_message(
+            chat_id,
+            "✅ Номер подтверждён. Вы назначены главным администратором.\n"
+            "Откройте админ-панель ниже.",
+            reply_markup={"remove_keyboard": True},
+        )
+        send_message(
+            chat_id,
+            "🎛 DOTA 2 INTELLIGENCE · ADMIN",
+            reply_markup=_main_keyboard(admin=True),
+        )
+    elif state == "ALREADY_APPROVED":
+        send_message(
+            chat_id,
+            "✅ Доступ уже подтверждён.",
+            reply_markup={"remove_keyboard": True},
+        )
+        send_message(chat_id, "Главное меню", reply_markup=_main_keyboard(admin=is_admin(chat_id)))
+    elif state == "PENDING":
+        send_message(
+            chat_id,
+            "🕓 Номер получен. Запрос отправлен администратору. "
+            "Доступ откроется после его подтверждения.",
+            reply_markup={"remove_keyboard": True},
+        )
+        _notify_pending_user(user)
+    elif state == "BLOCKED":
+        send_message(chat_id, "⛔ Доступ заблокирован администратором.")
+    else:
+        send_message(
+            chat_id,
+            "Не удалось подтвердить номер. Отправьте собственный контакт Telegram.",
+            reply_markup=_contact_keyboard(),
+        )
+
+
+def _send_status(chat_id):
+    path = _latest_snapshot()
+    if not path:
+        send_message(chat_id, "🩺 Система доступна. Снимков ещё нет. Нажмите «Получить снимок».")
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    health = data.get("source_health", {})
+    q = data.get("data_quality", {})
+    text = (
+        "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
+        f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
+        f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
+        f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
+        f"Карт в истории: {q.get('tracked_history_maps', 0)}\n"
+        f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
+        f"Снимок: {data.get('captured_at_utc')}\n"
+        "Модель: NOT_CALIBRATED\n"
+        "Решение: ⛔ НЕ СТАВИТЬ СЕЙЧАС"
+    )
+    send_message(chat_id, text)
+
+
+def _send_fixtures(chat_id):
+    fixtures = upcoming_fixtures(hours=24 * 7)
+    if not fixtures:
+        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий Team Yandex / Team Liquid нет.")
+        return
+    lines = ["📅 РАСПИСАНИЕ · UTC"]
+    for row in fixtures[:15]:
+        teams = " — ".join(row.get("teams") or [])
+        lines.append(
+            f"• {teams}\n  {row.get('scheduled_start_utc')} · "
+            f"{row.get('series_format', 'UNKNOWN')} · {row.get('status', 'scheduled')}"
+        )
+    send_message(chat_id, "\n".join(lines))
+
+
+def _send_pending_requests(chat_id):
+    pending = list_users(status="pending")
+    if not pending:
+        send_message(chat_id, "👥 Новых запросов доступа нет.")
+        return
+    send_message(chat_id, f"👥 ОЖИДАЮТ ПОДТВЕРЖДЕНИЯ: {len(pending)}")
+    for user in pending[:20]:
+        markup = _inline_keyboard([[
+            {"text": "✅ Разрешить", "callback_data": f"access:approve:{user['telegram_user_id']}"},
+            {"text": "⛔ Отклонить", "callback_data": f"access:reject:{user['telegram_user_id']}"},
+        ]])
+        send_message(
+            chat_id,
+            f"{user.get('display_name') or 'Пользователь'} · {user.get('phone_e164')} · ID {user['telegram_user_id']}",
+            reply_markup=markup,
+        )
+
+
+def _send_users(chat_id):
+    users = list_users()
+    if not users:
+        send_message(chat_id, "Пользователей пока нет.")
+        return
+    send_message(chat_id, f"🔐 ПОЛЬЗОВАТЕЛИ · {len(users)}")
+    for user in users[:30]:
+        text = (
+            f"{user.get('display_name') or 'Без имени'} · {user.get('phone_e164')}\n"
+            f"Роль: {user.get('role')} · Статус: {user.get('status')} · ID: {user.get('telegram_user_id')}"
+        )
+        if user.get("role") != "admin" and user.get("status") == "approved":
+            markup = _inline_keyboard([[
+                {"text": "🚫 Заблокировать", "callback_data": f"user:block:{user['telegram_user_id']}"}
+            ]])
+        elif user.get("role") != "admin" and user.get("status") == "blocked":
+            markup = _inline_keyboard([[
+                {"text": "✅ Разблокировать", "callback_data": f"user:approve:{user['telegram_user_id']}"}
+            ]])
+        else:
+            markup = None
+        send_message(chat_id, text, reply_markup=markup)
+
+
+def _handle_callback(query):
+    query_id = query.get("id")
+    sender = query.get("from") or {}
+    sender_id = sender.get("id")
+    message = query.get("message") or {}
+    chat_id = str((message.get("chat") or {}).get("id", ""))
+    data = str(query.get("data") or "")
+    if not query_id or not sender_id:
+        return
+    if not is_authorized(chat_id):
+        telegram_call("answerCallbackQuery", {"callback_query_id": query_id, "text": "Нет доступа"})
+        return
+
+    admin = is_admin(chat_id)
+    parts = data.split(":")
+    action = parts[0] if parts else ""
+
+    if action == "access" and len(parts) == 3 and admin:
+        target_id = int(parts[2])
+        if parts[1] == "approve":
+            changed = approve_user(target_id, sender_id)
+            answer = "Доступ разрешён" if changed else "Заявка уже обработана"
+            target_text = "✅ Администратор разрешил доступ. Напишите /start."
+        elif parts[1] == "reject":
+            changed = set_user_status(target_id, "blocked")
+            answer = "Заявка отклонена" if changed else "Заявка уже обработана"
+            target_text = "⛔ Доступ отклонён администратором."
+        else:
+            answer = "Неизвестное действие"
+            target_text = ""
+        if target_text:
+            target = get_user(target_id)
+            if target:
+                try:
+                    send_message(target["chat_id"], target_text)
+                except Exception:
+                    pass
+        try:
+            _edit_message(chat_id, message.get("message_id"), f"Заявка {target_id}: {answer}")
+        except Exception:
+            pass
+        telegram_call("answerCallbackQuery", {"callback_query_id": query_id, "text": answer})
+        return
+
+    if action == "user" and len(parts) == 3 and admin:
+        target_id = int(parts[2])
+        status = "blocked" if parts[1] == "block" else "approved"
+        changed = set_user_status(target_id, status)
+        answer = ("Пользователь заблокирован" if status == "blocked" else "Доступ восстановлен") if changed else "Изменение не выполнено"
+        target = get_user(target_id)
+        if target:
+            try:
+                send_message(target["chat_id"], "⛔ Доступ заблокирован." if status == "blocked" else "✅ Доступ восстановлен.")
+            except Exception:
+                pass
+        telegram_call("answerCallbackQuery", {"callback_query_id": query_id, "text": answer})
+        return
+
+    if action == "panel":
+        panel_action = parts[1] if len(parts) > 1 else "home"
+        if panel_action == "snapshot":
+            telegram_call("answerCallbackQuery", {"callback_query_id": query_id, "text": "Собираю данные"})
+            _send_snapshot(chat_id)
+            return
+        if panel_action == "bundle":
+            telegram_call("answerCallbackQuery", {"callback_query_id": query_id, "text": "Формирую ZIP"})
+            _send_bundle(chat_id)
+            return
+        if panel_action == "status":
+            _send_status(chat_id)
+        elif panel_action == "schedule":
+            _send_fixtures(chat_id)
+        elif panel_action == "requests" and admin:
+            _send_pending_requests(chat_id)
+        elif panel_action == "users" and admin:
+            _send_users(chat_id)
+        elif panel_action == "admin" and admin:
+            send_message(chat_id, "⚙️ АДМИНИСТРАТОР\nУправление запросами и доступом:", reply_markup=_main_keyboard(admin=True))
+        else:
+            send_message(chat_id, "Главное меню", reply_markup=_main_keyboard(admin=admin))
+        telegram_call("answerCallbackQuery", {"callback_query_id": query_id})
+        return
+
+    telegram_call("answerCallbackQuery", {"callback_query_id": query_id, "text": "Команда не распознана"})
+
 
 
 def send_document(chat_id, path, caption):
@@ -120,14 +428,37 @@ def _latest_snapshot():
 def _send_snapshot(chat_id):
     snapshot, path = SnapshotCollector().build()
     counts = snapshot.get("data_quality", {})
+    forms = (snapshot.get("team_analysis") or {}).get("form") or {}
+
+    def form_line(team):
+        row = forms.get(team) or {}
+        games = int(row.get("games") or 0)
+        wins = int(row.get("wins") or 0)
+        if not games:
+            return f"{team}: нет валидной выборки"
+        rate = round(wins / games * 100)
+        filled = round(rate / 10)
+        bar = "█" * filled + "░" * (10 - filled)
+        return f"{team}: {bar} {wins}/{games} побед ({rate}%, описательно)"
+
     caption = (
-        f"Dota 2 snapshot | {snapshot['captured_at_utc']}\n"
-        f"OpenDota history maps: {counts.get('tracked_history_maps', 0)}\n"
-        f"Live target games: {counts.get('live_games', 0)}\n"
-        f"Fresh live: {counts.get('live_fresh', 0)} | stale: {counts.get('live_stale', 0)}\n"
-        "Decision: NO_PICK (model not calibrated)"
+        "🛰 DOTA 2 INTELLIGENCE · СНИМОК\n"
+        f"⏱ {snapshot['captured_at_utc']}\n"
+        f"📚 Исторических карт: {counts.get('tracked_history_maps', 0)}\n"
+        f"🔴 Live-игр: {counts.get('live_games', 0)} · свежих: {counts.get('live_fresh', 0)}\n\n"
+        "📊 ФОРМА ПОСЛЕДНИХ КАРТ\n"
+        + form_line("Team Yandex") + "\n"
+        + form_line("Team Liquid") + "\n\n"
+        "⛔ РЕШЕНИЕ: НЕ СТАВИТЬ СЕЙЧАС\n"
+        "Причина: модель не прошла временную валидацию и калибровку.\n"
+        "Букмекерские данные и коэффициенты не используются."
     )
-    send_document(chat_id, path, caption)
+    send_message(chat_id, caption, reply_markup=_main_keyboard(admin=is_admin(chat_id)))
+    send_document(
+        chat_id,
+        path,
+        "📦 JSON-снимок с источниками, качеством данных, сериями, картами и контрольными отметками.",
+    )
 
 
 
@@ -206,32 +537,169 @@ def _send_match_details(chat_id, match_id):
     )
     send_document(chat_id, path, caption)
 
-def _handle_message(message):
-    chat_id = str((message.get("chat") or {}).get("id", ""))
-    text = (message.get("text") or "").strip()
-    if not chat_id or not text:
-        return
-    first = text.split()[0]
-    command = first.split("@", 1)[0].lower()
-    args = text[len(first):].strip()
 
-    if not ALLOWED_CHAT_IDS:
-        if command in ("/start", "/id", "/help"):
+def _github_inbox_upload(filename, content):
+    if not GITHUB_TOKEN:
+        return None
+    if not GITHUB_INBOX_REPOSITORY or "/" not in GITHUB_INBOX_REPOSITORY:
+        return None
+
+    # Reports may contain personal or proprietary information. Never upload
+    # them to a public repository or an unverified destination.
+    metadata_url = f"https://api.github.com/repos/{GITHUB_INBOX_REPOSITORY}"
+    metadata_request = urllib.request.Request(
+        metadata_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "ITL-Dota2-Telegram-Inbox",
+        },
+    )
+    with urllib.request.urlopen(metadata_request, timeout=30) as response:
+        metadata = json.loads(response.read().decode("utf-8"))
+    if metadata.get("private") is not True:
+        raise RuntimeError("GitHub inbox repository must be private")
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename).name)[:100] or "telegram_upload.bin"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    relative_path = f"data/inbox/{stamp}_{uuid.uuid4().hex[:8]}_{safe_name}"
+    url = f"https://api.github.com/repos/{GITHUB_INBOX_REPOSITORY}/contents/{relative_path}"
+    payload = {
+        "message": f"data: add Telegram inbox file {safe_name}",
+        "content": base64.b64encode(content).decode("ascii"),
+        "branch": GITHUB_INBOX_BRANCH,
+    }
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+            "User-Agent": "ITL-Dota2-Telegram-Inbox",
+        },
+        method="PUT",
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    return result.get("content", {}).get("html_url")
+
+
+def _receive_telegram_document(message):
+    document = message.get("document") or {}
+    file_id = document.get("file_id")
+    original_name = Path(str(document.get("file_name") or "upload.bin")).name
+    extension = Path(original_name).suffix.lower()
+    allowed = {".json", ".zip", ".csv", ".txt", ".md"}
+    if extension not in allowed:
+        send_message(
+            message["chat"]["id"],
+            "⛔ Принимаю только .json, .zip, .csv, .txt и .md. "
+            "Экспортируй отчёт в один из этих форматов.",
+        )
+        return
+    try:
+        reported_size = int(document.get("file_size") or 0)
+    except (TypeError, ValueError):
+        reported_size = 0
+    if reported_size > MAX_INBOX_UPLOAD_BYTES:
+        send_message(message["chat"]["id"], "Файл больше 15 МБ. Уменьши архив и отправь повторно.")
+        return
+    if not file_id:
+        send_message(message["chat"]["id"], "Telegram не передал file_id документа.")
+        return
+
+    file_meta = telegram_call("getFile", {"file_id": file_id})
+    file_path = file_meta.get("file_path")
+    if not file_path:
+        send_message(message["chat"]["id"], "Telegram не вернул путь к файлу.")
+        return
+    download_url = f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_path}"
+    with urllib.request.urlopen(download_url, timeout=45) as response:
+        content = response.read(MAX_INBOX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_INBOX_UPLOAD_BYTES:
+        send_message(message["chat"]["id"], "Файл больше 15 МБ. Уменьши архив и отправь повторно.")
+        return
+
+    inbox = Path(os.getenv("DATA_DIR", "data/runtime")) / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", original_name)[:100] or "upload.bin"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    local_path = inbox / f"{stamp}_{message['from']['id']}_{safe_name}"
+    local_path.write_bytes(content)
+
+    try:
+        github_url = _github_inbox_upload(original_name, content)
+    except Exception as exc:
+        print("GitHub inbox upload failed:", type(exc).__name__)
+        github_url = None
+
+    if github_url:
+        send_message(
+            message["chat"]["id"],
+            "✅ ФАЙЛ ПЕРЕДАН В ЗАКРЫТЫЙ GITHUB INBOX\n"
+            f"Имя: {safe_name}\n"
+            f"Размер: {len(content)} байт\n"
+            "Теперь открой этот диалог ChatGPT и напиши: «Забери последний файл из GitHub inbox и проанализируй».",
+        )
+    else:
+        send_message(
+            message["chat"]["id"],
+            "✅ Файл принят и сохранён локально. Автоматическая передача в ChatGPT пока не включена.\n"
+            f"Имя: {safe_name}\n"
+            "Для GitHub inbox нужен отдельный PRIVATE-репозиторий, GITHUB_TOKEN с Contents: Read and write, "
+            "а также GITHUB_INBOX_REPOSITORY в .env. В публичный репозиторий файлы не отправляются.",
+        )
+
+
+def _handle_message(message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    chat_id = str(chat.get("id", ""))
+    sender_id = sender.get("id")
+    text = (message.get("text") or "").strip()
+    if not chat_id or not sender_id or chat.get("type") != "private":
+        return
+
+    if message.get("contact"):
+        _process_contact(message)
+        return
+
+    user = get_user(sender_id)
+    if not user or user.get("status") != "approved" or user.get("chat_id") != chat_id:
+        if user and user.get("status") == "blocked":
+            send_message(chat_id, "⛔ Доступ заблокирован администратором.")
+        elif user and user.get("status") == "pending":
+            send_message(chat_id, "🕓 Запрос доступа уже отправлен. Ожидайте подтверждения администратора.")
+        else:
             send_message(
                 chat_id,
-                f"Режим первичной настройки. Твой numeric chat ID: {chat_id}\n"
-                "Добавь его в TELEGRAM_ALLOWED_CHAT_IDS в .env и перезапусти бота. "
-                "До этого выдача аналитических файлов отключена."
+                "🔐 Для доступа к аналитике подтвердите свой номер телефона кнопкой ниже. "
+                "Администратор проверит новые заявки.",
+                reply_markup=_contact_keyboard(),
             )
         return
-    if chat_id not in ALLOWED_CHAT_IDS:
-        send_message(chat_id, "Доступ запрещён.")
+
+    if message.get("document"):
+        try:
+            _receive_telegram_document(message)
+        except Exception as exc:
+            send_message(chat_id, f"Не удалось сохранить файл: {type(exc).__name__}")
         return
 
-    if command in ("/start", "/help"):
-        send_message(chat_id, _help())
+    command = text.split()[0].split("@", 1)[0].lower() if text else ""
+    args = text[len(text.split()[0]):].strip() if text else ""
+
+    if command in ("/start", "/help", "/panel"):
+        send_message(
+            chat_id,
+            "🎛 DOTA 2 INTELLIGENCE\nВыберите действие:",
+            reply_markup=_main_keyboard(admin=user.get("role") == "admin"),
+        )
     elif command == "/id":
-        send_message(chat_id, f"Chat ID: {chat_id}")
+        send_message(chat_id, f"Telegram ID: {sender_id}\nChat ID: {chat_id}")
     elif command in ("/snapshot", "/pull", "/report"):
         try:
             _send_snapshot(chat_id)
@@ -241,13 +709,13 @@ def _handle_message(message):
         try:
             _send_bundle(chat_id)
         except Exception as exc:
-            send_message(chat_id, f"Не удалось собрать ZIP-пакет: {type(exc).__name__}")
+            send_message(chat_id, f"Не удалось собрать ZIP: {type(exc).__name__}")
     elif command == "/last":
         path = _latest_snapshot()
         if path:
             send_document(chat_id, path, "Последний сохранённый Dota 2 JSON-снимок.")
         else:
-            send_message(chat_id, "Снимков пока нет. Используй /snapshot.")
+            send_message(chat_id, "Снимков пока нет. Используйте /snapshot.")
     elif command == "/match":
         try:
             _send_match_details(chat_id, args)
@@ -256,47 +724,28 @@ def _handle_message(message):
     elif command == "/prompt":
         path = Path("dota2/ANALYSIS_PROMPT.md")
         if path.exists():
-            send_document(chat_id, path, "Инструкция для анализа Dota 2 JSON-снимка в ChatGPT.")
+            send_document(chat_id, path, "Инструкция для анализа JSON-снимка в ChatGPT.")
         else:
-            send_message(chat_id, "Файл ANALYSIS_PROMPT.md не найден в репозитории.")
+            send_message(chat_id, "Файл ANALYSIS_PROMPT.md не найден.")
     elif command == "/status":
-        path = _latest_snapshot()
-        if not path:
-            send_message(chat_id, "Бот запущен. Снимков ещё нет. OpenDota будет проверен при /snapshot.")
-        else:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            health = data.get("source_health", {})
-            send_message(
-                chat_id,
-                f"Bot: running\nOpenDota proMatches: {health.get('OpenDotaProMatches', {}).get('status')}\n"
-                f"OpenDota live: {health.get('OpenDotaLive', {}).get('status')}\n"
-                f"PandaScore schedule: {health.get('PandaScoreSchedule', {}).get('status')}\n"
-                f"Live games: {len(data.get('live_games', []))}\n"
-                f"Fixtures: {len(data.get('series_fixtures', []))}\n"
-                f"Decision: {data.get('decision', {}).get('series', 'NO_PICK')}"
-            )
-    elif command == "/sync":
-        result = sync_pandascore_fixtures()
-        if result.get("status") == "SKIPPED_NO_TOKEN":
-            send_message(chat_id, "PandaScore не подключён: добавь PANDASCORE_TOKEN в .env и перезапусти контейнер. Ручные fixtures продолжают работать.")
-        elif result.get("status") == "PARTIAL":
-            send_message(chat_id, "PandaScore ответил частично. Старое расписание сохранено; повтори /sync позже.")
-        elif result.get("status") != "OK":
-            send_message(chat_id, "Не удалось обновить расписание из PandaScore. Проверь токен, тариф и доступность API.")
-        else:
-            send_message(chat_id, f"Расписание синхронизировано. Найдено: {result.get('matches_seen', 0)}; добавлено: {result.get('created', 0)}; обновлено: {result.get('updated', 0)}; удалено устаревших: {result.get('removed', 0)}.")
+        _send_status(chat_id)
     elif command in ("/fixtures", "/schedule"):
-        fixtures = upcoming_fixtures(hours=24 * 7)
-        if not fixtures:
-            send_message(chat_id, "Нет подтверждённых fixtures. Добавь расписание через /addfixture и ссылку на источник.")
-        else:
-            lines = [
-                f"{x.get('id')} | {' — '.join(x.get('teams', []))} | "
-                f"{x.get('scheduled_start_utc')} | {x.get('series_format')} | {x.get('source_name')}"
-                for x in fixtures[-20:]
-            ]
-            send_message(chat_id, "\n".join(lines))
+        _send_fixtures(chat_id)
+    elif command == "/sync":
+        if user.get("role") != "admin":
+            send_message(chat_id, "Обновление источника расписания доступно только администратору.")
+            return
+        result = sync_pandascore_fixtures()
+        send_message(
+            chat_id,
+            f"Расписание: {result.get('status')}. Найдено серий: {result.get('matches_seen', 0)}. "
+            f"Добавлено: {result.get('created', 0)}. Обновлено: {result.get('updated', 0)}. "
+            f"Удалено: {result.get('removed', 0)}.",
+        )
     elif command == "/addfixture":
+        if user.get("role") != "admin":
+            send_message(chat_id, "Эта команда доступна администратору.")
+            return
         parts = [x.strip() for x in args.split("|")]
         if len(parts) != 6:
             send_message(chat_id, "Формат: /addfixture Team Yandex|Opponent|2026-12-03T16:00:00Z|BO3|Tournament site|https://...")
@@ -307,15 +756,23 @@ def _handle_message(message):
                 chat_id,
                 ("Добавлено: " if created else "Уже существует: ")
                 + f"{fixture['id']} | {' — '.join(fixture['teams'])} | "
-                + fixture["scheduled_start_utc"] + " | " + fixture["series_format"]
+                + fixture["scheduled_start_utc"] + " | " + fixture["series_format"],
             )
         except Exception as exc:
-            send_message(chat_id, f"Ошибка fixture: {type(exc).__name__}: проверь дату, формат, команды и ссылку.")
+            send_message(chat_id, f"Ошибка fixture: {type(exc).__name__}. Проверь дату, формат и ссылку.")
     elif command == "/removefixture":
+        if user.get("role") != "admin":
+            send_message(chat_id, "Эта команда доступна администратору.")
+            return
         removed = remove_fixture(args)
         send_message(chat_id, "Fixture удалён." if removed else "Fixture ID не найден.")
+    elif command == "/requests" and user.get("role") == "admin":
+        _send_pending_requests(chat_id)
+    elif command == "/users" and user.get("role") == "admin":
+        _send_users(chat_id)
     else:
-        send_message(chat_id, "Неизвестная команда. Используй /help.")
+        send_message(chat_id, "Команда не распознана. Откройте /panel.")
+
 
 
 def run_bot():
@@ -337,6 +794,9 @@ def run_bot():
                 {"command": "sync", "description": "Обновить расписание"},
                 {"command": "match", "description": "Post-match details по match ID"},
                 {"command": "prompt", "description": "Инструкция анализа для ChatGPT"},
+                {"command": "panel", "description": "Открыть кнопочную панель"},
+                {"command": "requests", "description": "Заявки доступа (администратор)"},
+                {"command": "users", "description": "Пользователи (администратор)"},
                 {"command": "id", "description": "Показать chat ID"},
             ], ensure_ascii=False)})
         except Exception as command_error:
@@ -349,15 +809,15 @@ def run_bot():
         identity.get("username", "unknown"),
         "| token is not logged."
     )
-    if ALLOWED_CHAT_IDS:
-        start_live_monitor(send_document, send_message, sorted(ALLOWED_CHAT_IDS))
+    initialize_auth()
+    start_live_monitor(send_document, send_message, [])
     offset = _load_offset()
     while True:
         try:
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
-                "allowed_updates": json.dumps(["message"]),
+                "allowed_updates": json.dumps(["message", "callback_query"]),
             })
             request = urllib.request.Request(_api_url("getUpdates") + "?" + params)
             with urllib.request.urlopen(request, timeout=35) as response:
@@ -369,6 +829,8 @@ def run_bot():
                 try:
                     if update.get("message"):
                         _handle_message(update["message"])
+                    elif update.get("callback_query"):
+                        _handle_callback(update["callback_query"])
                 except Exception as exc:
                     chat = (update.get("message") or {}).get("chat") or {}
                     if chat.get("id"):
