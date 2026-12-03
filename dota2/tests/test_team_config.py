@@ -1,4 +1,9 @@
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import dota2.fixtures as fixture_module
 import os
 from datetime import datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
@@ -31,6 +36,22 @@ class TeamConfigTests(unittest.TestCase):
         groups = tracked_teams_by_tier()
         self.assertEqual(len(groups["core"]), 4)
         self.assertEqual(len(groups["extended"]), 4)
+
+    def test_manual_fixture_accepts_team_spirit_and_extended_teams(self):
+        original_path = fixture_module.FIXTURES_PATH
+        with TemporaryDirectory() as temp_dir:
+            fixture_module.FIXTURES_PATH = Path(temp_dir) / "fixtures.json"
+            try:
+                for index, team in enumerate(("Team Spirit", "PARIVISION", "1win Team",
+                                              "Aurora Gaming", "LGD Gaming", "GamerLegion")):
+                    when = (datetime.now(timezone.utc) + timedelta(hours=2 + index)).isoformat()
+                    fixture, created = fixture_module.add_fixture(
+                        team, "Opponent", when, "BO3", "Unit test", "https://example.com/match"
+                    )
+                    self.assertTrue(created)
+                    self.assertEqual(fixture["teams"][0], team)
+            finally:
+                fixture_module.FIXTURES_PATH = original_path
 
     def test_form_includes_all_tracked_teams(self):
         rows = [{
