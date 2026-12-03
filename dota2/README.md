@@ -50,9 +50,9 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 ### Data flow
 
 1. The five-minute GitHub Actions collector publishes the latest successful evidence snapshot to branch `chatgpt-bridge-inbox`, file `bridge/latest.json`. The branch is force-updated as a rolling mailbox, so it contains only the latest snapshot rather than an ever-growing history.
-2. The ChatGPT monitor automation reads that file in its existing conversation context, compares it with the previous analysis in branch `chatgpt-bridge-outbox`, and performs the contextual analysis.
-3. When there is a material new event, the monitor updates `bridge/latest_analysis.json` on `chatgpt-bridge-outbox` with `status: "ready"`, a unique `analysis_id`, `source_snapshot_id`, `decision`, and a Telegram-safe `report_text`.
-4. On the next GitHub Actions cycle, the collector fetches that outbox file and sends the report to approved Telegram chat IDs. Per-chat delivery progress is saved in the encrypted runtime SQLite artifact to prevent duplicate delivery after retries.
+2. In the same five-minute run, the local rule engine checks fresh live matches. A directional candidate is emitted only after net-worth and kill advantages align for the same tracked team in two fresh observations separated by 3–15 minutes.
+3. The rule engine sends a compact Telegram alert directly to approved users. Recipient-level delivery markers and previous live observations are stored in the encrypted runtime SQLite artifact, preventing duplicates after retries.
+4. The separate ChatGPT monitor continues to read the inbox in its existing conversation context, compare it with the last outbox report, and perform deeper contextual analysis. Material GPT-authored reports continue through `chatgpt-bridge-outbox` and are delivered by the collector on a later five-minute run.
 
 ### Outbox JSON contract
 
@@ -64,8 +64,10 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 
 ### Important limitations and privacy
 
-- The ChatGPT scheduled monitor is hourly, not event-triggered. GitHub collects every five minutes, but GPT analysis and report delivery can be delayed by up to roughly an hour plus GitHub scheduler delay. This is not a 30-second live AI loop.
-- The bridge does not call OpenAI API and does not require an API key. It uses the connected ChatGPT/GitHub integration in the scheduled monitor's existing conversation.
+- The local rule engine runs on each five-minute GitHub Actions collection cycle and does not call OpenAI API or require an OpenAI API key. It is deterministic and explainable, not an LLM.
+- Its `LEAN` / `STRONG_LEAN` labels are experimental directional screens, not calibrated win probabilities or proven betting edges. They require a fresh live feed (maximum 60 seconds old), at least 15:00 game time, aligned net-worth and kill advantages, and confirmation in two observations 3–15 minutes apart. Both live metrics come from the same source, so they are not independent confirmations.
+- The ChatGPT scheduled monitor remains hourly on the current ChatGPT Go setup. It provides deeper contextual analysis, but the plan does not support event-triggered GitHub tasks. The five-minute rule engine is not a five-minute GPT analysis loop.
+- External Dota data feeds (OpenDota and the existing PandaScore fixtures integration) are still used to obtain game data. This removes the paid OpenAI model/API dependency; it does not mean that no HTTP APIs are used at all.
 - The repository is public. Both bridge branches and their match-analysis payloads are therefore public. Never put bot tokens, phone numbers, Telegram chat IDs, private user data, or other secrets in either branch.
 - Bookmaker odds, lines, and market feeds are not used. Numeric win probabilities remain disabled until a model has been trained and validated on a time-separated dataset.
 - Telegram Serverless is not required for this first report-delivery bridge. GitHub Actions sends the approved reports via the existing Telegram Bot API integration. Serverless can be added later for cloud-hosted command handling after Telegram grants access.

@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import unittest
+
+from dota2.live_engine import assess_live_game
+
+
+def live_game(**overrides):
+    game = {
+        "match_id": "match-123",
+        "radiant_team": "Team Yandex",
+        "dire_team": "Team Liquid",
+        "tracked_teams": ["Team Yandex", "Team Liquid"],
+        "signal_eligible": True,
+        "freshness": "FRESH",
+        "data_age_seconds": 12,
+        "source_delay_seconds": 5,
+        "game_time_seconds": 1500,
+        "radiant_score": 22,
+        "dire_score": 18,
+        "radiant_lead": 6200,
+        "captured_at_utc": "2026-12-03T17:05:00+00:00",
+    }
+    game.update(overrides)
+    return game
+
+
+def previous_state(**overrides):
+    value = {
+        "captured_at_utc": "2026-12-03T17:00:00+00:00",
+        "direction": "radiant",
+        "gold_lead": 5400,
+        "kill_diff": 3,
+        "game_time_seconds": 1200,
+    }
+    value.update(overrides)
+    return value
+
+
+class LiveEngineTests(unittest.TestCase):
+    def test_requires_two_fresh_observations_before_candidate(self):
+        result = assess_live_game(live_game())
+        self.assertEqual(result["status"], "WAIT")
+        self.assertIn("observation", result)
+
+    def test_confirmed_aligned_advantage_returns_lean(self):
+        result = assess_live_game(live_game(), previous_state())
+        self.assertEqual(result["status"], "LEAN")
+        self.assertEqual(result["team"], "Team Yandex")
+        self.assertEqual(result["direction"], "radiant")
+        self.assertEqual(result["confirmation_gap_seconds"], 300)
+
+    def test_large_persistent_edge_returns_strong_lean(self):
+        result = assess_live_game(
+            live_game(radiant_lead=9200, radiant_score=25, dire_score=18),
+            previous_state(gold_lead=8100, kill_diff=5),
+        )
+        self.assertEqual(result["status"], "STRONG_LEAN")
+
+    def test_stale_data_is_not_eligible(self):
+        result = assess_live_game(live_game(data_age_seconds=61), previous_state())
+        self.assertEqual(result["status"], "NOT_ELIGIBLE")
+
+    def test_misaligned_gold_and_kills_does_not_signal(self):
+        result = assess_live_game(
+            live_game(radiant_lead=6200, radiant_score=16, dire_score=20),
+            previous_state(direction="radiant"),
+        )
+        self.assertEqual(result["status"], "WAIT")
+        self.assertIsNone(result["direction"])
+
+    def test_wrong_team_side_is_not_selected(self):
+        result = assess_live_game(
+            live_game(
+                radiant_team="Untracked Team",
+                tracked_teams=["Team Liquid"],
+            ),
+            previous_state(),
+        )
+        self.assertEqual(result["status"], "WAIT")
+        self.assertIsNone(result["team"])
+
+    def test_confirmation_must_be_within_three_to_fifteen_minutes(self):
+        result = assess_live_game(
+            live_game(),
+            previous_state(captured_at_utc="2026-12-03T16:50:00+00:00"),
+        )
+        self.assertEqual(result["status"], "WAIT")
+
+    def test_numeric_probability_is_never_emitted(self):
+        result = assess_live_game(live_game(), previous_state())
+        self.assertNotIn("probability", result)
+        self.assertNotIn("win_probability", result)
+
+
+if __name__ == "__main__":
+    unittest.main()

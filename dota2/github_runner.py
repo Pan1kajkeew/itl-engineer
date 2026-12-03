@@ -17,6 +17,7 @@ from .checkpoints import due_game_checkpoints, pre_match_checkpoint
 from .collector import SnapshotCollector
 from .fixtures import read_fixtures
 from .live import tracked_live_games
+from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
@@ -454,6 +455,99 @@ def _send_live_observations(snapshot: dict, store: Store) -> int:
     return sent_count
 
 
+
+def _send_live_rule_signals(snapshot: dict, store: Store) -> int:
+    """Send deduplicated rule-based live candidates without an LLM/API key."""
+    if os.getenv("DOTA2_RULE_ENGINE_ENABLED", "true").strip().lower() not in {"1", "true", "yes", "on"}:
+        print("LIVE RULE ENGINE: disabled")
+        return 0
+
+    now = datetime.now(timezone.utc)
+    bucket = int(now.timestamp() // 900)  # At most one repeated reminder per 15-minute window.
+    sent_count = 0
+    recipients = _recipients()
+    if not recipients:
+        print("LIVE RULE ENGINE: no approved Telegram recipients")
+        return 0
+
+    for game in snapshot.get("live_games") or []:
+        match_id = str(game.get("match_id") or game.get("map_id") or "")
+        if not match_id:
+            continue
+
+        state_key = f"live_rule_previous:{match_id}"
+        previous = store.get_state(state_key)
+        assessment = assess_live_game(
+            game,
+            previous=previous if isinstance(previous, dict) else None,
+            captured_at=snapshot.get("captured_at_utc"),
+        )
+        observation = assessment.get("observation")
+        if isinstance(observation, dict):
+            store.set_state(state_key, observation)
+
+        if assessment.get("status") not in {"LEAN", "STRONG_LEAN"}:
+            print(
+                "LIVE RULE ENGINE:",
+                match_id,
+                assessment.get("status"),
+                "|",
+                "; ".join(assessment.get("reason") or []),
+            )
+            continue
+
+        event_key = (
+            f"live-rule:{match_id}:{assessment.get('direction')}:"
+            f"{assessment.get('status')}:{bucket}"
+        )
+        team = assessment.get("team") or "UNKNOWN"
+        opponent = assessment.get("opponent") or "UNKNOWN"
+        gold = abs(float(assessment.get("gold_lead") or 0))
+        kills = abs(int(assessment.get("kill_diff") or 0))
+        score = f"{assessment.get('radiant_score')}:{assessment.get('dire_score')}"
+        gap = assessment.get("confirmation_gap_seconds")
+        gap_minutes = round(gap / 60, 1) if isinstance(gap, (int, float)) else "unknown"
+        strength = "СИЛЬНОЕ НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО" if assessment["status"] == "STRONG_LEAN" else "НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО"
+        report = (
+            "🟡 DOTA 2 · RULE ENGINE\n"
+            f"{strength}: {team}\n"
+            f"Соперник: {opponent}\n"
+            f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
+            f"Игровое время: {assessment.get('game_minute'):.1f} мин · счёт: {score}\n"
+            f"Преимущество команды: золото ≈ {gold:,.0f} · убийства +{kills}\n"
+            f"Подтверждение: два свежих среза, интервал {gap_minutes} мин\n"
+            f"Возраст текущего среза: {assessment.get('data_age_seconds')} сек\n"
+            "Основание: преимущество по net worth и kills совпадает по направлению и сохраняется.\n"
+            "Ограничение: оба признака получены из одного OpenDota Live-среза; модель не обучена и не откалибрована.\n"
+            "Это экспериментальный сигнал-кандидат, не подтверждённая вероятность и не автоматическая ставка.\n"
+            "Букмекерские данные не использовались."
+        )
+
+        delivered_for_event = 0
+        for chat_id in recipients:
+            recipient_key = f"{event_key}:{chat_id}"
+            if store.event_was_sent(recipient_key):
+                continue
+            try:
+                send_message(chat_id, report)
+                store.mark_event_once(recipient_key, now.isoformat())
+                delivered_for_event += 1
+                sent_count += 1
+            except Exception as exc:
+                print("LIVE RULE SIGNAL delivery failed:", type(exc).__name__)
+
+        print(
+            "LIVE RULE SIGNAL:",
+            match_id,
+            assessment.get("status"),
+            "|",
+            team,
+            "| delivered:",
+            delivered_for_event,
+        )
+
+    return sent_count
+
 def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
     records = snapshot.get("map_records") or []
     seen = set(store.get_state("postmatch_seen_map_ids", []))
@@ -621,11 +715,13 @@ def run_cycle() -> dict:
         # GitHub Actions remains a data snapshot runner; this prevents competing
         # getUpdates consumers and duplicate Telegram notifications.
         live_sent = 0
+        rule_signals_sent = 0
         prematch_sent = 0
         postmatch_sent = 0
         print("TELEGRAM DELIVERY OWNED BY PERSISTENT WORKER; GitHub notification delivery skipped")
     else:
         live_sent = _send_live_observations(snapshot, store)
+        rule_signals_sent = _send_live_rule_signals(snapshot, store)
         prematch_sent = _send_prematch_events(snapshot, store)
         postmatch_sent = _send_new_map_results(snapshot, store, first_run=not restored)
 
@@ -636,6 +732,8 @@ def run_cycle() -> dict:
         "historical_maps": len(snapshot.get("map_records") or []),
         "live_games": len(snapshot.get("live_games") or []),
         "live_notifications": live_sent,
+        "rule_signals_sent": rule_signals_sent,
+        "rule_engine_mode": "rule_based_no_openai_api",
         "prematch_notifications": prematch_sent,
         "postmatch_notifications": postmatch_sent,
         "telegram_updates_processed": telegram_updates,

@@ -83,6 +83,7 @@ jobs:
           PANDASCORE_MAX_PAGES: "1"
           CHATGPT_BRIDGE_ENABLED: "true"
           CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
+          DOTA2_RULE_ENGINE_ENABLED: "true"
 # Use Render as the single Telegram getUpdates owner only after its persistent worker is live.
           TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
         run: python -m dota2.github_runner
