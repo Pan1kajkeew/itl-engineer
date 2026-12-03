@@ -1,4 +1,3 @@
-from datetime import timedelta
 from .quality import normalize_name, parse_time, evaluate_grade
 
 
@@ -10,8 +9,9 @@ ALIASES = {
 }
 
 
-def tracked(name):
-    return ALIASES.get(normalize_name(name))
+def canonical_team(name):
+    normalized = normalize_name(name)
+    return ALIASES.get(normalized, normalized)
 
 
 def pandascore_teams(match):
@@ -19,21 +19,39 @@ def pandascore_teams(match):
     names = []
     for item in opponents:
         opponent = item.get("opponent") or {}
-        name = tracked(opponent.get("name"))
+        name = canonical_team(opponent.get("name"))
         if name:
             names.append(name)
-    return sorted(set(names))
+    return sorted(names)
 
 
 def opendota_teams(match):
-    return sorted(set(filter(None, [tracked(match.get("radiant_name")), tracked(match.get("dire_name"))])))
+    return sorted(filter(None, [
+        canonical_team(match.get("radiant_name")),
+        canonical_team(match.get("dire_name")),
+    ]))
+
+
+def pandascore_winner(match):
+    opponents = match.get("opponents") or []
+    scores = []
+    for item in opponents:
+        opponent = item.get("opponent") or {}
+        result = item.get("result") or {}
+        score = result.get("score")
+        if score is None:
+            continue
+        scores.append((canonical_team(opponent.get("name")), score))
+    if len(scores) != 2 or scores[0][1] == scores[1][1]:
+        return None
+    return max(scores, key=lambda x: x[1])[0]
 
 
 def reconcile(panda, open_matches):
     output = []
     for match in panda:
         pteams = pandascore_teams(match)
-        if not pteams:
+        if len(pteams) != 2 or not any(t in ("team yandex", "team liquid") for t in pteams):
             continue
         ptime = parse_time(match.get("begin_at"))
         candidates = []
@@ -42,14 +60,14 @@ def reconcile(panda, open_matches):
             if ote != pteams:
                 continue
             otime = parse_time(od.get("start_time"))
-            if ptime and otime and abs((ptime - otime).total_seconds()) <= 3 * 3600:
+            if ptime and otime and abs((ptime - otime).total_seconds()) <= 30 * 60:
                 candidates.append(od)
 
         conflicts = []
         if len(candidates) > 1:
             conflicts.append("multiple_opendota_candidates")
         candidate = candidates[0] if len(candidates) == 1 else None
-        result = {
+        record = {
             "pandascore_id": match.get("id"),
             "name": match.get("name"),
             "teams": pteams,
@@ -60,13 +78,23 @@ def reconcile(panda, open_matches):
             "conflicts": conflicts,
         }
         if candidate:
-            result["opendota_match_id"] = candidate.get("match_id")
-            result["source_count"] = 2
-            result["matched_independent_sources"] = 2
-            result["opendota_radiant"] = candidate.get("radiant_name")
-            result["opendota_dire"] = candidate.get("dire_name")
-            result["opendota_radiant_win"] = candidate.get("radiant_win")
-            result["opendota_duration"] = candidate.get("duration")
-        result["quality_grade"] = evaluate_grade(result)
-        output.append(result)
+            record.update({
+                "opendota_match_id": candidate.get("match_id"),
+                "source_count": 2,
+                "matched_independent_sources": 2,
+                "opendota_radiant": candidate.get("radiant_name"),
+                "opendota_dire": candidate.get("dire_name"),
+                "opendota_radiant_win": candidate.get("radiant_win"),
+                "opendota_duration": candidate.get("duration"),
+            })
+            p_winner = pandascore_winner(match)
+            if p_winner and match.get("status") == "finished":
+                o_winner = canonical_team(
+                    candidate.get("radiant_name") if candidate.get("radiant_win")
+                    else candidate.get("dire_name")
+                )
+                if p_winner != o_winner:
+                    conflicts.append("winner_result_mismatch")
+        record["quality_grade"] = evaluate_grade(record)
+        output.append(record)
     return output
