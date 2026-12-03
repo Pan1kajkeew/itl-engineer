@@ -40,11 +40,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Initialize Android platform when absent
+      - name: Initialize Android platform
         run: |
-          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
-            npx cap add android
-          fi
+          npx cap add android
           npx cap sync android
 
       - name: Build APK
