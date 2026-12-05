@@ -1,0 +1,5386 @@
+{
+  "schema_version": 3,
+  "snapshot_id": "4492888d-62d3-4ad8-9e30-bbff1270e9c2",
+  "report_type": "DOTA2_TEAM_INTELLIGENCE_SNAPSHOT",
+  "captured_at_utc": "2026-12-05T13:50:24.163544+00:00",
+  "timezone": "UTC",
+  "target_teams": [
+    "Team Yandex",
+    "Team Liquid",
+    "Team Spirit",
+    "PARIVISION",
+    "1win Team",
+    "Aurora Gaming",
+    "LGD Gaming",
+    "GamerLegion"
+  ],
+  "bookmaker_data_used": false,
+  "source_policy": {
+    "bookmaker_sources_allowed": false,
+    "sources": [
+      "OpenDotaProMatches",
+      "OpenDotaLive",
+      "OpenDotaMatchDetails",
+      "PandaScoreFixturesOnly"
+    ],
+    "future_schedule_policy": "PandaScore fixtures and user-supplied UTC fixtures; PandaScore is not a map-statistics or prediction source."
+  },
+  "source_health": {
+    "OpenDotaProMatches": {
+      "status": "OK",
+      "meta": {
+        "status": "OK",
+        "http_status": 200,
+        "fetched_at_utc": "2026-12-05T13:50:23.913970+00:00",
+        "rate_limit_remaining": null
+      },
+      "records_received": 100
+    },
+    "OpenDotaLive": {
+      "status": "OK",
+      "meta": {
+        "status": "OK",
+        "http_status": 200,
+        "fetched_at_utc": "2026-12-05T13:50:24.068299+00:00",
+        "rate_limit_remaining": null
+      },
+      "records_received": 100
+    },
+    "PandaScoreSchedule": {
+      "status": "OK",
+      "created": 0,
+      "updated": 4,
+      "removed": 2,
+      "matches_seen": 4,
+      "upcoming_status": "OK",
+      "running_status": "OK"
+    },
+    "OpenDotaMatchDetails": {
+      "requested": 1,
+      "successful": 1
+    }
+  },
+  "series_fixtures": [
+    {
+      "id": "pandascore-1847905",
+      "external_match_id": "1847905",
+      "pandascore_serie_id": 11243,
+      "pandascore_tournament_id": 22545,
+      "pandascore_league_id": 4125,
+      "teams": [
+        "Team Yandex",
+        "Natus Vincere"
+      ],
+      "games": [
+        {
+          "pandascore_game_id": "742304",
+          "map_number": 1,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742305",
+          "map_number": 2,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742306",
+          "map_number": 3,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        }
+      ],
+      "scheduled_start_utc": "2026-12-05T14:30:00Z",
+      "series_format": "BO3",
+      "source_name": "PandaScore API",
+      "source_url": "https://api.pandascore.co/dota2/matches/1847905",
+      "source_docs_url": "https://developers.pandascore.co/reference/get_dota2_matches_upcoming",
+      "source_updated_at": "2026-12-05T08:03:04Z",
+      "original_scheduled_at": "2026-12-05T14:30:00Z",
+      "rescheduled": false,
+      "status": "not_started",
+      "league": "DreamLeague",
+      "tournament": "Group Stage",
+      "added_at_utc": "2026-12-04T23:24:31.154190+00:00",
+      "verification": "PANDASCORE_FIXTURE_RECORD_ONLY"
+    },
+    {
+      "id": "pandascore-1847904",
+      "external_match_id": "1847904",
+      "pandascore_serie_id": 11243,
+      "pandascore_tournament_id": 22545,
+      "pandascore_league_id": 4125,
+      "teams": [
+        "Team Spirit",
+        "LGD Gaming"
+      ],
+      "games": [
+        {
+          "pandascore_game_id": "742301",
+          "map_number": 1,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742302",
+          "map_number": 2,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742303",
+          "map_number": 3,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        }
+      ],
+      "scheduled_start_utc": "2026-12-05T14:30:00Z",
+      "series_format": "BO3",
+      "source_name": "PandaScore API",
+      "source_url": "https://api.pandascore.co/dota2/matches/1847904",
+      "source_docs_url": "https://developers.pandascore.co/reference/get_dota2_matches_upcoming",
+      "source_updated_at": "2026-12-05T08:03:11Z",
+      "original_scheduled_at": "2026-12-05T14:30:00Z",
+      "rescheduled": false,
+      "status": "not_started",
+      "league": "DreamLeague",
+      "tournament": "Group Stage",
+      "added_at_utc": "2026-12-04T23:24:31.154209+00:00",
+      "verification": "PANDASCORE_FIXTURE_RECORD_ONLY"
+    },
+    {
+      "id": "pandascore-1847911",
+      "external_match_id": "1847911",
+      "pandascore_serie_id": 11243,
+      "pandascore_tournament_id": 22545,
+      "pandascore_league_id": 4125,
+      "teams": [
+        "GamerLegion",
+        "Froglings"
+      ],
+      "games": [
+        {
+          "pandascore_game_id": "742322",
+          "map_number": 1,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742323",
+          "map_number": 2,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742324",
+          "map_number": 3,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        }
+      ],
+      "scheduled_start_utc": "2026-12-05T18:00:00Z",
+      "series_format": "BO3",
+      "source_name": "PandaScore API",
+      "source_url": "https://api.pandascore.co/dota2/matches/1847911",
+      "source_docs_url": "https://developers.pandascore.co/reference/get_dota2_matches_upcoming",
+      "source_updated_at": "2026-12-05T08:01:56Z",
+      "original_scheduled_at": "2026-12-05T18:00:00Z",
+      "rescheduled": false,
+      "status": "not_started",
+      "league": "DreamLeague",
+      "tournament": "Group Stage",
+      "added_at_utc": "2026-12-04T23:24:31.154222+00:00",
+      "verification": "PANDASCORE_FIXTURE_RECORD_ONLY"
+    },
+    {
+      "id": "pandascore-1847908",
+      "external_match_id": "1847908",
+      "pandascore_serie_id": 11243,
+      "pandascore_tournament_id": 22545,
+      "pandascore_league_id": 4125,
+      "teams": [
+        "PARIVISION",
+        "1w Team"
+      ],
+      "games": [
+        {
+          "pandascore_game_id": "742313",
+          "map_number": 1,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742314",
+          "map_number": 2,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        },
+        {
+          "pandascore_game_id": "742315",
+          "map_number": 3,
+          "status": "not_started",
+          "begin_at": null,
+          "end_at": null,
+          "complete": false,
+          "winner_id": null
+        }
+      ],
+      "scheduled_start_utc": "2026-12-05T18:00:00Z",
+      "series_format": "BO3",
+      "source_name": "PandaScore API",
+      "source_url": "https://api.pandascore.co/dota2/matches/1847908",
+      "source_docs_url": "https://developers.pandascore.co/reference/get_dota2_matches_upcoming",
+      "source_updated_at": "2026-12-05T08:02:20Z",
+      "original_scheduled_at": "2026-12-05T18:00:00Z",
+      "rescheduled": false,
+      "status": "not_started",
+      "league": "DreamLeague",
+      "tournament": "Group Stage",
+      "added_at_utc": "2026-12-04T23:24:31.154242+00:00",
+      "verification": "PANDASCORE_FIXTURE_RECORD_ONLY"
+    }
+  ],
+  "map_records": [
+    {
+      "map_id": "9120960064",
+      "match_id": "9120960064",
+      "series_id": 1176153,
+      "series_type": 1,
+      "radiant_team_id": 9467224,
+      "dire_team_id": 2586976,
+      "start_time": 1796472240,
+      "radiant_team": "Aurora Gaming",
+      "dire_team": "OG",
+      "teams": [
+        "Aurora Gaming",
+        "OG"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "OG",
+      "duration_seconds": 2832,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9120913682",
+      "match_id": "9120913682",
+      "series_id": 1176154,
+      "series_type": 1,
+      "radiant_team_id": 2163,
+      "dire_team_id": 10291652,
+      "start_time": 1796471547,
+      "radiant_team": "Team Liquid",
+      "dire_team": "LEGION",
+      "teams": [
+        "Team Liquid",
+        "LEGION"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 1396,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9120813491",
+      "match_id": "9120813491",
+      "series_id": 1176154,
+      "series_type": 1,
+      "radiant_team_id": 2163,
+      "dire_team_id": 10291652,
+      "start_time": 1796468142,
+      "radiant_team": "Team Liquid",
+      "dire_team": "LEGION",
+      "teams": [
+        "Team Liquid",
+        "LEGION"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 1583,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9120812635",
+      "match_id": "9120812635",
+      "series_id": 1176153,
+      "series_type": 1,
+      "radiant_team_id": 2586976,
+      "dire_team_id": 9467224,
+      "start_time": 1796468096,
+      "radiant_team": "OG",
+      "dire_team": "Aurora Gaming",
+      "teams": [
+        "OG",
+        "Aurora Gaming"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "OG",
+      "duration_seconds": 2275,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9119576104",
+      "match_id": "9119576104",
+      "series_id": 1175958,
+      "series_type": 1,
+      "radiant_team_id": 15,
+      "dire_team_id": 2576071,
+      "start_time": 1796415782,
+      "radiant_team": "LGD Gaming",
+      "dire_team": "Yellow Submarine",
+      "teams": [
+        "LGD Gaming",
+        "Yellow Submarine"
+      ],
+      "tracked_teams": [
+        "LGD Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "LGD Gaming",
+      "duration_seconds": 2772,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9119470157",
+      "match_id": "9119470157",
+      "series_id": 1175973,
+      "series_type": 1,
+      "radiant_team_id": 9823272,
+      "dire_team_id": 9824702,
+      "start_time": 1796413079,
+      "radiant_team": "Team Yandex",
+      "dire_team": "PARIVISION",
+      "teams": [
+        "Team Yandex",
+        "PARIVISION"
+      ],
+      "tracked_teams": [
+        "Team Yandex",
+        "PARIVISION"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Yandex",
+      "duration_seconds": 2152,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9119432176",
+      "match_id": "9119432176",
+      "series_id": 1175958,
+      "series_type": 1,
+      "radiant_team_id": 15,
+      "dire_team_id": 2576071,
+      "start_time": 1796411973,
+      "radiant_team": "LGD Gaming",
+      "dire_team": "Yellow Submarine",
+      "teams": [
+        "LGD Gaming",
+        "Yellow Submarine"
+      ],
+      "tracked_teams": [
+        "LGD Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "Yellow Submarine",
+      "duration_seconds": 1919,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9119299975",
+      "match_id": "9119299975",
+      "series_id": 1175973,
+      "series_type": 1,
+      "radiant_team_id": 9823272,
+      "dire_team_id": 9824702,
+      "start_time": 1796408939,
+      "radiant_team": "Team Yandex",
+      "dire_team": "PARIVISION",
+      "teams": [
+        "Team Yandex",
+        "PARIVISION"
+      ],
+      "tracked_teams": [
+        "Team Yandex",
+        "PARIVISION"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Yandex",
+      "duration_seconds": 2236,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9119213177",
+      "match_id": "9119213177",
+      "series_id": 1175958,
+      "series_type": 1,
+      "radiant_team_id": 15,
+      "dire_team_id": 2576071,
+      "start_time": 1796406974,
+      "radiant_team": "LGD Gaming",
+      "dire_team": "Yellow Submarine",
+      "teams": [
+        "LGD Gaming",
+        "Yellow Submarine"
+      ],
+      "tracked_teams": [
+        "LGD Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "LGD Gaming",
+      "duration_seconds": 3029,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9119085364",
+      "match_id": "9119085364",
+      "series_id": 1175882,
+      "series_type": 1,
+      "radiant_team_id": 2586976,
+      "dire_team_id": 2163,
+      "start_time": 1796403961,
+      "radiant_team": "OG",
+      "dire_team": "Team Liquid",
+      "teams": [
+        "OG",
+        "Team Liquid"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 2584,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118906191",
+      "match_id": "9118906191",
+      "series_id": 1175882,
+      "series_type": 1,
+      "radiant_team_id": 2586976,
+      "dire_team_id": 2163,
+      "start_time": 1796399946,
+      "radiant_team": "OG",
+      "dire_team": "Team Liquid",
+      "teams": [
+        "OG",
+        "Team Liquid"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": true,
+      "map_winner": "OG",
+      "duration_seconds": 2174,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118884117",
+      "match_id": "9118884117",
+      "series_id": 1175891,
+      "series_type": 1,
+      "radiant_team_id": 9964962,
+      "dire_team_id": 10020555,
+      "start_time": 1796399580,
+      "radiant_team": "GamerLegion",
+      "dire_team": "PlayTime",
+      "teams": [
+        "GamerLegion",
+        "PlayTime"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": false,
+      "map_winner": "PlayTime",
+      "duration_seconds": 2031,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118862186",
+      "match_id": "9118862186",
+      "series_id": 1175881,
+      "series_type": 1,
+      "radiant_team_id": 10182357,
+      "dire_team_id": 10282069,
+      "start_time": 1796398981,
+      "radiant_team": "1win",
+      "dire_team": "CyberHero",
+      "teams": [
+        "1win",
+        "CyberHero"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "1win",
+      "duration_seconds": 1873,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118686009",
+      "match_id": "9118686009",
+      "series_id": 1175891,
+      "series_type": 1,
+      "radiant_team_id": 9964962,
+      "dire_team_id": 10020555,
+      "start_time": 1796395140,
+      "radiant_team": "GamerLegion",
+      "dire_team": "PlayTime",
+      "teams": [
+        "GamerLegion",
+        "PlayTime"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": false,
+      "map_winner": "PlayTime",
+      "duration_seconds": 2506,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118648427",
+      "match_id": "9118648427",
+      "series_id": 1175882,
+      "series_type": 1,
+      "radiant_team_id": 2163,
+      "dire_team_id": 2586976,
+      "start_time": 1796394304,
+      "radiant_team": "Team Liquid",
+      "dire_team": "OG",
+      "teams": [
+        "Team Liquid",
+        "OG"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 3752,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118648188",
+      "match_id": "9118648188",
+      "series_id": 1175881,
+      "series_type": 1,
+      "radiant_team_id": 10182357,
+      "dire_team_id": 10282069,
+      "start_time": 1796394348,
+      "radiant_team": "1win",
+      "dire_team": "CyberHero",
+      "teams": [
+        "1win",
+        "CyberHero"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "1win",
+      "duration_seconds": 2573,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118472112",
+      "match_id": "9118472112",
+      "series_id": 1175805,
+      "series_type": 1,
+      "radiant_team_id": 9467224,
+      "dire_team_id": 10348482,
+      "start_time": 1796390160,
+      "radiant_team": "Aurora Gaming",
+      "dire_team": "RISE",
+      "teams": [
+        "Aurora Gaming",
+        "RISE"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "Aurora Gaming",
+      "duration_seconds": 2518,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118357346",
+      "match_id": "9118357346",
+      "series_id": 1175804,
+      "series_type": 1,
+      "radiant_team_id": 36,
+      "dire_team_id": 7119388,
+      "start_time": 1796387156,
+      "radiant_team": "Natus Vincere",
+      "dire_team": "Team Spirit",
+      "teams": [
+        "Natus Vincere",
+        "Team Spirit"
+      ],
+      "tracked_teams": [
+        "Team Spirit"
+      ],
+      "radiant_win": true,
+      "map_winner": "Natus Vincere",
+      "duration_seconds": 2488,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118299600",
+      "match_id": "9118299600",
+      "series_id": 1175805,
+      "series_type": 1,
+      "radiant_team_id": 10348482,
+      "dire_team_id": 9467224,
+      "start_time": 1796385781,
+      "radiant_team": "RISE",
+      "dire_team": "Aurora Gaming",
+      "teams": [
+        "RISE",
+        "Aurora Gaming"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "Aurora Gaming",
+      "duration_seconds": 2498,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118184652",
+      "match_id": "9118184652",
+      "series_id": 1175805,
+      "series_type": 1,
+      "radiant_team_id": 9467224,
+      "dire_team_id": 10348482,
+      "start_time": 1796381703,
+      "radiant_team": "Aurora Gaming",
+      "dire_team": "RISE",
+      "teams": [
+        "Aurora Gaming",
+        "RISE"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "RISE",
+      "duration_seconds": 2244,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9118184538",
+      "match_id": "9118184538",
+      "series_id": 1175804,
+      "series_type": 1,
+      "radiant_team_id": 7119388,
+      "dire_team_id": 36,
+      "start_time": 1796381701,
+      "radiant_team": "Team Spirit",
+      "dire_team": "Natus Vincere",
+      "teams": [
+        "Team Spirit",
+        "Natus Vincere"
+      ],
+      "tracked_teams": [
+        "Team Spirit"
+      ],
+      "radiant_win": false,
+      "map_winner": "Natus Vincere",
+      "duration_seconds": 3525,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9117066074",
+      "match_id": "9117066074",
+      "series_id": 1175663,
+      "series_type": 1,
+      "radiant_team_id": 10020555,
+      "dire_team_id": 9823272,
+      "start_time": 1796327280,
+      "radiant_team": "PlayTime",
+      "dire_team": "Team Yandex",
+      "teams": [
+        "PlayTime",
+        "Team Yandex"
+      ],
+      "tracked_teams": [
+        "Team Yandex"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Yandex",
+      "duration_seconds": 2304,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116908874",
+      "match_id": "9116908874",
+      "series_id": 1175663,
+      "series_type": 1,
+      "radiant_team_id": 9823272,
+      "dire_team_id": 10020555,
+      "start_time": 1796322836,
+      "radiant_team": "Team Yandex",
+      "dire_team": "PlayTime",
+      "teams": [
+        "Team Yandex",
+        "PlayTime"
+      ],
+      "tracked_teams": [
+        "Team Yandex"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Yandex",
+      "duration_seconds": 2162,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116672064",
+      "match_id": "9116672064",
+      "series_id": 1175590,
+      "series_type": 1,
+      "radiant_team_id": 15,
+      "dire_team_id": 2163,
+      "start_time": 1796316544,
+      "radiant_team": "LGD Gaming",
+      "dire_team": "Team Liquid",
+      "teams": [
+        "LGD Gaming",
+        "Team Liquid"
+      ],
+      "tracked_teams": [
+        "LGD Gaming",
+        "Team Liquid"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 3738,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116669328",
+      "match_id": "9116669328",
+      "series_id": 1175568,
+      "series_type": 1,
+      "radiant_team_id": 36,
+      "dire_team_id": 10182357,
+      "start_time": 1796316480,
+      "radiant_team": "Natus Vincere",
+      "dire_team": "1win",
+      "teams": [
+        "Natus Vincere",
+        "1win"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "Natus Vincere",
+      "duration_seconds": 2208,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116529506",
+      "match_id": "9116529506",
+      "series_id": 1175567,
+      "series_type": 1,
+      "radiant_team_id": 9467224,
+      "dire_team_id": 10149530,
+      "start_time": 1796313089,
+      "radiant_team": "Aurora Gaming",
+      "dire_team": "HULIGANI",
+      "teams": [
+        "Aurora Gaming",
+        "HULIGANI"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "Aurora Gaming",
+      "duration_seconds": 2813,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116517626",
+      "match_id": "9116517626",
+      "series_id": 1175565,
+      "series_type": 1,
+      "radiant_team_id": 9928636,
+      "dire_team_id": 9964962,
+      "start_time": 1796312700,
+      "radiant_team": "Team Lynx",
+      "dire_team": "GamerLegion",
+      "teams": [
+        "Team Lynx",
+        "GamerLegion"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": false,
+      "map_winner": "GamerLegion",
+      "duration_seconds": 2435,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116500587",
+      "match_id": "9116500587",
+      "series_id": 1175590,
+      "series_type": 1,
+      "radiant_team_id": 15,
+      "dire_team_id": 2163,
+      "start_time": 1796312284,
+      "radiant_team": "LGD Gaming",
+      "dire_team": "Team Liquid",
+      "teams": [
+        "LGD Gaming",
+        "Team Liquid"
+      ],
+      "tracked_teams": [
+        "LGD Gaming",
+        "Team Liquid"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 2216,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116474734",
+      "match_id": "9116474734",
+      "series_id": 1175568,
+      "series_type": 1,
+      "radiant_team_id": 10182357,
+      "dire_team_id": 36,
+      "start_time": 1796312221,
+      "radiant_team": "1win",
+      "dire_team": "Natus Vincere",
+      "teams": [
+        "1win",
+        "Natus Vincere"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "1win",
+      "duration_seconds": 2407,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116321226",
+      "match_id": "9116321226",
+      "series_id": 1175568,
+      "series_type": 1,
+      "radiant_team_id": 10182357,
+      "dire_team_id": 36,
+      "start_time": 1796307902,
+      "radiant_team": "1win",
+      "dire_team": "Natus Vincere",
+      "teams": [
+        "1win",
+        "Natus Vincere"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": false,
+      "map_winner": "Natus Vincere",
+      "duration_seconds": 2440,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116321057",
+      "match_id": "9116321057",
+      "series_id": 1175567,
+      "series_type": 1,
+      "radiant_team_id": 10149530,
+      "dire_team_id": 9467224,
+      "start_time": 1796308003,
+      "radiant_team": "HULIGANI",
+      "dire_team": "Aurora Gaming",
+      "teams": [
+        "HULIGANI",
+        "Aurora Gaming"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "Aurora Gaming",
+      "duration_seconds": 3098,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116319521",
+      "match_id": "9116319521",
+      "series_id": 1175565,
+      "series_type": 1,
+      "radiant_team_id": 9964962,
+      "dire_team_id": 9928636,
+      "start_time": 1796307900,
+      "radiant_team": "GamerLegion",
+      "dire_team": "Team Lynx",
+      "teams": [
+        "GamerLegion",
+        "Team Lynx"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": true,
+      "map_winner": "GamerLegion",
+      "duration_seconds": 2846,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9116006223",
+      "match_id": "9116006223",
+      "series_id": 1175487,
+      "series_type": 1,
+      "radiant_team_id": 9691969,
+      "dire_team_id": 7119388,
+      "start_time": 1796299800,
+      "radiant_team": "Team Nemesis",
+      "dire_team": "Team Spirit",
+      "teams": [
+        "Team Nemesis",
+        "Team Spirit"
+      ],
+      "tracked_teams": [
+        "Team Spirit"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Spirit",
+      "duration_seconds": 1831,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9115987062",
+      "match_id": "9115987062",
+      "series_id": 1175488,
+      "series_type": 1,
+      "radiant_team_id": 10348482,
+      "dire_team_id": 9824702,
+      "start_time": 1796299442,
+      "radiant_team": "RISE",
+      "dire_team": "PARIVISION",
+      "teams": [
+        "RISE",
+        "PARIVISION"
+      ],
+      "tracked_teams": [
+        "PARIVISION"
+      ],
+      "radiant_win": false,
+      "map_winner": "PARIVISION",
+      "duration_seconds": 2271,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9115860300",
+      "match_id": "9115860300",
+      "series_id": 1175488,
+      "series_type": 1,
+      "radiant_team_id": 10348482,
+      "dire_team_id": 9824702,
+      "start_time": 1796295303,
+      "radiant_team": "RISE",
+      "dire_team": "PARIVISION",
+      "teams": [
+        "RISE",
+        "PARIVISION"
+      ],
+      "tracked_teams": [
+        "PARIVISION"
+      ],
+      "radiant_win": false,
+      "map_winner": "PARIVISION",
+      "duration_seconds": 2129,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9115860230",
+      "match_id": "9115860230",
+      "series_id": 1175487,
+      "series_type": 1,
+      "radiant_team_id": 7119388,
+      "dire_team_id": 9691969,
+      "start_time": 1796295300,
+      "radiant_team": "Team Spirit",
+      "dire_team": "Team Nemesis",
+      "teams": [
+        "Team Spirit",
+        "Team Nemesis"
+      ],
+      "tracked_teams": [
+        "Team Spirit"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Spirit",
+      "duration_seconds": 2610,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9115058345",
+      "match_id": "9115058345",
+      "series_id": 1175373,
+      "series_type": 1,
+      "radiant_team_id": 10020555,
+      "dire_team_id": 9467224,
+      "start_time": 1796249281,
+      "radiant_team": "PlayTime",
+      "dire_team": "Aurora Gaming",
+      "teams": [
+        "PlayTime",
+        "Aurora Gaming"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "PlayTime",
+      "duration_seconds": 3783,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9115001785",
+      "match_id": "9115001785",
+      "series_id": 1175373,
+      "series_type": 1,
+      "radiant_team_id": 9467224,
+      "dire_team_id": 10020555,
+      "start_time": 1796244961,
+      "radiant_team": "Aurora Gaming",
+      "dire_team": "PlayTime",
+      "teams": [
+        "Aurora Gaming",
+        "PlayTime"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "Aurora Gaming",
+      "duration_seconds": 2519,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114926818",
+      "match_id": "9114926818",
+      "series_id": 1175346,
+      "series_type": 1,
+      "radiant_team_id": 9824702,
+      "dire_team_id": 9928636,
+      "start_time": 1796241002,
+      "radiant_team": "PARIVISION",
+      "dire_team": "Team Lynx",
+      "teams": [
+        "PARIVISION",
+        "Team Lynx"
+      ],
+      "tracked_teams": [
+        "PARIVISION"
+      ],
+      "radiant_win": true,
+      "map_winner": "PARIVISION",
+      "duration_seconds": 2291,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114908780",
+      "match_id": "9114908780",
+      "series_id": 1175373,
+      "series_type": 1,
+      "radiant_team_id": 10020555,
+      "dire_team_id": 9467224,
+      "start_time": 1796239561,
+      "radiant_team": "PlayTime",
+      "dire_team": "Aurora Gaming",
+      "teams": [
+        "PlayTime",
+        "Aurora Gaming"
+      ],
+      "tracked_teams": [
+        "Aurora Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "PlayTime",
+      "duration_seconds": 3616,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114865220",
+      "match_id": "9114865220",
+      "series_id": 1175330,
+      "series_type": 1,
+      "radiant_team_id": 10282069,
+      "dire_team_id": 2163,
+      "start_time": 1796237462,
+      "radiant_team": "CyberHero",
+      "dire_team": "Team Liquid",
+      "teams": [
+        "CyberHero",
+        "Team Liquid"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 2213,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114829277",
+      "match_id": "9114829277",
+      "series_id": 1175346,
+      "series_type": 1,
+      "radiant_team_id": 9928636,
+      "dire_team_id": 9824702,
+      "start_time": 1796235722,
+      "radiant_team": "Team Lynx",
+      "dire_team": "PARIVISION",
+      "teams": [
+        "Team Lynx",
+        "PARIVISION"
+      ],
+      "tracked_teams": [
+        "PARIVISION"
+      ],
+      "radiant_win": false,
+      "map_winner": "PARIVISION",
+      "duration_seconds": 2367,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114810645",
+      "match_id": "9114810645",
+      "series_id": 1175255,
+      "series_type": 1,
+      "radiant_team_id": 10182357,
+      "dire_team_id": 10331884,
+      "start_time": 1796234879,
+      "radiant_team": "1win",
+      "dire_team": "Froglings",
+      "teams": [
+        "1win",
+        "Froglings"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "1win",
+      "duration_seconds": 2078,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114793790",
+      "match_id": "9114793790",
+      "series_id": 1175330,
+      "series_type": 1,
+      "radiant_team_id": 10282069,
+      "dire_team_id": 2163,
+      "start_time": 1796234100,
+      "radiant_team": "CyberHero",
+      "dire_team": "Team Liquid",
+      "teams": [
+        "CyberHero",
+        "Team Liquid"
+      ],
+      "tracked_teams": [
+        "Team Liquid"
+      ],
+      "radiant_win": false,
+      "map_winner": "Team Liquid",
+      "duration_seconds": 1656,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114720628",
+      "match_id": "9114720628",
+      "series_id": 1175253,
+      "series_type": 1,
+      "radiant_team_id": 9964962,
+      "dire_team_id": 10348482,
+      "start_time": 1796230807,
+      "radiant_team": "GamerLegion",
+      "dire_team": "RISE",
+      "teams": [
+        "GamerLegion",
+        "RISE"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": false,
+      "map_winner": "RISE",
+      "duration_seconds": 2295,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114697091",
+      "match_id": "9114697091",
+      "series_id": 1175255,
+      "series_type": 1,
+      "radiant_team_id": 10331884,
+      "dire_team_id": 10182357,
+      "start_time": 1796229738,
+      "radiant_team": "Froglings",
+      "dire_team": "1win",
+      "teams": [
+        "Froglings",
+        "1win"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "Froglings",
+      "duration_seconds": 3176,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114625019",
+      "match_id": "9114625019",
+      "series_id": 1175253,
+      "series_type": 1,
+      "radiant_team_id": 10348482,
+      "dire_team_id": 9964962,
+      "start_time": 1796226669,
+      "radiant_team": "RISE",
+      "dire_team": "GamerLegion",
+      "teams": [
+        "RISE",
+        "GamerLegion"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": true,
+      "map_winner": "RISE",
+      "duration_seconds": 2207,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114619932",
+      "match_id": "9114619932",
+      "series_id": 1175269,
+      "series_type": 1,
+      "radiant_team_id": 7119388,
+      "dire_team_id": 10251974,
+      "start_time": 1796226360,
+      "radiant_team": "Team Spirit",
+      "dire_team": "Inner Circle x Insanity",
+      "teams": [
+        "Team Spirit",
+        "Inner Circle x Insanity"
+      ],
+      "tracked_teams": [
+        "Team Spirit"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Spirit",
+      "duration_seconds": 1889,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114529527",
+      "match_id": "9114529527",
+      "series_id": 1175269,
+      "series_type": 1,
+      "radiant_team_id": 7119388,
+      "dire_team_id": 10251974,
+      "start_time": 1796222785,
+      "radiant_team": "Team Spirit",
+      "dire_team": "Inner Circle x Insanity",
+      "teams": [
+        "Team Spirit",
+        "Inner Circle x Insanity"
+      ],
+      "tracked_teams": [
+        "Team Spirit"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Spirit",
+      "duration_seconds": 1923,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114506950",
+      "match_id": "9114506950",
+      "series_id": 1175255,
+      "series_type": 1,
+      "radiant_team_id": 10182357,
+      "dire_team_id": 10331884,
+      "start_time": 1796221652,
+      "radiant_team": "1win",
+      "dire_team": "Froglings",
+      "teams": [
+        "1win",
+        "Froglings"
+      ],
+      "tracked_teams": [
+        "1win Team"
+      ],
+      "radiant_win": true,
+      "map_winner": "1win",
+      "duration_seconds": 5259,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114505863",
+      "match_id": "9114505863",
+      "series_id": 1175253,
+      "series_type": 1,
+      "radiant_team_id": 9964962,
+      "dire_team_id": 10348482,
+      "start_time": 1796221502,
+      "radiant_team": "GamerLegion",
+      "dire_team": "RISE",
+      "teams": [
+        "GamerLegion",
+        "RISE"
+      ],
+      "tracked_teams": [
+        "GamerLegion"
+      ],
+      "radiant_win": true,
+      "map_winner": "GamerLegion",
+      "duration_seconds": 3324,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114416963",
+      "match_id": "9114416963",
+      "series_id": 1175150,
+      "series_type": 1,
+      "radiant_team_id": 5017210,
+      "dire_team_id": 15,
+      "start_time": 1796217540,
+      "radiant_team": "Team Resilience",
+      "dire_team": "LGD Gaming",
+      "teams": [
+        "Team Resilience",
+        "LGD Gaming"
+      ],
+      "tracked_teams": [
+        "LGD Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "LGD Gaming",
+      "duration_seconds": 2529,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114347488",
+      "match_id": "9114347488",
+      "series_id": 1175153,
+      "series_type": 1,
+      "radiant_team_id": 9823272,
+      "dire_team_id": 10149530,
+      "start_time": 1796214121,
+      "radiant_team": "Team Yandex",
+      "dire_team": "HULIGANI",
+      "teams": [
+        "Team Yandex",
+        "HULIGANI"
+      ],
+      "tracked_teams": [
+        "Team Yandex"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Yandex",
+      "duration_seconds": 3909,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114323887",
+      "match_id": "9114323887",
+      "series_id": 1175150,
+      "series_type": 1,
+      "radiant_team_id": 5017210,
+      "dire_team_id": 15,
+      "start_time": 1796212861,
+      "radiant_team": "Team Resilience",
+      "dire_team": "LGD Gaming",
+      "teams": [
+        "Team Resilience",
+        "LGD Gaming"
+      ],
+      "tracked_teams": [
+        "LGD Gaming"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Resilience",
+      "duration_seconds": 2955,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114263988",
+      "match_id": "9114263988",
+      "series_id": 1175150,
+      "series_type": 1,
+      "radiant_team_id": 5017210,
+      "dire_team_id": 15,
+      "start_time": 1796208979,
+      "radiant_team": "Team Resilience",
+      "dire_team": "LGD Gaming",
+      "teams": [
+        "Team Resilience",
+        "LGD Gaming"
+      ],
+      "tracked_teams": [
+        "LGD Gaming"
+      ],
+      "radiant_win": false,
+      "map_winner": "LGD Gaming",
+      "duration_seconds": 1980,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    },
+    {
+      "map_id": "9114258502",
+      "match_id": "9114258502",
+      "series_id": 1175153,
+      "series_type": 1,
+      "radiant_team_id": 9823272,
+      "dire_team_id": 10149530,
+      "start_time": 1796208900,
+      "radiant_team": "Team Yandex",
+      "dire_team": "HULIGANI",
+      "teams": [
+        "Team Yandex",
+        "HULIGANI"
+      ],
+      "tracked_teams": [
+        "Team Yandex"
+      ],
+      "radiant_win": true,
+      "map_winner": "Team Yandex",
+      "duration_seconds": 3198,
+      "league_name": "DreamLeague Season 30",
+      "source": "OpenDotaProMatches",
+      "source_family": "OpenDota",
+      "source_updated_at": null,
+      "quality_grade": "C"
+    }
+  ],
+  "live_games": [],
+  "live_map_links": [],
+  "fixture_map_candidates": [
+    {
+      "fixture_id": "pandascore-1847905",
+      "candidate_maps": [],
+      "status": "NO_MAP_CANDIDATE",
+      "quality_grade": "C",
+      "warning": "Series fixture and individual map are different entities; this is a time/team candidate only."
+    },
+    {
+      "fixture_id": "pandascore-1847904",
+      "candidate_maps": [],
+      "status": "NO_MAP_CANDIDATE",
+      "quality_grade": "C",
+      "warning": "Series fixture and individual map are different entities; this is a time/team candidate only."
+    },
+    {
+      "fixture_id": "pandascore-1847911",
+      "candidate_maps": [],
+      "status": "NO_MAP_CANDIDATE",
+      "quality_grade": "C",
+      "warning": "Series fixture and individual map are different entities; this is a time/team candidate only."
+    },
+    {
+      "fixture_id": "pandascore-1847908",
+      "candidate_maps": [],
+      "status": "NO_MAP_CANDIDATE",
+      "quality_grade": "C",
+      "warning": "Series fixture and individual map are different entities; this is a time/team candidate only."
+    }
+  ],
+  "post_match_details": [
+    {
+      "status": "OK",
+      "meta": {
+        "status": "OK",
+        "http_status": 200,
+        "fetched_at_utc": "2026-12-05T13:50:25.415048+00:00",
+        "rate_limit_remaining": null
+      },
+      "match": {
+        "match_id": "9120960064",
+        "start_time": 1796472240,
+        "duration": 2832,
+        "patch": 61,
+        "leagueid": 20635,
+        "league_name": null,
+        "radiant_name": "Aurora Gaming",
+        "dire_name": "OG",
+        "radiant_win": false,
+        "radiant_score": 16,
+        "dire_score": 24,
+        "series_id": 1176153,
+        "series_type": 1,
+        "picks_bans": [
+          {
+            "is_pick": false,
+            "hero_id": 114,
+            "team": 0,
+            "order": 0
+          },
+          {
+            "is_pick": false,
+            "hero_id": 66,
+            "team": 0,
+            "order": 1
+          },
+          {
+            "is_pick": false,
+            "hero_id": 110,
+            "team": 1,
+            "order": 2
+          },
+          {
+            "is_pick": false,
+            "hero_id": 80,
+            "team": 1,
+            "order": 3
+          },
+          {
+            "is_pick": false,
+            "hero_id": 98,
+            "team": 0,
+            "order": 4
+          },
+          {
+            "is_pick": false,
+            "hero_id": 112,
+            "team": 1,
+            "order": 5
+          },
+          {
+            "is_pick": false,
+            "hero_id": 62,
+            "team": 1,
+            "order": 6
+          },
+          {
+            "is_pick": true,
+            "hero_id": 49,
+            "team": 0,
+            "order": 7
+          },
+          {
+            "is_pick": true,
+            "hero_id": 97,
+            "team": 1,
+            "order": 8
+          },
+          {
+            "is_pick": false,
+            "hero_id": 79,
+            "team": 0,
+            "order": 9
+          },
+          {
+            "is_pick": false,
+            "hero_id": 145,
+            "team": 0,
+            "order": 10
+          },
+          {
+            "is_pick": false,
+            "hero_id": 69,
+            "team": 1,
+            "order": 11
+          },
+          {
+            "is_pick": true,
+            "hero_id": 155,
+            "team": 1,
+            "order": 12
+          },
+          {
+            "is_pick": true,
+            "hero_id": 30,
+            "team": 0,
+            "order": 13
+          },
+          {
+            "is_pick": true,
+            "hero_id": 86,
+            "team": 0,
+            "order": 14
+          },
+          {
+            "is_pick": true,
+            "hero_id": 50,
+            "team": 1,
+            "order": 15
+          },
+          {
+            "is_pick": true,
+            "hero_id": 126,
+            "team": 1,
+            "order": 16
+          },
+          {
+            "is_pick": true,
+            "hero_id": 93,
+            "team": 0,
+            "order": 17
+          },
+          {
+            "is_pick": false,
+            "hero_id": 38,
+            "team": 0,
+            "order": 18
+          },
+          {
+            "is_pick": false,
+            "hero_id": 78,
+            "team": 1,
+            "order": 19
+          },
+          {
+            "is_pick": false,
+            "hero_id": 70,
+            "team": 0,
+            "order": 20
+          },
+          {
+            "is_pick": false,
+            "hero_id": 33,
+            "team": 1,
+            "order": 21
+          },
+          {
+            "is_pick": true,
+            "hero_id": 29,
+            "team": 0,
+            "order": 22
+          },
+          {
+            "is_pick": true,
+            "hero_id": 35,
+            "team": 1,
+            "order": 23
+          }
+        ],
+        "players": [
+          {
+            "account_id": 100058342,
+            "personaname": "I m Going To Be 10k Player",
+            "name": "skiter",
+            "hero_id": 93,
+            "player_slot": 0,
+            "kills": 6,
+            "deaths": 5,
+            "assists": 6,
+            "gold_per_min": 454,
+            "xp_per_min": 653,
+            "last_hits": 314,
+            "denies": 40,
+            "net_worth": 17292,
+            "hero_damage": 16715,
+            "tower_damage": 586,
+            "gold_spent": 18975,
+            "item_0": 174,
+            "item_1": 108,
+            "item_2": 160,
+            "item_3": 63,
+            "item_4": 178,
+            "item_5": 40,
+            "lane_role": 1,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "circlet"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "magic_stick"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "faerie_fire"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": 9,
+                "key": "tango"
+              },
+              {
+                "time": 81,
+                "key": "slippers"
+              },
+              {
+                "time": 108,
+                "key": "tango"
+              },
+              {
+                "time": 149,
+                "key": "wraith_band"
+              },
+              {
+                "time": 194,
+                "key": "boots"
+              },
+              {
+                "time": 282,
+                "key": "gloves"
+              },
+              {
+                "time": 354,
+                "key": "boots_of_elves"
+              },
+              {
+                "time": 401,
+                "key": "power_treads"
+              },
+              {
+                "time": 445,
+                "key": "infused_raindrop"
+              },
+              {
+                "time": 479,
+                "key": "magic_wand"
+              },
+              {
+                "time": 531,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 571,
+                "key": "great_famango"
+              },
+              {
+                "time": 605,
+                "key": "robe"
+              },
+              {
+                "time": 722,
+                "key": "diffusal_blade"
+              },
+              {
+                "time": 771,
+                "key": "tpscroll"
+              },
+              {
+                "time": 772,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 773,
+                "key": "clarity"
+              },
+              {
+                "time": 778,
+                "key": "dust"
+              },
+              {
+                "time": 834,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 834,
+                "key": "gauntlets"
+              },
+              {
+                "time": 835,
+                "key": "gauntlets"
+              },
+              {
+                "time": 835,
+                "key": "soul_ring"
+              },
+              {
+                "time": 993,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 1029,
+                "key": "point_booster"
+              },
+              {
+                "time": 1146,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1177,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 1309,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1330,
+                "key": "ultimate_scepter"
+              },
+              {
+                "time": 1429,
+                "key": "dust"
+              },
+              {
+                "time": 1516,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1521,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1579,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1580,
+                "key": "dust"
+              },
+              {
+                "time": 1627,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1862,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1868,
+                "key": "ultimate_orb"
+              },
+              {
+                "time": 1922,
+                "key": "orb_of_frost"
+              },
+              {
+                "time": 2010,
+                "key": "ultimate_orb"
+              },
+              {
+                "time": 2015,
+                "key": "skadi"
+              },
+              {
+                "time": 2135,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2201,
+                "key": "aghanims_shard"
+              },
+              {
+                "time": 2287,
+                "key": "dust"
+              },
+              {
+                "time": 2355,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2636,
+                "key": "smoke_of_deceit"
+              }
+            ]
+          },
+          {
+            "account_id": 301750126,
+            "personaname": "Moncleur",
+            "name": "Mikoto",
+            "hero_id": 49,
+            "player_slot": 1,
+            "kills": 6,
+            "deaths": 4,
+            "assists": 5,
+            "gold_per_min": 614,
+            "xp_per_min": 901,
+            "last_hits": 484,
+            "denies": 8,
+            "net_worth": 23337,
+            "hero_damage": 24166,
+            "tower_damage": 6455,
+            "gold_spent": 25510,
+            "item_0": 63,
+            "item_1": 1,
+            "item_2": 235,
+            "item_3": 116,
+            "item_4": 98,
+            "item_5": 108,
+            "lane_role": 2,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "gauntlets"
+              },
+              {
+                "time": -89,
+                "key": "circlet"
+              },
+              {
+                "time": -89,
+                "key": "gauntlets"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": 1,
+                "key": "tango"
+              },
+              {
+                "time": 55,
+                "key": "branches"
+              },
+              {
+                "time": 76,
+                "key": "bracer"
+              },
+              {
+                "time": 161,
+                "key": "boots"
+              },
+              {
+                "time": 186,
+                "key": "gauntlets"
+              },
+              {
+                "time": 200,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 269,
+                "key": "clarity"
+              },
+              {
+                "time": 291,
+                "key": "soul_ring"
+              },
+              {
+                "time": 315,
+                "key": "ward_observer"
+              },
+              {
+                "time": 316,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 349,
+                "key": "gloves"
+              },
+              {
+                "time": 400,
+                "key": "belt_of_strength"
+              },
+              {
+                "time": 420,
+                "key": "magic_stick"
+              },
+              {
+                "time": 445,
+                "key": "power_treads"
+              },
+              {
+                "time": 463,
+                "key": "wind_lace"
+              },
+              {
+                "time": 698,
+                "key": "blink"
+              },
+              {
+                "time": 780,
+                "key": "clarity"
+              },
+              {
+                "time": 782,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 783,
+                "key": "dust"
+              },
+              {
+                "time": 783,
+                "key": "dust"
+              },
+              {
+                "time": 948,
+                "key": "branches"
+              },
+              {
+                "time": 948,
+                "key": "magic_wand"
+              },
+              {
+                "time": 993,
+                "key": "aghanims_shard"
+              },
+              {
+                "time": 1099,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 1101,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1246,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1270,
+                "key": "black_king_bar"
+              },
+              {
+                "time": 1438,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1488,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1543,
+                "key": "blitz_knuckles"
+              },
+              {
+                "time": 1543,
+                "key": "robe"
+              },
+              {
+                "time": 1544,
+                "key": "oblivion_staff"
+              },
+              {
+                "time": 1544,
+                "key": "sobi_mask"
+              },
+              {
+                "time": 1602,
+                "key": "orchid"
+              },
+              {
+                "time": 1602,
+                "key": "claymore"
+              },
+              {
+                "time": 1629,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1629,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1863,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 1863,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1864,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 1864,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1927,
+                "key": "ultimate_scepter"
+              },
+              {
+                "time": 1927,
+                "key": "point_booster"
+              },
+              {
+                "time": 2003,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2135,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2187,
+                "key": "point_booster"
+              },
+              {
+                "time": 2188,
+                "key": "vitality_booster"
+              },
+              {
+                "time": 2188,
+                "key": "soul_booster"
+              },
+              {
+                "time": 2188,
+                "key": "energy_booster"
+              },
+              {
+                "time": 2288,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2302,
+                "key": "tiara_of_selemene"
+              },
+              {
+                "time": 2315,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2340,
+                "key": "octarine_core"
+              }
+            ]
+          },
+          {
+            "account_id": 126842529,
+            "personaname": "Shenorita`",
+            "name": "Ws`",
+            "hero_id": 29,
+            "player_slot": 2,
+            "kills": 2,
+            "deaths": 3,
+            "assists": 7,
+            "gold_per_min": 564,
+            "xp_per_min": 743,
+            "last_hits": 449,
+            "denies": 7,
+            "net_worth": 21975,
+            "hero_damage": 21833,
+            "tower_damage": 692,
+            "gold_spent": 24010,
+            "item_0": 50,
+            "item_1": 600,
+            "item_2": 116,
+            "item_3": 1854,
+            "item_4": 178,
+            "item_5": 108,
+            "lane_role": 3,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "gauntlets"
+              },
+              {
+                "time": -89,
+                "key": "magic_stick"
+              },
+              {
+                "time": -89,
+                "key": "gauntlets"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "faerie_fire"
+              },
+              {
+                "time": 9,
+                "key": "tango"
+              },
+              {
+                "time": 89,
+                "key": "circlet"
+              },
+              {
+                "time": 103,
+                "key": "tango"
+              },
+              {
+                "time": 184,
+                "key": "flask"
+              },
+              {
+                "time": 187,
+                "key": "branches"
+              },
+              {
+                "time": 207,
+                "key": "bracer"
+              },
+              {
+                "time": 237,
+                "key": "branches"
+              },
+              {
+                "time": 238,
+                "key": "gauntlets"
+              },
+              {
+                "time": 265,
+                "key": "magic_wand"
+              },
+              {
+                "time": 313,
+                "key": "boots"
+              },
+              {
+                "time": 407,
+                "key": "chainmail"
+              },
+              {
+                "time": 447,
+                "key": "blades_of_attack"
+              },
+              {
+                "time": 467,
+                "key": "phase_boots"
+              },
+              {
+                "time": 516,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 521,
+                "key": "wind_lace"
+              },
+              {
+                "time": 557,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 574,
+                "key": "soul_ring"
+              },
+              {
+                "time": 619,
+                "key": "shawl"
+              },
+              {
+                "time": 766,
+                "key": "crown"
+              },
+              {
+                "time": 793,
+                "key": "tpscroll"
+              },
+              {
+                "time": 874,
+                "key": "vitality_booster"
+              },
+              {
+                "time": 909,
+                "key": "consecrated_wraps"
+              },
+              {
+                "time": 976,
+                "key": "point_booster"
+              },
+              {
+                "time": 1199,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 1200,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1271,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 1287,
+                "key": "ultimate_scepter"
+              },
+              {
+                "time": 1525,
+                "key": "blink"
+              },
+              {
+                "time": 1603,
+                "key": "aghanims_shard"
+              },
+              {
+                "time": 1604,
+                "key": "clarity"
+              },
+              {
+                "time": 1657,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1741,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1742,
+                "key": "clarity"
+              },
+              {
+                "time": 1768,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1827,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1833,
+                "key": "clarity"
+              },
+              {
+                "time": 1833,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1884,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 1961,
+                "key": "black_king_bar"
+              },
+              {
+                "time": 2340,
+                "key": "reaver"
+              },
+              {
+                "time": 2424,
+                "key": "overwhelming_blink"
+              },
+              {
+                "time": 2457,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2489,
+                "key": "dust"
+              },
+              {
+                "time": 2489,
+                "key": "dust"
+              }
+            ]
+          },
+          {
+            "account_id": 256156323,
+            "personaname": "im calm",
+            "name": "Mira",
+            "hero_id": 86,
+            "player_slot": 3,
+            "kills": 1,
+            "deaths": 5,
+            "assists": 8,
+            "gold_per_min": 282,
+            "xp_per_min": 426,
+            "last_hits": 79,
+            "denies": 2,
+            "net_worth": 11864,
+            "hero_damage": 17179,
+            "tower_damage": 0,
+            "gold_spent": 12720,
+            "item_0": 36,
+            "item_1": 1854,
+            "item_2": 29,
+            "item_3": 1,
+            "item_4": 1852,
+            "item_5": 232,
+            "lane_role": 3,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "faerie_fire"
+              },
+              {
+                "time": -89,
+                "key": "circlet"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "blood_grenade"
+              },
+              {
+                "time": -89,
+                "key": "tango"
+              },
+              {
+                "time": 13,
+                "key": "tango"
+              },
+              {
+                "time": 13,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 183,
+                "key": "boots"
+              },
+              {
+                "time": 235,
+                "key": "ward_observer"
+              },
+              {
+                "time": 235,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 280,
+                "key": "magic_stick"
+              },
+              {
+                "time": 373,
+                "key": "tpscroll"
+              },
+              {
+                "time": 374,
+                "key": "sobi_mask"
+              },
+              {
+                "time": 404,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 451,
+                "key": "ward_observer"
+              },
+              {
+                "time": 503,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 529,
+                "key": "magic_wand"
+              },
+              {
+                "time": 629,
+                "key": "ward_observer"
+              },
+              {
+                "time": 629,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 653,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 696,
+                "key": "wizard_hat"
+              },
+              {
+                "time": 726,
+                "key": "urn_of_shadows"
+              },
+              {
+                "time": 773,
+                "key": "dust"
+              },
+              {
+                "time": 775,
+                "key": "chainmail"
+              },
+              {
+                "time": 826,
+                "key": "clarity"
+              },
+              {
+                "time": 858,
+                "key": "essence_distiller"
+              },
+              {
+                "time": 924,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 924,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 925,
+                "key": "clarity"
+              },
+              {
+                "time": 1005,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1005,
+                "key": "clarity"
+              },
+              {
+                "time": 1206,
+                "key": "vitality_booster"
+              },
+              {
+                "time": 1350,
+                "key": "shawl"
+              },
+              {
+                "time": 1350,
+                "key": "crown"
+              },
+              {
+                "time": 1450,
+                "key": "clarity"
+              },
+              {
+                "time": 1480,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1493,
+                "key": "consecrated_wraps"
+              },
+              {
+                "time": 1756,
+                "key": "blink"
+              },
+              {
+                "time": 1806,
+                "key": "clarity"
+              },
+              {
+                "time": 1806,
+                "key": "clarity"
+              },
+              {
+                "time": 1943,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1943,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2182,
+                "key": "energy_booster"
+              },
+              {
+                "time": 2217,
+                "key": "aether_lens"
+              },
+              {
+                "time": 2217,
+                "key": "void_stone"
+              },
+              {
+                "time": 2228,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2228,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 2300,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2300,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2351,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2351,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2355,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2515,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2613,
+                "key": "aghanims_shard"
+              }
+            ]
+          },
+          {
+            "account_id": 320219866,
+            "personaname": "get gone",
+            "name": "kaori",
+            "hero_id": 30,
+            "player_slot": 4,
+            "kills": 1,
+            "deaths": 7,
+            "assists": 10,
+            "gold_per_min": 234,
+            "xp_per_min": 431,
+            "last_hits": 37,
+            "denies": 1,
+            "net_worth": 6953,
+            "hero_damage": 12266,
+            "tower_damage": 210,
+            "gold_spent": 9890,
+            "item_0": 229,
+            "item_1": 43,
+            "item_2": 37,
+            "item_3": 36,
+            "item_4": 40,
+            "item_5": 180,
+            "lane_role": 1,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "tango"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "blood_grenade"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "faerie_fire"
+              },
+              {
+                "time": 10,
+                "key": "tango"
+              },
+              {
+                "time": 140,
+                "key": "magic_stick"
+              },
+              {
+                "time": 141,
+                "key": "ward_observer"
+              },
+              {
+                "time": 144,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 214,
+                "key": "infused_raindrop"
+              },
+              {
+                "time": 215,
+                "key": "clarity"
+              },
+              {
+                "time": 462,
+                "key": "boots"
+              },
+              {
+                "time": 687,
+                "key": "sobi_mask"
+              },
+              {
+                "time": 687,
+                "key": "ring_of_basilius"
+              },
+              {
+                "time": 690,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 690,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 716,
+                "key": "magic_wand"
+              },
+              {
+                "time": 774,
+                "key": "dust"
+              },
+              {
+                "time": 775,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 775,
+                "key": "ward_observer"
+              },
+              {
+                "time": 782,
+                "key": "wizard_hat"
+              },
+              {
+                "time": 886,
+                "key": "arcane_boots"
+              },
+              {
+                "time": 905,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 906,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 906,
+                "key": "ward_observer"
+              },
+              {
+                "time": 994,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1163,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1163,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1163,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1163,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1165,
+                "key": "fluffy_hat"
+              },
+              {
+                "time": 1330,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1330,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1330,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1331,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1407,
+                "key": "wizard_hat"
+              },
+              {
+                "time": 1407,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 1431,
+                "key": "clarity"
+              },
+              {
+                "time": 1432,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1432,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1458,
+                "key": "pavise"
+              },
+              {
+                "time": 1616,
+                "key": "chainmail"
+              },
+              {
+                "time": 1616,
+                "key": "wind_lace"
+              },
+              {
+                "time": 1619,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1619,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1619,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1620,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1646,
+                "key": "solar_crest"
+              },
+              {
+                "time": 1666,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1666,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1667,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1784,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1784,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1867,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1867,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1867,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1988,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1989,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2105,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2105,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2105,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2205,
+                "key": "ghost"
+              },
+              {
+                "time": 2304,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2304,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2364,
+                "key": "gem"
+              },
+              {
+                "time": 2467,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2468,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2495,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2606,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2607,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2611,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2681,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2800,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2801,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2801,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2801,
+                "key": "dust"
+              }
+            ]
+          },
+          {
+            "account_id": 94054712,
+            "personaname": "TOPSON",
+            "name": "Topson",
+            "hero_id": 35,
+            "player_slot": 128,
+            "kills": 5,
+            "deaths": 6,
+            "assists": 16,
+            "gold_per_min": 558,
+            "xp_per_min": 712,
+            "last_hits": 406,
+            "denies": 5,
+            "net_worth": 24409,
+            "hero_damage": 37581,
+            "tower_damage": 3607,
+            "gold_spent": 24025,
+            "item_0": 108,
+            "item_1": 63,
+            "item_2": 249,
+            "item_3": 149,
+            "item_4": 168,
+            "item_5": 116,
+            "lane_role": 2,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "ward_observer"
+              },
+              {
+                "time": -89,
+                "key": "circlet"
+              },
+              {
+                "time": -89,
+                "key": "slippers"
+              },
+              {
+                "time": -89,
+                "key": "slippers"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": 50,
+                "key": "tango"
+              },
+              {
+                "time": 78,
+                "key": "wraith_band"
+              },
+              {
+                "time": 145,
+                "key": "boots_of_elves"
+              },
+              {
+                "time": 221,
+                "key": "boots"
+              },
+              {
+                "time": 265,
+                "key": "gloves"
+              },
+              {
+                "time": 294,
+                "key": "power_treads"
+              },
+              {
+                "time": 314,
+                "key": "magic_stick"
+              },
+              {
+                "time": 331,
+                "key": "infused_raindrop"
+              },
+              {
+                "time": 355,
+                "key": "magic_wand"
+              },
+              {
+                "time": 492,
+                "key": "claymore"
+              },
+              {
+                "time": 537,
+                "key": "clarity"
+              },
+              {
+                "time": 607,
+                "key": "clarity"
+              },
+              {
+                "time": 630,
+                "key": "blitz_knuckles"
+              },
+              {
+                "time": 720,
+                "key": "shadow_amulet"
+              },
+              {
+                "time": 740,
+                "key": "invis_sword"
+              },
+              {
+                "time": 1058,
+                "key": "demon_edge"
+              },
+              {
+                "time": 1065,
+                "key": "silver_edge"
+              },
+              {
+                "time": 1121,
+                "key": "clarity"
+              },
+              {
+                "time": 1236,
+                "key": "point_booster"
+              },
+              {
+                "time": 1393,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 1465,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1559,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 1570,
+                "key": "ultimate_scepter"
+              },
+              {
+                "time": 1812,
+                "key": "aghanims_shard"
+              },
+              {
+                "time": 2285,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 2285,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 2427,
+                "key": "black_king_bar"
+              },
+              {
+                "time": 2466,
+                "key": "clarity"
+              },
+              {
+                "time": 2466,
+                "key": "clarity"
+              },
+              {
+                "time": 2614,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 2615,
+                "key": "blight_stone"
+              },
+              {
+                "time": 2640,
+                "key": "desolator"
+              },
+              {
+                "time": 2640,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 2757,
+                "key": "claymore"
+              },
+              {
+                "time": 2757,
+                "key": "blades_of_attack"
+              },
+              {
+                "time": 2778,
+                "key": "lesser_crit"
+              }
+            ]
+          },
+          {
+            "account_id": 402583877,
+            "personaname": "something wrong",
+            "name": "SSS",
+            "hero_id": 155,
+            "player_slot": 129,
+            "kills": 5,
+            "deaths": 2,
+            "assists": 13,
+            "gold_per_min": 608,
+            "xp_per_min": 1012,
+            "last_hits": 435,
+            "denies": 4,
+            "net_worth": 26723,
+            "hero_damage": 28687,
+            "tower_damage": 620,
+            "gold_spent": 28335,
+            "item_0": 123,
+            "item_1": 121,
+            "item_2": 50,
+            "item_3": 116,
+            "item_4": 273,
+            "item_5": 108,
+            "lane_role": 3,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "gauntlets"
+              },
+              {
+                "time": -89,
+                "key": "gauntlets"
+              },
+              {
+                "time": -89,
+                "key": "tango"
+              },
+              {
+                "time": -89,
+                "key": "circlet"
+              },
+              {
+                "time": -89,
+                "key": "faerie_fire"
+              },
+              {
+                "time": 102,
+                "key": "tango"
+              },
+              {
+                "time": 188,
+                "key": "boots"
+              },
+              {
+                "time": 190,
+                "key": "flask"
+              },
+              {
+                "time": 277,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 310,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 340,
+                "key": "soul_ring"
+              },
+              {
+                "time": 378,
+                "key": "magic_stick"
+              },
+              {
+                "time": 407,
+                "key": "tpscroll"
+              },
+              {
+                "time": 431,
+                "key": "branches"
+              },
+              {
+                "time": 431,
+                "key": "branches"
+              },
+              {
+                "time": 462,
+                "key": "magic_wand"
+              },
+              {
+                "time": 494,
+                "key": "tpscroll"
+              },
+              {
+                "time": 545,
+                "key": "chainmail"
+              },
+              {
+                "time": 556,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 649,
+                "key": "blades_of_attack"
+              },
+              {
+                "time": 664,
+                "key": "phase_boots"
+              },
+              {
+                "time": 680,
+                "key": "tpscroll"
+              },
+              {
+                "time": 781,
+                "key": "robe"
+              },
+              {
+                "time": 856,
+                "key": "clarity"
+              },
+              {
+                "time": 947,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 975,
+                "key": "clarity"
+              },
+              {
+                "time": 1000,
+                "key": "kaya"
+              },
+              {
+                "time": 1043,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1167,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1192,
+                "key": "belt_of_strength"
+              },
+              {
+                "time": 1224,
+                "key": "sange"
+              },
+              {
+                "time": 1231,
+                "key": "kaya_and_sange"
+              },
+              {
+                "time": 1241,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1447,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1447,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1448,
+                "key": "clarity"
+              },
+              {
+                "time": 1477,
+                "key": "point_booster"
+              },
+              {
+                "time": 1545,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1587,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1756,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 1830,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 1844,
+                "key": "ultimate_scepter"
+              },
+              {
+                "time": 1951,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1952,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2067,
+                "key": "clarity"
+              },
+              {
+                "time": 2168,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 2208,
+                "key": "black_king_bar"
+              },
+              {
+                "time": 2343,
+                "key": "clarity"
+              },
+              {
+                "time": 2397,
+                "key": "clarity"
+              },
+              {
+                "time": 2457,
+                "key": "clarity"
+              },
+              {
+                "time": 2483,
+                "key": "ring_of_health"
+              },
+              {
+                "time": 2483,
+                "key": "pers"
+              },
+              {
+                "time": 2483,
+                "key": "void_stone"
+              },
+              {
+                "time": 2524,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2583,
+                "key": "ultimate_orb"
+              },
+              {
+                "time": 2597,
+                "key": "sphere"
+              },
+              {
+                "time": 2666,
+                "key": "aghanims_shard"
+              },
+              {
+                "time": 2667,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2751,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 2751,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 2751,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 2773,
+                "key": "point_booster"
+              },
+              {
+                "time": 2773,
+                "key": "vitality_booster"
+              },
+              {
+                "time": 2773,
+                "key": "soul_booster"
+              },
+              {
+                "time": 2773,
+                "key": "energy_booster"
+              },
+              {
+                "time": 2816,
+                "key": "voodoo_mask"
+              },
+              {
+                "time": 2816,
+                "key": "robe"
+              },
+              {
+                "time": 2816,
+                "key": "fluffy_hat"
+              },
+              {
+                "time": 2817,
+                "key": "veil_of_discord"
+              },
+              {
+                "time": 2830,
+                "key": "bloodstone"
+              }
+            ]
+          },
+          {
+            "account_id": 100594231,
+            "personaname": "^_♡",
+            "name": "skem",
+            "hero_id": 50,
+            "player_slot": 130,
+            "kills": 2,
+            "deaths": 4,
+            "assists": 15,
+            "gold_per_min": 345,
+            "xp_per_min": 703,
+            "last_hits": 94,
+            "denies": 0,
+            "net_worth": 14265,
+            "hero_damage": 6147,
+            "tower_damage": 256,
+            "gold_spent": 13235,
+            "item_0": 1942,
+            "item_1": 1,
+            "item_2": 269,
+            "item_3": 231,
+            "item_4": 30,
+            "item_5": 0,
+            "lane_role": 1,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "mantle"
+              },
+              {
+                "time": -89,
+                "key": "mantle"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -89,
+                "key": "blood_grenade"
+              },
+              {
+                "time": -89,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": -89,
+                "key": "branches"
+              },
+              {
+                "time": -83,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 14,
+                "key": "clarity"
+              },
+              {
+                "time": 63,
+                "key": "blood_grenade"
+              },
+              {
+                "time": 66,
+                "key": "tango"
+              },
+              {
+                "time": 141,
+                "key": "sobi_mask"
+              },
+              {
+                "time": 178,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 188,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 309,
+                "key": "ward_observer"
+              },
+              {
+                "time": 343,
+                "key": "bloodslinger"
+              },
+              {
+                "time": 345,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 345,
+                "key": "ward_observer"
+              },
+              {
+                "time": 345,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 364,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 453,
+                "key": "tpscroll"
+              },
+              {
+                "time": 543,
+                "key": "boots"
+              },
+              {
+                "time": 543,
+                "key": "clarity"
+              },
+              {
+                "time": 545,
+                "key": "magic_stick"
+              },
+              {
+                "time": 546,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 622,
+                "key": "branches"
+              },
+              {
+                "time": 627,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 627,
+                "key": "ward_observer"
+              },
+              {
+                "time": 667,
+                "key": "magic_wand"
+              },
+              {
+                "time": 686,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 686,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 846,
+                "key": "quelling_blade"
+              },
+              {
+                "time": 894,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 947,
+                "key": "tpscroll"
+              },
+              {
+                "time": 950,
+                "key": "crown"
+              },
+              {
+                "time": 979,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1028,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1029,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1126,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1233,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1233,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1234,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1275,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1403,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1446,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1464,
+                "key": "holy_locket"
+              },
+              {
+                "time": 1485,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1485,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1537,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1537,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1537,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1801,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1802,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1832,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1833,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1833,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1939,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2004,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2005,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 2074,
+                "key": "blink"
+              },
+              {
+                "time": 2075,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2076,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2111,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2153,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2208,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2335,
+                "key": "gem"
+              },
+              {
+                "time": 2481,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2482,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2504,
+                "key": "great_famango"
+              },
+              {
+                "time": 2566,
+                "key": "great_famango"
+              },
+              {
+                "time": 2585,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2591,
+                "key": "sobi_mask"
+              },
+              {
+                "time": 2591,
+                "key": "ring_of_basilius"
+              },
+              {
+                "time": 2591,
+                "key": "wizard_hat"
+              },
+              {
+                "time": 2591,
+                "key": "ring_of_regen"
+              },
+              {
+                "time": 2592,
+                "key": "headdress"
+              },
+              {
+                "time": 2592,
+                "key": "chainmail"
+              },
+              {
+                "time": 2592,
+                "key": "mekansm"
+              },
+              {
+                "time": 2623,
+                "key": "arcane_boots"
+              },
+              {
+                "time": 2671,
+                "key": "guardian_greaves"
+              }
+            ]
+          },
+          {
+            "account_id": 181267255,
+            "personaname": "6os$s",
+            "name": "OneJey ",
+            "hero_id": 97,
+            "player_slot": 131,
+            "kills": 1,
+            "deaths": 5,
+            "assists": 14,
+            "gold_per_min": 330,
+            "xp_per_min": 575,
+            "last_hits": 107,
+            "denies": 2,
+            "net_worth": 12076,
+            "hero_damage": 8727,
+            "tower_damage": 421,
+            "gold_spent": 12290,
+            "item_0": 1944,
+            "item_1": 34,
+            "item_2": 4204,
+            "item_3": 100,
+            "item_4": 29,
+            "item_5": 1,
+            "lane_role": 3,
+            "is_roaming": true,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "boots"
+              },
+              {
+                "time": -89,
+                "key": "blood_grenade"
+              },
+              {
+                "time": -89,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 7,
+                "key": "tango"
+              },
+              {
+                "time": 58,
+                "key": "flask"
+              },
+              {
+                "time": 63,
+                "key": "ward_observer"
+              },
+              {
+                "time": 128,
+                "key": "tpscroll"
+              },
+              {
+                "time": 193,
+                "key": "tango"
+              },
+              {
+                "time": 210,
+                "key": "enchanted_mango"
+              },
+              {
+                "time": 315,
+                "key": "tpscroll"
+              },
+              {
+                "time": 316,
+                "key": "blood_grenade"
+              },
+              {
+                "time": 324,
+                "key": "clarity"
+              },
+              {
+                "time": 400,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 400,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 453,
+                "key": "magic_stick"
+              },
+              {
+                "time": 454,
+                "key": "blood_grenade"
+              },
+              {
+                "time": 455,
+                "key": "ward_observer"
+              },
+              {
+                "time": 455,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 503,
+                "key": "infused_raindrop"
+              },
+              {
+                "time": 554,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 670,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 670,
+                "key": "clarity"
+              },
+              {
+                "time": 781,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 781,
+                "key": "ward_observer"
+              },
+              {
+                "time": 782,
+                "key": "tpscroll"
+              },
+              {
+                "time": 877,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 877,
+                "key": "ward_observer"
+              },
+              {
+                "time": 877,
+                "key": "tpscroll"
+              },
+              {
+                "time": 974,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 974,
+                "key": "blood_grenade"
+              },
+              {
+                "time": 1044,
+                "key": "blink"
+              },
+              {
+                "time": 1151,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1151,
+                "key": "blood_grenade"
+              },
+              {
+                "time": 1151,
+                "key": "blood_grenade"
+              },
+              {
+                "time": 1152,
+                "key": "wind_lace"
+              },
+              {
+                "time": 1233,
+                "key": "great_famango"
+              },
+              {
+                "time": 1311,
+                "key": "void_stone"
+              },
+              {
+                "time": 1424,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1546,
+                "key": "staff_of_wizardry"
+              },
+              {
+                "time": 1582,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 1621,
+                "key": "cyclone"
+              },
+              {
+                "time": 1666,
+                "key": "ward_observer"
+              },
+              {
+                "time": 1667,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 1728,
+                "key": "ring_of_protection"
+              },
+              {
+                "time": 1728,
+                "key": "buckler"
+              },
+              {
+                "time": 1791,
+                "key": "great_famango"
+              },
+              {
+                "time": 1804,
+                "key": "great_famango"
+              },
+              {
+                "time": 1804,
+                "key": "greater_famango"
+              },
+              {
+                "time": 1838,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1838,
+                "key": "sobi_mask"
+              },
+              {
+                "time": 1839,
+                "key": "ring_of_basilius"
+              },
+              {
+                "time": 1885,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2178,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2178,
+                "key": "lifesteal"
+              },
+              {
+                "time": 2221,
+                "key": "blades_of_attack"
+              },
+              {
+                "time": 2233,
+                "key": "vladmir"
+              },
+              {
+                "time": 2289,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2341,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 2341,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2342,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2459,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2460,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2532,
+                "key": "splintmail"
+              },
+              {
+                "time": 2532,
+                "key": "voodoo_mask"
+              },
+              {
+                "time": 2565,
+                "key": "ristuls_devotion"
+              },
+              {
+                "time": 2649,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2649,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2650,
+                "key": "smoke_of_deceit"
+              },
+              {
+                "time": 2650,
+                "key": "ward_observer"
+              },
+              {
+                "time": 2650,
+                "key": "ward_sentry"
+              }
+            ]
+          },
+          {
+            "account_id": 355168766,
+            "personaname": "XD )",
+            "name": "Natsumi",
+            "hero_id": 126,
+            "player_slot": 132,
+            "kills": 11,
+            "deaths": 0,
+            "assists": 8,
+            "gold_per_min": 734,
+            "xp_per_min": 1072,
+            "last_hits": 581,
+            "denies": 15,
+            "net_worth": 33324,
+            "hero_damage": 32254,
+            "tower_damage": 19648,
+            "gold_spent": 31860,
+            "item_0": 598,
+            "item_1": 147,
+            "item_2": 149,
+            "item_3": 116,
+            "item_4": 139,
+            "item_5": 160,
+            "lane_role": 1,
+            "is_roaming": false,
+            "purchase_log": [
+              {
+                "time": -89,
+                "key": "magic_stick"
+              },
+              {
+                "time": -88,
+                "key": "tango"
+              },
+              {
+                "time": -88,
+                "key": "branches"
+              },
+              {
+                "time": -87,
+                "key": "branches"
+              },
+              {
+                "time": -87,
+                "key": "circlet"
+              },
+              {
+                "time": 55,
+                "key": "slippers"
+              },
+              {
+                "time": 118,
+                "key": "wraith_band"
+              },
+              {
+                "time": 142,
+                "key": "circlet"
+              },
+              {
+                "time": 143,
+                "key": "tango"
+              },
+              {
+                "time": 153,
+                "key": "slippers"
+              },
+              {
+                "time": 275,
+                "key": "wraith_band"
+              },
+              {
+                "time": 275,
+                "key": "magic_wand"
+              },
+              {
+                "time": 343,
+                "key": "boots"
+              },
+              {
+                "time": 347,
+                "key": "clarity"
+              },
+              {
+                "time": 400,
+                "key": "gloves"
+              },
+              {
+                "time": 469,
+                "key": "belt_of_strength"
+              },
+              {
+                "time": 520,
+                "key": "power_treads"
+              },
+              {
+                "time": 559,
+                "key": "void_stone"
+              },
+              {
+                "time": 619,
+                "key": "ring_of_health"
+              },
+              {
+                "time": 630,
+                "key": "pers"
+              },
+              {
+                "time": 664,
+                "key": "blades_of_attack"
+              },
+              {
+                "time": 672,
+                "key": "clarity"
+              },
+              {
+                "time": 796,
+                "key": "cloak"
+              },
+              {
+                "time": 847,
+                "key": "orb_of_venom"
+              },
+              {
+                "time": 851,
+                "key": "clarity"
+              },
+              {
+                "time": 859,
+                "key": "mage_slayer"
+              },
+              {
+                "time": 889,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1091,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1092,
+                "key": "aghanims_shard"
+              },
+              {
+                "time": 1176,
+                "key": "clarity"
+              },
+              {
+                "time": 1176,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1230,
+                "key": "blade_of_alacrity"
+              },
+              {
+                "time": 1306,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1330,
+                "key": "boots_of_elves"
+              },
+              {
+                "time": 1334,
+                "key": "yasha"
+              },
+              {
+                "time": 1494,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1495,
+                "key": "clarity"
+              },
+              {
+                "time": 1550,
+                "key": "clarity"
+              },
+              {
+                "time": 1603,
+                "key": "tpscroll"
+              },
+              {
+                "time": 1623,
+                "key": "diadem"
+              },
+              {
+                "time": 1643,
+                "key": "manta"
+              },
+              {
+                "time": 1841,
+                "key": "mithril_hammer"
+              },
+              {
+                "time": 1935,
+                "key": "ogre_axe"
+              },
+              {
+                "time": 1938,
+                "key": "black_king_bar"
+              },
+              {
+                "time": 2056,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2181,
+                "key": "orb_of_frost"
+              },
+              {
+                "time": 2231,
+                "key": "ultimate_orb"
+              },
+              {
+                "time": 2394,
+                "key": "ultimate_orb"
+              },
+              {
+                "time": 2397,
+                "key": "skadi"
+              },
+              {
+                "time": 2489,
+                "key": "tpscroll"
+              },
+              {
+                "time": 2581,
+                "key": "quarterstaff"
+              },
+              {
+                "time": 2597,
+                "key": "eagle"
+              },
+              {
+                "time": 2597,
+                "key": "butterfly"
+              },
+              {
+                "time": 2597,
+                "key": "talisman_of_evasion"
+              },
+              {
+                "time": 2793,
+                "key": "ward_sentry"
+              },
+              {
+                "time": 2794,
+                "key": "claymore"
+              },
+              {
+                "time": 2794,
+                "key": "blades_of_attack"
+              },
+              {
+                "time": 2794,
+                "key": "lesser_crit"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "team_analysis": {
+    "form": {
+      "Team Yandex": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "win_rate": 1.0,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9119470157",
+            "opponent": "PARIVISION",
+            "start_time": 1796413079,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9119299975",
+            "opponent": "PARIVISION",
+            "start_time": 1796408939,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9117066074",
+            "opponent": "PlayTime",
+            "start_time": 1796327280,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116908874",
+            "opponent": "PlayTime",
+            "start_time": 1796322836,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114347488",
+            "opponent": "HULIGANI",
+            "start_time": 1796214121,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114258502",
+            "opponent": "HULIGANI",
+            "start_time": 1796208900,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "Team Liquid": {
+        "games": 9,
+        "wins": 8,
+        "losses": 1,
+        "win_rate": 0.8889,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9120913682",
+            "opponent": "LEGION",
+            "start_time": 1796471547,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9120813491",
+            "opponent": "LEGION",
+            "start_time": 1796468142,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9119085364",
+            "opponent": "OG",
+            "start_time": 1796403961,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118906191",
+            "opponent": "OG",
+            "start_time": 1796399946,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118648427",
+            "opponent": "OG",
+            "start_time": 1796394304,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116672064",
+            "opponent": "LGD Gaming",
+            "start_time": 1796316544,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116500587",
+            "opponent": "LGD Gaming",
+            "start_time": 1796312284,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114865220",
+            "opponent": "CyberHero",
+            "start_time": 1796237462,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114793790",
+            "opponent": "CyberHero",
+            "start_time": 1796234100,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "Team Spirit": {
+        "games": 6,
+        "wins": 4,
+        "losses": 2,
+        "win_rate": 0.6667,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9118357346",
+            "opponent": "Natus Vincere",
+            "start_time": 1796387156,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118184538",
+            "opponent": "Natus Vincere",
+            "start_time": 1796381701,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116006223",
+            "opponent": "Team Nemesis",
+            "start_time": 1796299800,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9115860230",
+            "opponent": "Team Nemesis",
+            "start_time": 1796295300,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114619932",
+            "opponent": "Inner Circle x Insanity",
+            "start_time": 1796226360,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114529527",
+            "opponent": "Inner Circle x Insanity",
+            "start_time": 1796222785,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "PARIVISION": {
+        "games": 6,
+        "wins": 4,
+        "losses": 2,
+        "win_rate": 0.6667,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9119470157",
+            "opponent": "Team Yandex",
+            "start_time": 1796413079,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9119299975",
+            "opponent": "Team Yandex",
+            "start_time": 1796408939,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9115987062",
+            "opponent": "RISE",
+            "start_time": 1796299442,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9115860300",
+            "opponent": "RISE",
+            "start_time": 1796295303,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114926818",
+            "opponent": "Team Lynx",
+            "start_time": 1796241002,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114829277",
+            "opponent": "Team Lynx",
+            "start_time": 1796235722,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "1win Team": {
+        "games": 8,
+        "wins": 5,
+        "losses": 3,
+        "win_rate": 0.625,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9118862186",
+            "opponent": "CyberHero",
+            "start_time": 1796398981,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118648188",
+            "opponent": "CyberHero",
+            "start_time": 1796394348,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116669328",
+            "opponent": "Natus Vincere",
+            "start_time": 1796316480,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116474734",
+            "opponent": "Natus Vincere",
+            "start_time": 1796312221,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116321226",
+            "opponent": "Natus Vincere",
+            "start_time": 1796307902,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114810645",
+            "opponent": "Froglings",
+            "start_time": 1796234879,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114697091",
+            "opponent": "Froglings",
+            "start_time": 1796229738,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114506950",
+            "opponent": "Froglings",
+            "start_time": 1796221652,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "Aurora Gaming": {
+        "games": 10,
+        "wins": 5,
+        "losses": 5,
+        "win_rate": 0.5,
+        "window_limit": 20,
+        "sample_status": "DESCRIPTIVE_ONLY",
+        "recent_matches": [
+          {
+            "match_id": "9120960064",
+            "opponent": "OG",
+            "start_time": 1796472240,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9120812635",
+            "opponent": "OG",
+            "start_time": 1796468096,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118472112",
+            "opponent": "RISE",
+            "start_time": 1796390160,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118299600",
+            "opponent": "RISE",
+            "start_time": 1796385781,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118184652",
+            "opponent": "RISE",
+            "start_time": 1796381703,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116529506",
+            "opponent": "HULIGANI",
+            "start_time": 1796313089,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116321057",
+            "opponent": "HULIGANI",
+            "start_time": 1796308003,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9115058345",
+            "opponent": "PlayTime",
+            "start_time": 1796249281,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9115001785",
+            "opponent": "PlayTime",
+            "start_time": 1796244961,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114908780",
+            "opponent": "PlayTime",
+            "start_time": 1796239561,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "LGD Gaming": {
+        "games": 8,
+        "wins": 4,
+        "losses": 4,
+        "win_rate": 0.5,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9119576104",
+            "opponent": "Yellow Submarine",
+            "start_time": 1796415782,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9119432176",
+            "opponent": "Yellow Submarine",
+            "start_time": 1796411973,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9119213177",
+            "opponent": "Yellow Submarine",
+            "start_time": 1796406974,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116672064",
+            "opponent": "Team Liquid",
+            "start_time": 1796316544,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116500587",
+            "opponent": "Team Liquid",
+            "start_time": 1796312284,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114416963",
+            "opponent": "Team Resilience",
+            "start_time": 1796217540,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114323887",
+            "opponent": "Team Resilience",
+            "start_time": 1796212861,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114263988",
+            "opponent": "Team Resilience",
+            "start_time": 1796208979,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      },
+      "GamerLegion": {
+        "games": 7,
+        "wins": 3,
+        "losses": 4,
+        "win_rate": 0.4286,
+        "window_limit": 20,
+        "sample_status": "INSUFFICIENT_SAMPLE",
+        "recent_matches": [
+          {
+            "match_id": "9118884117",
+            "opponent": "PlayTime",
+            "start_time": 1796399580,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9118686009",
+            "opponent": "PlayTime",
+            "start_time": 1796395140,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116517626",
+            "opponent": "Team Lynx",
+            "start_time": 1796312700,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9116319521",
+            "opponent": "Team Lynx",
+            "start_time": 1796307900,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114720628",
+            "opponent": "RISE",
+            "start_time": 1796230807,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114625019",
+            "opponent": "RISE",
+            "start_time": 1796226669,
+            "win": false,
+            "league_name": "DreamLeague Season 30"
+          },
+          {
+            "match_id": "9114505863",
+            "opponent": "RISE",
+            "start_time": 1796221502,
+            "win": true,
+            "league_name": "DreamLeague Season 30"
+          }
+        ]
+      }
+    },
+    "descriptive_elo": {
+      "Team Yandex": {
+        "rating": 1590.2,
+        "matches_in_sample": 6,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "huligani": {
+        "rating": 1440.3,
+        "matches_in_sample": 4,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "team resilience": {
+        "rating": 1485.3,
+        "matches_in_sample": 3,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "LGD Gaming": {
+        "rating": 1502.0,
+        "matches_in_sample": 8,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "GamerLegion": {
+        "rating": 1479.2,
+        "matches_in_sample": 7,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "rise": {
+        "rating": 1474.0,
+        "matches_in_sample": 8,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": false
+      },
+      "1win Team": {
+        "rating": 1526.2,
+        "matches_in_sample": 8,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "froglings": {
+        "rating": 1485.3,
+        "matches_in_sample": 3,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "Team Spirit": {
+        "rating": 1524.2,
+        "matches_in_sample": 6,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "inner circle x insanity": {
+        "rating": 1469.5,
+        "matches_in_sample": 2,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "cyberhero": {
+        "rating": 1441.4,
+        "matches_in_sample": 4,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "Team Liquid": {
+        "rating": 1591.7,
+        "matches_in_sample": 9,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "team lynx": {
+        "rating": 1440.1,
+        "matches_in_sample": 4,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "PARIVISION": {
+        "rating": 1529.4,
+        "matches_in_sample": 6,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "playtime": {
+        "rating": 1518.4,
+        "matches_in_sample": 7,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": false
+      },
+      "Aurora Gaming": {
+        "rating": 1494.8,
+        "matches_in_sample": 10,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": true
+      },
+      "team nemesis": {
+        "rating": 1472.1,
+        "matches_in_sample": 2,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "natus vincere": {
+        "rating": 1550.7,
+        "matches_in_sample": 5,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": false
+      },
+      "og": {
+        "rating": 1526.4,
+        "matches_in_sample": 5,
+        "status": "DESCRIPTIVE_ONLY",
+        "tracked": false
+      },
+      "yellow submarine": {
+        "rating": 1483.5,
+        "matches_in_sample": 3,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      },
+      "legion": {
+        "rating": 1475.2,
+        "matches_in_sample": 2,
+        "status": "INSUFFICIENT_SAMPLE",
+        "tracked": false
+      }
+    },
+    "fixture_lean": [
+      {
+        "fixture_id": "pandascore-1847905",
+        "teams": [
+          "Team Yandex",
+          "Natus Vincere"
+        ],
+        "scheduled_start_utc": "2026-12-05T14:30:00Z",
+        "descriptive_elo_lean": "NO_CLEAR_LEAN",
+        "is_calibrated_probability": false,
+        "decision": "NO_PICK",
+        "reason": "Elo is descriptive and has not passed temporal holdout/calibration."
+      },
+      {
+        "fixture_id": "pandascore-1847904",
+        "teams": [
+          "Team Spirit",
+          "LGD Gaming"
+        ],
+        "scheduled_start_utc": "2026-12-05T14:30:00Z",
+        "descriptive_elo_lean": "NO_CLEAR_LEAN",
+        "is_calibrated_probability": false,
+        "decision": "NO_PICK",
+        "reason": "Elo is descriptive and has not passed temporal holdout/calibration."
+      },
+      {
+        "fixture_id": "pandascore-1847911",
+        "teams": [
+          "GamerLegion",
+          "Froglings"
+        ],
+        "scheduled_start_utc": "2026-12-05T18:00:00Z",
+        "descriptive_elo_lean": "INSUFFICIENT_DATA",
+        "is_calibrated_probability": false,
+        "decision": "NO_PICK",
+        "reason": "Elo is descriptive and has not passed temporal holdout/calibration."
+      },
+      {
+        "fixture_id": "pandascore-1847908",
+        "teams": [
+          "PARIVISION",
+          "1w Team"
+        ],
+        "scheduled_start_utc": "2026-12-05T18:00:00Z",
+        "descriptive_elo_lean": "NO_CLEAR_LEAN",
+        "is_calibrated_probability": false,
+        "decision": "NO_PICK",
+        "reason": "Elo is descriptive and has not passed temporal holdout/calibration."
+      }
+    ],
+    "model_status": "NOT_CALIBRATED",
+    "numeric_probabilities_emitted": false,
+    "decision": "NO_PICK"
+  },
+  "checkpoint_policy_minutes": [
+    0,
+    10,
+    15,
+    20,
+    30,
+    33,
+    40,
+    45,
+    50,
+    60
+  ],
+  "forecast": {
+    "model_status": "NOT_CALIBRATED",
+    "numeric_probabilities_emitted": false,
+    "series_forecast": "DESCRIPTIVE_LEAN_ONLY",
+    "map_forecast": "DESCRIPTIVE_LEAN_ONLY",
+    "reason": "Form and Elo are descriptive only; temporal holdout and probability calibration are not complete."
+  },
+  "decision": {
+    "series": "NO_PICK",
+    "current_map": "NO_PICK",
+    "reason": [
+      "No calibrated probability model.",
+      "Live source must be FRESH and no older than 60 seconds.",
+      "Bookmaker data is intentionally excluded."
+    ]
+  },
+  "data_quality": {
+    "tracked_history_maps": 56,
+    "live_games": 0,
+    "live_fresh": 0,
+    "live_stale": 0,
+    "live_unknown_freshness": 0,
+    "map_grade_counts": {
+      "C": 56
+    },
+    "live_link_grade_counts": {},
+    "fixture_map_links_are_candidates_only": true
+  }
+}
