@@ -49,7 +49,8 @@ jobs:
             --lookback-days 365 \
             --warmup-days 180 \
             --team-limit 150 \
-            --pause-seconds 2.0
+            --max-pages 200 \
+            --pause-seconds 1.2
 
       - name: Print compact calibration summary
         if: always()
