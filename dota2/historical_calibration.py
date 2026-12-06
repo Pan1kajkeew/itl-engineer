@@ -1230,7 +1230,7 @@ def run_initial_backfill(
     match_fetcher=None,
     sleep_fn=time.sleep,
     history_page_fetcher=None,
-    max_pages=200,
+    max_pages=400,
 ):
     """Build the historical model from the paginated professional-match feed."""
     now_dt = parse_time(now) if now is not None else _utc_now()

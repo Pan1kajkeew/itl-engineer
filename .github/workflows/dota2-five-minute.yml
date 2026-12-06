@@ -93,6 +93,7 @@ jobs:
           DOTA2_FULL_HISTORY_BACKFILL: ${{ inputs.full_history_backfill || 'false' }}
           DOTA2_CALIBRATION_LOOKBACK_DAYS: "365"
           DOTA2_CALIBRATION_WARMUP_DAYS: "180"
+          DOTA2_CALIBRATION_MAX_PAGES: "400"
 # Use Render as the single Telegram getUpdates owner only after its persistent worker is live.
           TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
         run: python -m dota2.github_runner
