@@ -16,7 +16,7 @@ from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_targ
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
 from .schedule import sync_pandascore_fixtures
-from .team_universe import refresh_top_teams
+from .team_universe import refresh_top_teams, select_rotating_detail_teams
 
 
 def _team_history(matches):
@@ -109,22 +109,37 @@ class SnapshotCollector:
         fixtures = upcoming_fixtures(hours=72)
         live_links = build_live_map_links(live_games, maps)
         fixture_candidates = build_fixture_map_candidates(fixtures, maps)
+        # Elo/form are computed from the full /proMatches sample so untracked
+        # opponents are rated from their other games too. Map reconciliation
+        # remains restricted to matches involving a tracked team.
+        all_pro_matches = pro.get("matches", [])
         team_analysis = analyze_fixtures(
-            history,
+            all_pro_matches,
             fixtures,
             captured_at=captured,
             history_source_status=pro.get("status", "UNKNOWN"),
             schedule_source_status=schedule_sync.get("status", "UNKNOWN"),
         )
 
-        priority_teams = [
-            team
+        fixture_priority = list(dict.fromkeys(
+            str(team).strip()
             for fixture in fixtures
             for team in (fixture.get("teams") or [])
-        ]
+            if str(team or "").strip()
+        ))
+        remaining_detail_slots = max(0, self.detail_limit - len(fixture_priority))
+        rotation_cursor = int(self.store.get_state("top150_detail_cursor", 0) or 0)
+        rotating_teams, next_rotation_cursor = select_rotating_detail_teams(
+            top_teams,
+            cursor=rotation_cursor,
+            limit=min(3, remaining_detail_slots),
+        )
+        if rotating_teams:
+            self.store.set_state("top150_detail_cursor", next_rotation_cursor)
+        detail_priority_teams = [*fixture_priority, *rotating_teams]
         detail_payloads = (
             fetch_recent_target_details(
-                history, self.detail_limit, priority_teams=priority_teams
+                history, self.detail_limit, priority_teams=detail_priority_teams
             )
             if pro.get("status") == "OK" else []
         )
@@ -144,6 +159,13 @@ class SnapshotCollector:
             "timezone": "UTC",
             "target_teams": tracked_team_names(),
             "top_150_teams": top_teams,
+            "top150_detail_rotation": {
+                "cursor_before": rotation_cursor,
+                "cursor_after": next_rotation_cursor,
+                "selected_teams": rotating_teams,
+                "max_rotating_teams_per_snapshot": 3,
+                "active_only": True,
+            },
             "team_universe": {
                 key: value for key, value in team_universe.items() if key != "teams"
             },
@@ -184,6 +206,7 @@ class SnapshotCollector:
                 "OpenDotaMatchDetails": {
                     "requested": len(detail_payloads),
                     "successful": sum(x.get("status") == "OK" for x in detail_payloads),
+                    "priority_teams": detail_priority_teams,
                 },
             },
             "series_fixtures": fixtures,
