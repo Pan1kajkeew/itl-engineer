@@ -1,0 +1,90 @@
+name: Dota 2 Top-150 historical calibration
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 1 * *"
+  push:
+    branches:
+      - main
+      - feature/dota2-top150-market-benchmark-20261207
+    paths:
+      - "dota2/historical_calibration.py"
+      - "dota2/providers/opendota.py"
+      - ".github/workflows/dota2-historical-backfill.yml"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: dota2-historical-calibration
+  cancel-in-progress: false
+
+jobs:
+  backfill-and-calibrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dota2.txt
+
+      - name: Backfill Top-150 team matches and calibrate
+        env:
+          DATA_DIR: data/backfill
+          OPENDOTA_API_KEY: \${{ secrets.OPENDOTA_API_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python -m dota2.historical_calibration \
+            --data-dir data/backfill \
+            --lookback-days 365 \
+            --warmup-days 180 \
+            --team-limit 150 \
+            --pause-seconds 1.2
+
+      - name: Print compact calibration summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("data/backfill/calibration/report.json")
+          if not path.exists():
+              print("CALIBRATION_REPORT: not created")
+              raise SystemExit(0)
+          report = json.loads(path.read_text(encoding="utf-8"))
+          dataset = report.get("dataset", {})
+          metrics = report.get("metrics", {}).get("calibrated_holdout", {})
+          print("CALIBRATION_SUMMARY:", json.dumps({
+              "model_status": report.get("model_status"),
+              "sample_counts": report.get("sample_counts"),
+              "top_team_count": dataset.get("top_team_count"),
+              "team_count_successful": dataset.get("team_count_successful"),
+              "team_count_failed": dataset.get("team_count_failed"),
+              "maps_including_warmup": dataset.get("maps_including_warmup"),
+              "holdout_metrics": metrics,
+              "blockers": report.get("blockers"),
+          }, ensure_ascii=False))
+          PY
+
+      - name: Upload reusable historical data and calibration report
+        if: success() && hashFiles('data/backfill/historical/top150_map_history.json.gz') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dota2-historical-calibration
+          path: |
+            data/backfill/historical/top150_map_history.json.gz
+            data/backfill/calibration/model.json
+            data/backfill/calibration/report.json
+          if-no-files-found: error
+          retention-days: 90
