@@ -286,6 +286,43 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
     return sent_count
 
 
+
+def _assess_live_with_stable_anchor(game, captured_at, store):
+    match_id = str(game.get("match_id") or game.get("map_id") or "")
+    if not match_id:
+        return assess_live_game(game, captured_at=captured_at)
+
+    key = f"live-rule-previous:{match_id}"
+    previous = store.get_state(key)
+    assessment = assess_live_game(
+        game,
+        previous=previous if isinstance(previous, dict) else None,
+        captured_at=captured_at,
+    )
+    observation = assessment.get("observation")
+    if not isinstance(observation, dict):
+        return assessment
+
+    reset_anchor = not isinstance(previous, dict)
+    if isinstance(previous, dict):
+        prior_time = parse_time(previous.get("captured_at_utc"))
+        current_time = parse_time(observation.get("captured_at_utc"))
+        gap = (
+            (current_time - prior_time).total_seconds()
+            if prior_time is not None and current_time is not None
+            else None
+        )
+        reset_anchor = (
+            previous.get("direction") != observation.get("direction")
+            or gap is None
+            or gap > MAX_CONFIRMATION_GAP_SECONDS
+            or assessment.get("decision") == "BET"
+        )
+    if reset_anchor:
+        store.set_state(key, observation)
+    return assessment
+
+
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
@@ -451,6 +488,37 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                             store.mark_event_once(recipient_key, captured)
                         except Exception as exc:
                             print("Live rule message delivery failed:", type(exc).__name__)
+
+                assessment = _assess_live_with_stable_anchor(game, captured, store)
+                if assessment.get("decision") == "BET" and assessment.get("recommended_team"):
+                    team = assessment["recommended_team"]
+                    opponent = assessment.get("opponent") or "UNKNOWN"
+                    game_minute = assessment.get("game_minute")
+                    if game_minute is not None:
+                        report_lines = [
+                            "🎯 DOTA 2 · LIVE SIGNAL",
+                            f"✅ BET: {team} — победитель текущей карты",
+                            f"Соперник: {opponent}",
+                            f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}",
+                            f"Фактическое игровое время: {game_minute:.1f} мин",
+                            f"Net Worth перевес: {abs(float(assessment.get('gold_lead') or 0)):,.0f}",
+                            f"Разница убийств: {abs(int(assessment.get('kill_diff') or 0))}",
+                            f"Возраст источника: {assessment.get('data_age_seconds')} сек",
+                            "Основание: перевес по Net Worth и убийствам совпал по направлению и подтвердился двумя свежими наблюдениями с интервалом 3–15 минут.",
+                            "Категориальный экспериментальный сигнал; численная вероятность не выдумана. Букмекерские данные не используются.",
+                        ]
+                        report = "\n".join(report_lines)
+                        bucket = int(datetime.now(timezone.utc).timestamp() // 900)
+                        event_key = f"live-rule:{match_id}:{team}:{bucket}"
+                        for recipient in _delivery_chats(chat_ids):
+                            recipient_key = f"{event_key}:{recipient}"
+                            if store.event_was_sent(recipient_key):
+                                continue
+                            try:
+                                send_message(recipient, report)
+                                store.mark_event_once(recipient_key, captured)
+                            except Exception as exc:
+                                print("Live rule message delivery failed:", type(exc).__name__)
 
                 state_key = f"live-checkpoints:{match_id}"
                 sent = set(store.get_state(state_key, []))
