@@ -13,6 +13,7 @@ from dota2.historical_calibration import (
     fit_temporal_calibration,
     collect_paginated_pro_history,
     build_history_team_universe,
+    merge_history_and_official_teams,
     normalize_pro_match,
     normalize_team_match,
     predict_map_probability,
@@ -452,6 +453,26 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertFalse(report["quality_check_results"]["history_completeness"]["passed"])
         self.assertEqual(report["model_status"], "CALIBRATION_FAILED")
         self.assertFalse(report["numeric_probabilities_allowed"])
+
+
+    def test_merge_history_roster_uses_history_elo_and_fills_official_team_ids(self):
+        history = [
+            {"name": "Team Alpha", "team_id": None, "rating": 1650,
+             "history_maps_lookback": 90, "activity_status": "ACTIVE"},
+            {"name": "Team Beta", "team_id": "2", "rating": 1550,
+             "history_maps_lookback": 45, "activity_status": "ACTIVE"},
+        ]
+        official = [
+            {"name": "Team Alpha", "team_id": "101", "rating": 1700},
+            {"name": "Team Gamma", "team_id": "3", "rating": 1600},
+        ]
+        rows = merge_history_and_official_teams(history, official, limit=3)
+        self.assertEqual([row["name"] for row in rows], ["Team Alpha", "Team Beta", "Team Gamma"])
+        self.assertEqual(rows[0]["team_id"], "101")
+        self.assertEqual(rows[0]["rating"], 1650)
+        self.assertEqual(rows[0]["opendota_rating"], 1700)
+        self.assertEqual(rows[2]["history_maps_lookback"], 0)
+        self.assertEqual(rows[2]["activity_status"], "ACTIVE")
 
 
 if __name__ == "__main__":
