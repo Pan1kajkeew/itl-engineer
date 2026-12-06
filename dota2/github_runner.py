@@ -638,7 +638,7 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
             "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
-            "decision": "NO_PICK",
+            "decision": "NOT_APPLICABLE",
         }
         path = _write_event_file("maps", f"postmatch_{map_id}.json", payload)
         caption = (
