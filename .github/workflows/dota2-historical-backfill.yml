@@ -43,7 +43,6 @@ jobs:
       - name: Backfill Top-150 team matches and calibrate
         env:
           DATA_DIR: data/backfill
-          OPENDOTA_API_KEY: \${{ secrets.OPENDOTA_API_KEY }}
           PYTHONUNBUFFERED: "1"
         run: |
           python -m dota2.historical_calibration \
