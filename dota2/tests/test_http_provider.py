@@ -6,7 +6,7 @@ import urllib.error
 from unittest.mock import patch
 
 from dota2.providers.http import get_json
-from dota2.providers.opendota import _fetch_list_with_retry
+from dota2.providers.opendota import _fetch_list_with_retry, fetch_pro_matches_page
 
 
 class HTTPProviderTests(unittest.TestCase):
@@ -67,6 +67,23 @@ class HTTPProviderTests(unittest.TestCase):
 
         self.assertEqual(payload, [{"team_id": 1}])
         sleep.assert_called_once_with(4.0)
+
+
+    def test_pro_matches_page_uses_less_than_match_id_cursor(self):
+        with patch(
+            "dota2.providers.opendota.get_json",
+            return_value=(
+                [{"match_id": 123, "start_time": 1000}],
+                {"status": "OK", "http_status": 200},
+            ),
+        ) as request:
+            payload = fetch_pro_matches_page(less_than_match_id=124)
+
+        self.assertEqual(payload["status"], "OK")
+        self.assertEqual(payload["matches"][0]["match_id"], 123)
+        requested_url = request.call_args.args[0]
+        self.assertIn("/proMatches?", requested_url)
+        self.assertIn("less_than_match_id=124", requested_url)
 
 
 if __name__ == "__main__":
