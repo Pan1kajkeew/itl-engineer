@@ -11,6 +11,7 @@ from .collector import SnapshotCollector
 from .fixtures import read_fixtures
 from .quality import parse_time
 from .live import tracked_live_games
+from .live_engine import assess_live_game, MAX_CONFIRMATION_GAP_SECONDS
 from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
 from .access import authorized_chat_ids
@@ -58,8 +59,10 @@ def _write_checkpoint(game, checkpoint, lag, source_meta):
             "spectators": game.get("spectators"),
         },
         "bookmaker_data_used": False,
-        "decision": "NO_PICK",
-        "decision_reason": "Live observation only; no calibrated live prediction model.",
+        "decision": "WAIT",
+        "decision_reason": "Live observation only; directional live rule is checked separately.",
+        "recommended_team": None,
+        "market": "current_map_winner",
     }
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "live"
     output.mkdir(parents=True, exist_ok=True)
