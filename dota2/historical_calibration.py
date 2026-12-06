@@ -455,6 +455,54 @@ def build_history_team_universe(
         row["rank"] = rank
     return selected
 
+def merge_history_and_official_teams(history_teams, official_teams=None, limit=150):
+    """Merge history-ranked teams with current OpenDota directory identities."""
+    by_name = {
+        str(_team_name(row.get("name")) or "").casefold(): dict(row)
+        for row in (history_teams if isinstance(history_teams, list) else [])
+        if isinstance(row, dict) and row.get("name")
+    }
+    for official in official_teams if isinstance(official_teams, list) else []:
+        if not isinstance(official, dict):
+            continue
+        name = _team_name(official.get("name"))
+        if not name:
+            continue
+        key = name.casefold()
+        if key in by_name:
+            by_name[key]["opendota_rating"] = official.get("rating")
+            by_name[key]["opendota_team_id"] = str(official.get("team_id") or "")
+            if not by_name[key].get("team_id"):
+                by_name[key]["team_id"] = str(official.get("team_id") or "") or None
+            continue
+        row = dict(official)
+        row.update({
+            "name": name,
+            "rating_source": "OpenDotaTeams",
+            "history_maps_lookback": 0,
+            "maps_in_recent_window": 0,
+            "recent_form": None,
+            "maps_last_90d": 0,
+            "activity_age_days": None,
+            "activity_status": "ACTIVE",
+        })
+        by_name[key] = row
+
+    rows = list(by_name.values())
+    rows.sort(
+        key=lambda row: (
+            -float(row.get("rating") or 0.0),
+            -int(row.get("history_maps_lookback") or 0),
+            -int(row.get("last_match_time") or 0),
+            str(row.get("name") or "").casefold(),
+        )
+    )
+    selected = rows[:max(1, int(limit))]
+    for rank, row in enumerate(selected, start=1):
+        row["rank"] = rank
+    return selected
+
+
 def _feature_state():
     return {
         "rating": 1500.0,
