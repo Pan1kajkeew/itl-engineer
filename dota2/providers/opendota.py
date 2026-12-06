@@ -19,6 +19,26 @@ def _url(path: str, params: dict | None = None) -> str:
     return BASE + path + (("?" + urllib.parse.urlencode(query)) if query else "")
 
 
+
+def _fetch_list_with_retry(path: str, source: str) -> tuple[list | None, dict]:
+    """Retry transient OpenDota throttling and upstream failures with bounded backoff."""
+    payload = None
+    meta = {}
+    for attempt in range(4):
+        payload, meta = get_json(_url(path))
+        if isinstance(payload, list):
+            return payload, meta
+        status = meta.get("http_status")
+        if status not in {429, 500, 502, 503, 504} or attempt == 3:
+            break
+        time.sleep(min(8.0, 1.5 * (2 ** attempt)))
+    return None, {
+        **(meta or {}),
+        "source": source,
+        "error": (meta or {}).get("error") or "INVALID_LIST_RESPONSE",
+    }
+
+
 def fetch_pro_matches(limit: int = 1000) -> dict:
     payload, meta = get_json(_url("/proMatches", {"limit": min(max(limit, 1), 1000)}))
     if not isinstance(payload, list):
@@ -27,7 +47,7 @@ def fetch_pro_matches(limit: int = 1000) -> dict:
 
 
 def fetch_teams() -> dict:
-    payload, meta = get_json(_url("/teams"))
+    payload, meta = _fetch_list_with_retry("/teams", "OpenDotaTeams")
     if not isinstance(payload, list):
         return {"source": "OpenDotaTeams", "status": meta["status"], "teams": [], "meta": meta}
     return {"source": "OpenDotaTeams", "status": "OK", "teams": payload, "meta": meta}
@@ -45,7 +65,7 @@ def fetch_team_matches(team_id) -> dict:
             "matches": [],
             "meta": {"error": "INVALID_TEAM_ID"},
         }
-    payload, meta = get_json(_url(f"/teams/{normalized_id}/matches"))
+    payload, meta = _fetch_list_with_retry(f"/teams/{normalized_id}/matches", "OpenDotaTeamMatches")
     if not isinstance(payload, list):
         return {
             "source": "OpenDotaTeamMatches",
