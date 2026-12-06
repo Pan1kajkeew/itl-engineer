@@ -647,7 +647,7 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
             "Аудит прогноза будет возможен только при наличии сохранённой исходной оценки.\n"
-            "ℹ️ BET_DECISION: NO_PICK"
+            "ℹ️ Это post-match факт; прогноз на эту карту задним числом не формировался."
         )
         if _deliver(path, caption):
             store.mark_event_once(key, datetime.now(timezone.utc).isoformat())
