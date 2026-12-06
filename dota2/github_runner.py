@@ -551,7 +551,7 @@ def _send_live_rule_signals(snapshot: dict, store: Store) -> int:
         gap_minutes = round(gap / 60, 1) if isinstance(gap, (int, float)) else "unknown"
         strength = "СИЛЬНОЕ НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО" if assessment["status"] == "STRONG_LEAN" else "НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО"
         report = (
-            "🟡 DOTA 2 · RULE ENGINE\n"
+            "🎯 DOTA 2 · LIVE SIGNAL\n"
             f"{strength}: {team}\n"
             f"Соперник: {opponent}\n"
             f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
