@@ -69,5 +69,17 @@
       ]
     }
   ],
-  "bookmaker_sources_allowed": false
+  "bookmaker_sources_allowed": true,
+  "bookmaker_model_inputs_allowed": false,
+  "bookmaker_benchmark_enabled": false,
+  "bookmaker_benchmark_providers": [
+    "BetBoom",
+    "PARI"
+  ],
+  "team_universe": {
+    "source": "OpenDota /teams",
+    "top_n": 150,
+    "refresh_ttl_hours": 12,
+    "inactive_after_days": 180
+  }
 }
