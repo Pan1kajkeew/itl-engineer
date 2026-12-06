@@ -3,18 +3,18 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from math import isfinite
 
-from .identity import set_dynamic_teams
+from .identity import canonical_team, set_dynamic_teams
 from .quality import parse_time
 from .providers.opendota import fetch_teams
 
 
-CACHE_KEY = "opendota_top_teams_v1"
+CACHE_KEY = "opendota_active_top_teams_v2"
 CACHE_TTL_SECONDS = 12 * 60 * 60
 INACTIVE_AFTER_DAYS = 180
 DEFAULT_LIMIT = 150
 
 
-def normalize_top_teams(payload, limit: int = DEFAULT_LIMIT, now=None) -> list[dict]:
+def normalize_top_teams(payload, limit: int = DEFAULT_LIMIT, now=None, active_only: bool = False) -> list[dict]:
     """Normalize OpenDota's team directory into a stable, deduplicated rating list."""
     if not isinstance(payload, list):
         return []
@@ -60,6 +60,31 @@ def normalize_top_teams(payload, limit: int = DEFAULT_LIMIT, now=None) -> list[d
             "activity_status": activity,
             "source": "OpenDotaTeams",
         })
+
+    if active_only:
+        # The raw /teams directory also contains long-inactive historical teams.
+        # Build the operational Top-150 from teams active in the last 180 days.
+        rows = [row for row in rows if row["activity_status"] == "ACTIVE"]
+        # Multiple OpenDota team IDs can share the same current display name.
+        # Keep the most recently active identity before ranking by rating.
+        rows.sort(
+            key=lambda row: (
+                -(parse_time(row.get("last_match_time")).timestamp()
+                  if parse_time(row.get("last_match_time")) is not None else 0),
+                -row["rating"],
+                row["name"].casefold(),
+                row["team_id"],
+            )
+        )
+        unique_rows = []
+        seen_names = set()
+        for row in rows:
+            identity = (canonical_team(row["name"]) or row["name"]).casefold()
+            if identity in seen_names:
+                continue
+            seen_names.add(identity)
+            unique_rows.append(row)
+        rows = unique_rows
 
     rows.sort(key=lambda row: (-row["rating"], row["name"].casefold(), row["team_id"]))
     rows = rows[:max(1, int(limit))]
@@ -124,7 +149,7 @@ def refresh_top_teams(store, now=None, fetcher=None, limit: int = DEFAULT_LIMIT)
     source_rows = response.get("teams") if isinstance(response, dict) else None
     if not isinstance(source_rows, list) and isinstance(response, dict):
         source_rows = response.get("matches")
-    normalized = normalize_top_teams(source_rows, limit=limit, now=now_dt)
+    normalized = normalize_top_teams(source_rows, limit=limit, now=now_dt, active_only=True)
     if isinstance(response, dict) and response.get("status") == "OK" and normalized:
         fetched_at = (
             (response.get("meta") or {}).get("fetched_at_utc")

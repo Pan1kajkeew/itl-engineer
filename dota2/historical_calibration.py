@@ -930,7 +930,7 @@ def run_initial_backfill(
     team_fetcher = team_fetcher or fetch_teams
     response = team_fetcher()
     raw_teams = response.get("teams") if isinstance(response, dict) else None
-    teams = normalize_top_teams(raw_teams, limit=team_limit, now=now_dt)
+    teams = normalize_top_teams(raw_teams, limit=team_limit, now=now_dt, active_only=True)
     if not teams:
         meta = response.get("meta", {}) if isinstance(response, dict) else {}
         status = response.get("status", "INVALID_RESPONSE") if isinstance(response, dict) else "INVALID_RESPONSE"

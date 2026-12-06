@@ -27,6 +27,29 @@ class TeamUniverseTests(unittest.TestCase):
         self.assertEqual(rows[1]["activity_status"], "INACTIVE")
         self.assertEqual(len({x["team_id"] for x in rows}), len(rows))
 
+
+    def test_active_top150_filters_inactive_and_deduplicates_names(self):
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        payload = [
+            {"team_id": 10, "name": "Team Alpha", "rating": 1500,
+             "last_match_time": int((now - timedelta(days=2)).timestamp())},
+            {"team_id": 11, "name": "Old Team", "rating": 1700,
+             "last_match_time": int((now - timedelta(days=300)).timestamp())},
+            {"team_id": 12, "name": "LGD Gaming", "rating": 1300,
+             "last_match_time": int((now - timedelta(days=30)).timestamp())},
+            {"team_id": 13, "name": "LGD Gaming", "rating": 1250,
+             "last_match_time": int((now - timedelta(days=3)).timestamp())},
+            {"team_id": 14, "name": "Team Beta", "rating": 1400,
+             "last_match_time": int((now - timedelta(days=1)).timestamp())},
+        ]
+        rows = normalize_top_teams(payload, limit=150, now=now, active_only=True)
+        self.assertEqual({row["name"] for row in rows}, {"Team Alpha", "LGD Gaming", "Team Beta"})
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all(row["activity_status"] == "ACTIVE" for row in rows))
+        lgd = next(row for row in rows if row["name"] == "LGD Gaming")
+        self.assertEqual(lgd["team_id"], "13")
+        self.assertEqual([row["name"] for row in rows], ["Team Alpha", "Team Beta", "LGD Gaming"])
+
     def test_dynamic_directory_adds_150_without_losing_pinned_focus_teams(self):
         dynamic = [
             {"team_id": "1", "name": "Team Alpha", "tag": "ALP"},
