@@ -50,9 +50,9 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 ### Data flow
 
 1. The five-minute GitHub Actions collector publishes the latest successful evidence snapshot to branch `chatgpt-bridge-inbox`, file `bridge/latest.json`. The branch is force-updated as a rolling mailbox, so it contains only the latest snapshot rather than an ever-growing history.
-2. In the same five-minute run, the local rule engine checks fresh live matches. A directional candidate is emitted only after net-worth and kill advantages align for the same tracked team in two fresh observations separated by 3–15 minutes.
-3. The rule engine sends a compact Telegram alert directly to approved users. Recipient-level delivery markers and previous live observations are stored in the encrypted runtime SQLite artifact, preventing duplicates after retries.
-4. The separate ChatGPT monitor continues to read the inbox in its existing conversation context, compare it with the last outbox report, and perform deeper contextual analysis. Material GPT-authored reports continue through `chatgpt-bridge-outbox` and are delivered by the collector on a later five-minute run.
+2. The persistent Render worker polls OpenDota /live every 30 seconds while a tracked match is active. It keeps a stable first-observation anchor and confirms the same net-worth + kill direction 3–15 minutes later; it does not overwrite that anchor on every 30-second poll.
+3. A confirmed live signal is explicit: BET: Team X — победитель текущей карты, with match ID, map number (or UNKNOWN), actual game minute, source age and reasons. The signal is sent only to approved Telegram users and deduplicated per recipient.
+4. The GitHub Actions collector remains a five-minute best-effort fallback and publishes snapshots to the ChatGPT inbox. The separate ChatGPT monitor continues to read the inbox in its existing conversation context, compare it with the last outbox report, and perform deeper contextual analysis. Material GPT-authored reports continue through `chatgpt-bridge-outbox` and are delivered by the collector on a later five-minute run.
 
 ### Outbox JSON contract
 
@@ -64,8 +64,8 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 
 ### Important limitations and privacy
 
-- The local rule engine runs on each five-minute GitHub Actions collection cycle and does not call OpenAI API or require an OpenAI API key. It is deterministic and explainable, not an LLM.
-- Its `LEAN` / `STRONG_LEAN` labels are experimental directional screens, not calibrated win probabilities or proven betting edges. They require a fresh live feed (maximum 60 seconds old), at least 15:00 game time, aligned net-worth and kill advantages, and confirmation in two observations 3–15 minutes apart. Both live metrics come from the same source, so they are not independent confirmations.
+- The directional engine does not call OpenAI API. Pre-match series decisions use explicit descriptive evidence gates; the output must name the recommended team and series market. Live decisions are produced by the same deterministic rule engine in the persistent Render worker and GitHub Actions fallback.
+- `BET` means a categorical team-and-market signal, not a calibrated win probability or proof of monetary value. The live screen requires a fresh feed (maximum 60 seconds old), at least 15:00 game time, aligned net-worth and kill advantages, and confirmation in two observations 3–15 minutes apart. Both live metrics come from the same OpenDota source, so they are not independent source confirmations.
 - The ChatGPT scheduled monitor remains hourly on the current ChatGPT Go setup. It provides deeper contextual analysis, but the plan does not support event-triggered GitHub tasks. The five-minute rule engine is not a five-minute GPT analysis loop.
 - External Dota data feeds (OpenDota and the existing PandaScore fixtures integration) are still used to obtain game data. This removes the paid OpenAI model/API dependency; it does not mean that no HTTP APIs are used at all.
 - The repository is public. Both bridge branches and their match-analysis payloads are therefore public. Never put bot tokens, phone numbers, Telegram chat IDs, private user data, or other secrets in either branch.
@@ -171,6 +171,6 @@ Telegram Bot API не умеет прикреплять файл к сущест
 - После изменения состава форма сглаживается только при подтверждённой base frequency; сглаженное значение не называется вероятностью конкретной игры.
 - После драфта учитываются player-hero comfort со shrinkage, lanes, синергия, counters, роли, tempo и scaling, когда доступны исходные данные.
 - До temporal train/test, достаточной выборки, Brier/log loss и calibration report численные вероятности не выдаются.
-- `NO_PICK` остаётся обязательным результатом при отсутствии откалиброванной модели.
+- `NOT_CALIBRATED` блокирует численные вероятности, но не запрещает прозрачный категориальный BET, когда минимум два описательных игровых признака согласуются и качество данных достаточно. Каждый BET обязан назвать одну отслеживаемую команду и рынок; решения по карте и серии независимы.
 - Букмекерские данные и коэффициенты исключены; EV/CLV не рассчитываются и не используются.
 
