@@ -194,7 +194,7 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
         f"PRE-MAP T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
         f"Map ID: {game_id} | Map number: {game.get('map_number') or 'unknown'}\n"
         f"Map start: {game.get('begin_at')} UTC | Series: {fixture.get('series_format')}\n"
-        "Decision: NO_PICK"
+        "Decision: WAIT — observation only; map signal requires live confirmation"
     )
     delivered = False
     for chat_id in _delivery_chats(chat_ids):
@@ -473,7 +473,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                             f"Map ID: {payload['map_id']} | Map number: unknown\n"
                             f"Game: {payload['game_minute']} min | checkpoint {checkpoint} min "
                             f"(lag {lag}s)\nFreshness: {payload['freshness']} "
-                            f"(age {payload['data_age_seconds']}s)\nDecision: NO_PICK"
+                            f"(age {payload['data_age_seconds']}s)\nDecision: WAIT — observation only; map signal requires live confirmation"
                         )
                         delivered = False
                         for chat_id in _delivery_chats(chat_ids):
