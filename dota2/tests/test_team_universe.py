@@ -41,6 +41,29 @@ class TeamUniverseTests(unittest.TestCase):
         self.assertEqual(len(tracked_teams_by_tier()["top150"]), 2)
         self.assertEqual(canonical_team("ALP"), "Team Alpha")
 
+    def test_detail_rotation_only_selects_active_teams_and_advances_cursor(self):
+        from dota2.team_universe import select_rotating_detail_teams
+
+        teams = [
+            {"name": "Alpha", "activity_status": "ACTIVE"},
+            {"name": "Beta", "activity_status": "INACTIVE"},
+            {"name": "Gamma", "activity_status": "ACTIVE"},
+            {"name": "Delta", "activity_status": "ACTIVE"},
+        ]
+        selected, next_cursor = select_rotating_detail_teams(teams, cursor=2, limit=2)
+        self.assertEqual(selected, ["Delta", "Alpha"])
+        self.assertEqual(next_cursor, 1)
+
+    def test_detail_rotation_handles_empty_or_zero_limit(self):
+        from dota2.team_universe import select_rotating_detail_teams
+
+        self.assertEqual(select_rotating_detail_teams([], cursor=0, limit=3), ([], 0))
+        self.assertEqual(
+            select_rotating_detail_teams([{"name": "A", "activity_status": "INACTIVE"}], 0, 3),
+            ([], 0),
+        )
+
+
     def test_static_aliases_are_never_overridden_by_directory(self):
         set_dynamic_teams([{"team_id": "100", "name": "Liquid", "tag": "LIQ"}])
         self.assertEqual(canonical_team("Liquid"), "Team Liquid")
