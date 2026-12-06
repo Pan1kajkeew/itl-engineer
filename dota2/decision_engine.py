@@ -59,6 +59,7 @@ def assess_series_fixture(
     elo: dict,
     captured_at: str | None,
     history_source_status: str = "OK",
+    schedule_source_status: str = "OK",
 ) -> dict:
     teams = fixture.get("teams") or []
     fixture_id = fixture.get("id")
@@ -104,6 +105,12 @@ def assess_series_fixture(
         base["decision"] = "PASS"
         base["blockers"].append(
             f"История OpenDota недоступна или неполна: {history_source_status}."
+        )
+        return base
+
+    if schedule_source_status != "OK":
+        base["blockers"].append(
+            f"Расписание не прошло проверку обоих endpoints: {schedule_source_status}."
         )
         return base
 
