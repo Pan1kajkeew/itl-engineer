@@ -452,7 +452,204 @@ def split_by_timestamp(rows):
     return train, calibration, test
 
 
-def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
+
+PLATT_L2_GRID = (0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001, 0.00003)
+PLATT_CV_START_FRACTION = 0.50
+PLATT_CV_END_FRACTIONS = (0.65, 0.75, 0.85, 1.0)
+PLATT_CV_MIN_TRAIN = 100
+PLATT_CV_MIN_VALIDATION = 20
+PLATT_SELECTION_TOLERANCE = 0.001
+MIN_TEAM_HOLDOUT_DIAGNOSTIC = 30
+
+
+def _select_platt_regularization(raw_logits, labels, timestamps):
+    """Select Platt L2 only from expanding, chronological folds inside the calibration window."""
+    ordered = sorted(
+        zip(timestamps, raw_logits, labels),
+        key=lambda item: int(item[0]),
+    )
+    unique_timestamps = sorted({int(item[0]) for item in ordered})
+    start_index = int(len(unique_timestamps) * PLATT_CV_START_FRACTION)
+    if start_index < 1 or len(unique_timestamps) - start_index < 3:
+        return 0.001, {
+            "method": "expanding_time_series_cv",
+            "status": "FALLBACK_INSUFFICIENT_CALIBRATION_WINDOW",
+            "selected_l2": 0.001,
+            "fold_count": 0,
+            "cv_observations": 0,
+            "selection_metric": "pooled_oof_log_loss",
+            "candidates": {},
+        }
+
+    candidates = {}
+    for penalty in PLATT_L2_GRID:
+        validation_labels = []
+        validation_probabilities = []
+        folds = []
+        previous_index = start_index
+        for fraction in PLATT_CV_END_FRACTIONS:
+            end_index = min(
+                len(unique_timestamps),
+                max(previous_index + 1, int(len(unique_timestamps) * fraction)),
+            )
+            if end_index <= previous_index:
+                continue
+            train_end = unique_timestamps[previous_index - 1]
+            validation_end = unique_timestamps[end_index - 1]
+            train_rows = [item for item in ordered if int(item[0]) <= train_end]
+            validation_rows = [
+                item for item in ordered
+                if train_end < int(item[0]) <= validation_end
+            ]
+            if (
+                len(train_rows) < PLATT_CV_MIN_TRAIN
+                or len(validation_rows) < PLATT_CV_MIN_VALIDATION
+            ):
+                previous_index = end_index
+                continue
+
+            weights = fit_logistic(
+                [[1.0, float(item[1])] for item in train_rows],
+                [int(item[2]) for item in train_rows],
+                l2=penalty,
+            )
+            fold_labels = [int(item[2]) for item in validation_rows]
+            fold_probabilities = [
+                _sigmoid(_dot(weights, [1.0, float(item[1])]))
+                for item in validation_rows
+            ]
+            validation_labels.extend(fold_labels)
+            validation_probabilities.extend(fold_probabilities)
+            folds.append({
+                "train_count": len(train_rows),
+                "validation_count": len(validation_rows),
+                "log_loss": round(_log_loss(fold_labels, fold_probabilities), 6),
+                "brier_score": round(
+                    sum((p - y) ** 2 for p, y in zip(fold_probabilities, fold_labels))
+                    / max(1, len(fold_labels)),
+                    6,
+                ),
+            })
+            previous_index = end_index
+
+        if validation_labels:
+            candidates[str(penalty)] = {
+                "fold_count": len(folds),
+                "cv_observations": len(validation_labels),
+                "pooled_log_loss": round(
+                    _log_loss(validation_labels, validation_probabilities), 6
+                ),
+                "pooled_brier_score": round(
+                    sum((p - y) ** 2 for p, y in zip(validation_probabilities, validation_labels))
+                    / len(validation_labels),
+                    6,
+                ),
+                "folds": folds,
+            }
+
+    if not candidates:
+        return 0.001, {
+            "method": "expanding_time_series_cv",
+            "status": "FALLBACK_NO_VALID_FOLDS",
+            "selected_l2": 0.001,
+            "fold_count": 0,
+            "cv_observations": 0,
+            "selection_metric": "pooled_oof_log_loss",
+            "candidates": {},
+        }
+
+    best_score = min(row["pooled_log_loss"] for row in candidates.values())
+    eligible = [
+        float(penalty)
+        for penalty, row in candidates.items()
+        if row["pooled_log_loss"] <= best_score + PLATT_SELECTION_TOLERANCE
+    ]
+    selected = max(eligible)  # Keep the strongest regularization within the CV tolerance.
+    selected_row = candidates[str(selected)]
+    return selected, {
+        "method": "expanding_time_series_cv",
+        "status": "SELECTED",
+        "selected_l2": selected,
+        "selection_metric": "pooled_oof_log_loss",
+        "selection_tolerance": PLATT_SELECTION_TOLERANCE,
+        "best_cv_log_loss": round(best_score, 6),
+        "selected_cv_log_loss": selected_row["pooled_log_loss"],
+        "fold_count": selected_row["fold_count"],
+        "cv_observations": selected_row["cv_observations"],
+        "candidates": candidates,
+    }
+
+
+def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_ts, end_ts):
+    """Report coverage for every requested Top-150 team using one shared pooled model."""
+    history_counts = defaultdict(int)
+    for match in matches:
+        stamp = int(match.get("start_time") or 0)
+        if start_ts <= stamp <= end_ts:
+            history_counts[_team_name(match.get("radiant_name"))] += 1
+            history_counts[_team_name(match.get("dire_name"))] += 1
+
+    team_results = defaultdict(lambda: {"labels": [], "probabilities": []})
+    for row, radiant_probability in zip(test_rows, probabilities):
+        radiant = _team_name(row.get("radiant_name"))
+        dire = _team_name(row.get("dire_name"))
+        if radiant:
+            team_results[radiant]["labels"].append(int(row["label"]))
+            team_results[radiant]["probabilities"].append(float(radiant_probability))
+        if dire:
+            team_results[dire]["labels"].append(1 - int(row["label"]))
+            team_results[dire]["probabilities"].append(1.0 - float(radiant_probability))
+
+    team_rows = []
+    top_teams = top_teams if isinstance(top_teams, list) else []
+    for team in top_teams:
+        if not isinstance(team, dict):
+            continue
+        name = _team_name(team.get("name"))
+        if not name:
+            continue
+        labels = team_results[name]["labels"]
+        team_probabilities = team_results[name]["probabilities"]
+        total_history = history_counts.get(name, 0)
+        holdout_count = len(labels)
+        if holdout_count == 0:
+            status = "NO_HOLDOUT_OBSERVATIONS"
+        elif holdout_count < MIN_TEAM_HOLDOUT_DIAGNOSTIC:
+            status = "INSUFFICIENT_TEAM_HOLDOUT"
+        else:
+            status = "SHARED_MODEL_DIAGNOSTIC_ONLY"
+        team_rows.append({
+            "team_id": str(team.get("team_id") or ""),
+            "name": name,
+            "rank": team.get("rank"),
+            "activity_status": team.get("activity_status", "UNKNOWN"),
+            "history_maps_lookback": total_history,
+            "holdout_maps": holdout_count,
+            "status": status,
+            "individual_calibrator_trained": False,
+            "holdout_metrics": (
+                _metrics(labels, team_probabilities, bins=5)
+                if holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
+                else None
+            ),
+        })
+
+    active = [row for row in team_rows if row["activity_status"] == "ACTIVE"]
+    return {
+        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_FOR_ALL_TEAMS",
+        "individual_team_models": 0,
+        "individual_calibrators": 0,
+        "minimum_team_holdout_maps_for_diagnostic": MIN_TEAM_HOLDOUT_DIAGNOSTIC,
+        "top150_requested": len(team_rows),
+        "top150_active": len(active),
+        "top150_with_lookback_history": sum(row["history_maps_lookback"] > 0 for row in team_rows),
+        "top150_with_minimum_holdout_sample": sum(
+            row["holdout_maps"] >= MIN_TEAM_HOLDOUT_DIAGNOSTIC for row in team_rows
+        ),
+        "teams": team_rows,
+    }
+
+def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top_teams=None):
     """Train on older data, calibrate on the next block, and test on the newest block."""
     now_dt = parse_time(now) if now is not None else _utc_now()
     if now_dt is None:
@@ -496,6 +693,8 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
             "calibration_intercept_absolute_max": 0.35,
         },
         "metrics": {},
+        "calibration_selection": None,
+        "team_coverage": None,
         "latest_team_state": latest_state,
         "model": None,
         "blockers": [],
@@ -520,7 +719,16 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
         _dot(model_weights, row["features"]) for row in calibration_rows
     ]
     calibration_labels = [row["label"] for row in calibration_rows]
-    platt_weights = _fit_platt(calibration_logits, calibration_labels)
+    platt_l2, calibration_selection = _select_platt_regularization(
+        calibration_logits,
+        calibration_labels,
+        [row["start_time"] for row in calibration_rows],
+    )
+    platt_weights = fit_logistic(
+        [[1.0, float(value)] for value in calibration_logits],
+        calibration_labels,
+        l2=platt_l2,
+    )
 
     test_logits = [_dot(model_weights, row["features"]) for row in test_rows]
     test_labels = [row["label"] for row in test_rows]
@@ -530,11 +738,14 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
     ]
     raw_metrics = _metrics(test_labels, raw_probabilities)
     calibrated_metrics = _metrics(test_labels, calibrated_probabilities)
+    # A holdout calibration diagnostic must be unregularized. Penalizing the
+    # diagnostic slope biases it toward 1 and can hide material miscalibration.
     calibration_diagnostic = fit_logistic(
         [[1.0, math.log(max(1e-12, p) / max(1e-12, 1.0 - p))]
          for p in calibrated_probabilities],
         test_labels,
-        l2=0.01,
+        l2=0.0,
+        max_iterations=200,
     )
     slope = calibration_diagnostic[1]
     intercept = calibration_diagnostic[0]
@@ -577,9 +788,19 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
         "holdout_calibration_diagnostic": {
             "intercept": round(intercept, 6),
             "slope": round(slope, 6),
+            "method": "unregularized_logistic_diagnostic",
         },
         "chance_baseline": _metrics(test_labels, [0.5] * len(test_labels)),
     }
+    report["calibration_selection"] = calibration_selection
+    report["team_coverage"] = _team_holdout_coverage(
+        matches,
+        test_rows,
+        calibrated_probabilities,
+        top_teams,
+        start_ts,
+        end_ts,
+    )
     report["quality_check_results"] = quality_checks
     report["failed_quality_gates"] = failed_quality_gates
     report["model_status"] = "CALIBRATED" if passed else "CALIBRATION_FAILED"
@@ -596,6 +817,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
     report["model"] = {
         "base_weights": [round(x, 12) for x in model_weights],
         "platt_weights": [round(x, 12) for x in platt_weights],
+        "platt_l2": platt_l2,
         "feature_names": list(FEATURE_NAMES),
         "train_end_utc": datetime.fromtimestamp(
             train_rows[-1]["start_time"], timezone.utc
@@ -744,7 +966,10 @@ def run_initial_backfill(
     rows_path, model_path, report_path = _paths(data_dir)
     _write_gzip_json(rows_path, dataset)
     report = fit_temporal_calibration(
-        dataset["matches"], now=now_dt, lookback_days=lookback_days
+        dataset["matches"],
+        now=now_dt,
+        lookback_days=lookback_days,
+        top_teams=teams,
     )
     report["dataset"] = dataset["collection"] | {
         "top_team_count": len(teams),
@@ -827,8 +1052,10 @@ def update_from_recent_pro_matches(
     report = previous_report
     if did_refit:
         report = fit_temporal_calibration(
-            dataset["matches"], now=now_dt,
+            dataset["matches"],
+            now=now_dt,
             lookback_days=int(dataset.get("lookback_days", LOOKBACK_DAYS)),
+            top_teams=dataset.get("top_teams") or [],
         )
         report["dataset"] = {
             **(dataset.get("collection") or {}),
@@ -858,6 +1085,8 @@ def update_from_recent_pro_matches(
         "metrics": report.get("metrics", {}),
         "failed_quality_gates": report.get("failed_quality_gates", []),
         "quality_check_results": report.get("quality_check_results", {}),
+        "calibration_selection": report.get("calibration_selection"),
+        "team_coverage": report.get("team_coverage"),
         "new_maps_added_this_cycle": len(additions),
         "new_maps_since_last_fit": new_since_fit,
         "refit_triggered": did_refit,

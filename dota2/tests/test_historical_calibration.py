@@ -8,6 +8,8 @@ from pathlib import Path
 from dota2.historical_calibration import (
     build_walk_forward_features,
     deduplicate_matches,
+    _select_platt_regularization,
+    _team_holdout_coverage,
     fit_temporal_calibration,
     normalize_pro_match,
     normalize_team_match,
@@ -253,6 +255,66 @@ class HistoricalCalibrationTests(unittest.TestCase):
             self.assertTrue(second["refit_triggered"])
             self.assertEqual(second["new_maps_since_last_fit"], 0)
             self.assertEqual(second["model_status"], "INSUFFICIENT_SAMPLE")
+
+
+    def test_platt_regularization_is_selected_by_expanding_time_cv(self):
+        logits = []
+        labels = []
+        timestamps = []
+        for index in range(400):
+            value = ((index % 31) - 15) / 8.0
+            probability = 1.0 / (1.0 + __import__("math").exp(-2.2 * value))
+            pseudo_random = ((index * 73) % 997) / 997.0
+            logits.append(value)
+            labels.append(int(pseudo_random < probability))
+            timestamps.append(1_750_000_000 + index * 60)
+
+        selected, report = _select_platt_regularization(
+            logits, labels, timestamps
+        )
+        self.assertIn(selected, (0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001, 0.00003))
+        self.assertEqual(report["method"], "expanding_time_series_cv")
+        self.assertEqual(report["status"], "SELECTED")
+        self.assertGreaterEqual(report["fold_count"], 3)
+        self.assertGreater(report["cv_observations"], 0)
+        self.assertIn(str(selected), report["candidates"])
+
+    def test_team_coverage_accounts_for_every_requested_top_team(self):
+        test_rows = []
+        probabilities = []
+        for index in range(40):
+            test_rows.append({
+                "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta",
+                "label": index % 2,
+                "start_time": 1_800_000_000 + index,
+            })
+            probabilities.append(0.6 if index % 2 else 0.4)
+        top_teams = [
+            {"team_id": "1", "name": "Team Alpha", "rank": 1, "activity_status": "ACTIVE"},
+            {"team_id": "2", "name": "Team Beta", "rank": 2, "activity_status": "ACTIVE"},
+            {"team_id": "3", "name": "Team Gamma", "rank": 3, "activity_status": "INACTIVE"},
+        ]
+        matches = [
+            {"start_time": 1_800_000_001, "radiant_name": "Team Alpha", "dire_name": "Team Beta"},
+            {"start_time": 1_800_000_002, "radiant_name": "Team Alpha", "dire_name": "Team Beta"},
+        ]
+        coverage = _team_holdout_coverage(
+            matches,
+            test_rows,
+            probabilities,
+            top_teams,
+            1_800_000_000,
+            1_800_000_100,
+        )
+        self.assertEqual(coverage["top150_requested"], 3)
+        self.assertEqual(coverage["individual_team_models"], 0)
+        self.assertEqual(coverage["top150_with_lookback_history"], 2)
+        self.assertEqual(coverage["top150_with_minimum_holdout_sample"], 2)
+        statuses = {row["name"]: row["status"] for row in coverage["teams"]}
+        self.assertEqual(statuses["Team Alpha"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
+        self.assertEqual(statuses["Team Beta"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
+        self.assertEqual(statuses["Team Gamma"], "NO_HOLDOUT_OBSERVATIONS")
 
 
 if __name__ == "__main__":
