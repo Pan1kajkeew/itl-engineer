@@ -747,12 +747,12 @@ def split_by_timestamp(rows):
 
 
 
-PLATT_L2_GRID = (0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001, 0.00003)
+PLATT_L2_GRID = (0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001, 0.00003, 0.00001, 0.000003, 0.000001, 0.0000003, 0.0000001, 0.0)
 PLATT_CV_START_FRACTION = 0.50
 PLATT_CV_END_FRACTIONS = (0.65, 0.75, 0.85, 1.0)
 PLATT_CV_MIN_TRAIN = 100
 PLATT_CV_MIN_VALIDATION = 20
-PLATT_SELECTION_TOLERANCE = 0.001
+PLATT_SELECTION_TOLERANCE = 0.000001
 MIN_TEAM_HOLDOUT_DIAGNOSTIC = 30
 
 
@@ -858,7 +858,7 @@ def _select_platt_regularization(raw_logits, labels, timestamps):
         for penalty, row in candidates.items()
         if row["pooled_log_loss"] <= best_score + PLATT_SELECTION_TOLERANCE
     ]
-    selected = max(eligible)  # Keep the strongest regularization within the CV tolerance.
+    selected = max(eligible)  # Prefer stronger regularization only within a 1e-6 OOF LogLoss tie.
     selected_row = candidates[str(selected)]
     return selected, {
         "method": "expanding_time_series_cv",
@@ -1537,7 +1537,7 @@ def main():
     parser.add_argument("--warmup-days", type=int, default=WARMUP_DAYS)
     parser.add_argument("--team-limit", type=int, default=150)
     parser.add_argument("--pause-seconds", type=float, default=1.2)
-    parser.add_argument("--max-pages", type=int, default=200)
+    parser.add_argument("--max-pages", type=int, default=400)
     args = parser.parse_args()
     report = run_initial_backfill(
         data_dir=args.data_dir,
