@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - feature/dota2-top150-market-benchmark-20261207
     paths:
       - "dota2/historical_calibration.py"
       - "dota2/providers/opendota.py"
