@@ -16,6 +16,7 @@ from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_targ
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
 from .schedule import sync_pandascore_fixtures
+from .team_universe import refresh_top_teams
 
 
 def _team_history(matches):
@@ -74,6 +75,10 @@ class SnapshotCollector:
         self.store = Store()
 
     def build(self):
+        # Refresh the OpenDota Top 150 directory before resolving match identities.
+        # The cached directory avoids calling /teams on every five-minute snapshot.
+        team_universe = refresh_top_teams(self.store)
+        top_teams = team_universe.get("teams") or []
         pro = fetch_pro_matches(limit=1000)
         live_source = fetch_live()
         # Capture the wall-clock timestamp after the live response has arrived.
@@ -81,8 +86,13 @@ class SnapshotCollector:
         captured = datetime.now(timezone.utc).isoformat()
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
-        team_id_to_name = {}
-        for match in history:
+        team_id_to_name = {
+            str(row["team_id"]): row["name"]
+            for row in top_teams
+            if row.get("team_id") and row.get("name")
+        }
+        # Keep IDs for all recently observed pro teams too, not only the Top 150.
+        for match in pro.get("matches", []):
             for side in ("radiant", "dire"):
                 team_id = match.get(f"{side}_team_id")
                 team_name = match.get(f"{side}_name") or match.get(f"{side}_team")
@@ -107,7 +117,17 @@ class SnapshotCollector:
             schedule_source_status=schedule_sync.get("status", "UNKNOWN"),
         )
 
-        detail_payloads = fetch_recent_target_details(history, self.detail_limit) if pro.get("status") == "OK" else []
+        priority_teams = [
+            team
+            for fixture in fixtures
+            for team in (fixture.get("teams") or [])
+        ]
+        detail_payloads = (
+            fetch_recent_target_details(
+                history, self.detail_limit, priority_teams=priority_teams
+            )
+            if pro.get("status") == "OK" else []
+        )
         details = []
         for record in detail_payloads:
             details.append({
@@ -123,6 +143,10 @@ class SnapshotCollector:
             "captured_at_utc": captured,
             "timezone": "UTC",
             "target_teams": tracked_team_names(),
+            "top_150_teams": top_teams,
+            "team_universe": {
+                key: value for key, value in team_universe.items() if key != "teams"
+            },
             "bookmaker_data_used": False,
             "source_policy": {
                 "bookmaker_sources_allowed": False,
@@ -130,6 +154,13 @@ class SnapshotCollector:
                 "future_schedule_policy": "PandaScore fixtures and user-supplied UTC fixtures; PandaScore is not a map-statistics or prediction source.",
             },
             "source_health": {
+                "OpenDotaTeams": {
+                    "status": team_universe.get("status"),
+                    "source": team_universe.get("source"),
+                    "cache": team_universe.get("cache"),
+                    "fetched_at_utc": team_universe.get("fetched_at_utc"),
+                    "returned_count": team_universe.get("returned_count", 0),
+                },
                 "OpenDotaProMatches": {
                     "status": pro.get("status"),
                     "meta": pro.get("meta"),
@@ -173,6 +204,10 @@ class SnapshotCollector:
             },
             "data_quality": {
                 "tracked_history_maps": len(maps),
+                "tracked_team_count": len(tracked_team_names()),
+                "top150_team_count": len(top_teams),
+                "top150_active_count": team_universe.get("active_count", 0),
+                "top150_inactive_count": team_universe.get("inactive_count", 0),
                 "live_games": len(live_games),
                 "live_fresh": sum(x.get("freshness") == "FRESH" for x in live_games),
                 "live_stale": sum(x.get("freshness") == "STALE" for x in live_games),
