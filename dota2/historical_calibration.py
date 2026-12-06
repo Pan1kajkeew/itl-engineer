@@ -1456,7 +1456,8 @@ def main():
     parser.add_argument("--lookback-days", type=int, default=LOOKBACK_DAYS)
     parser.add_argument("--warmup-days", type=int, default=WARMUP_DAYS)
     parser.add_argument("--team-limit", type=int, default=150)
-    parser.add_argument("--pause-seconds", type=float, default=2.0)
+    parser.add_argument("--pause-seconds", type=float, default=1.2)
+    parser.add_argument("--max-pages", type=int, default=200)
     args = parser.parse_args()
     report = run_initial_backfill(
         data_dir=args.data_dir,
@@ -1464,6 +1465,7 @@ def main():
         warmup_days=args.warmup_days,
         team_limit=args.team_limit,
         pause_seconds=args.pause_seconds,
+        max_pages=args.max_pages,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
