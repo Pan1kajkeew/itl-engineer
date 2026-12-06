@@ -393,6 +393,65 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                 seconds = game.get("game_time_seconds")
                 if not match_id or seconds is None:
                     continue
+                # Preserve the first qualifying observation as a 3–15 minute
+                # confirmation anchor. Updating it every 30 seconds would make
+                # the confirmation window impossible to satisfy on Render.
+                live_state_key = f"live-rule-previous:{match_id}"
+                previous_live = store.get_state(live_state_key)
+                assessment = assess_live_game(
+                    game,
+                    previous=previous_live if isinstance(previous_live, dict) else None,
+                    captured_at=captured,
+                )
+                observation = assessment.get("observation")
+                if isinstance(observation, dict):
+                    reset_anchor = not isinstance(previous_live, dict)
+                    if isinstance(previous_live, dict):
+                        prior_time = parse_time(previous_live.get("captured_at_utc"))
+                        current_time = parse_time(observation.get("captured_at_utc"))
+                        gap = (
+                            (current_time - prior_time).total_seconds()
+                            if prior_time is not None and current_time is not None
+                            else None
+                        )
+                        reset_anchor = (
+                            previous_live.get("direction") != observation.get("direction")
+                            or gap is None
+                            or gap > MAX_CONFIRMATION_GAP_SECONDS
+                            or assessment.get("decision") == "BET"
+                        )
+                    if reset_anchor:
+                        store.set_state(live_state_key, observation)
+
+                if assessment.get("decision") == "BET" and assessment.get("recommended_team"):
+                    recommended_team = assessment["recommended_team"]
+                    opponent = assessment.get("opponent") or "UNKNOWN"
+                    game_minute = assessment.get("game_minute")
+                    gold = abs(float(assessment.get("gold_lead") or 0))
+                    kills = abs(int(assessment.get("kill_diff") or 0))
+                    bucket = int(datetime.now(timezone.utc).timestamp() // 900)
+                    decision_key = f"live-bet:{match_id}:{recommended_team}:{bucket}"
+                    report = (
+                        "🎯 DOTA 2 · LIVE SIGNAL\n"
+                        f"✅ BET: {recommended_team} — победитель текущей карты\n"
+                        f"Соперник: {opponent}\n"
+                        f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
+                        f"Фактическое игровое время: {game_minute:.1f} мин\n"
+                        f"Net Worth перевес: {gold:,.0f} · разница убийств: {kills}\n"
+                        f"Возраст источника: {assessment.get('data_age_seconds')} сек\n"
+                        "Основание: перевес по Net Worth и убийствам совпал по направлению и подтвердился двумя свежими наблюдениями с интервалом 3–15 минут.\n"
+                        "Это экспериментальный категориальный сигнал, не калиброванная вероятность. Букмекерские данные не используются."
+                    )
+                    for recipient in _delivery_chats(chat_ids):
+                        recipient_key = f"{decision_key}:{recipient}"
+                        if store.event_was_sent(recipient_key):
+                            continue
+                        try:
+                            send_message(recipient, report)
+                            store.mark_event_once(recipient_key, captured)
+                        except Exception as exc:
+                            print("Live rule message delivery failed:", type(exc).__name__)
+
                 state_key = f"live-checkpoints:{match_id}"
                 sent = set(store.get_state(state_key, []))
                 if not game.get("signal_eligible"):
