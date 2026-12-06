@@ -444,11 +444,33 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
         matches, start_ts, end_ts
     )
     count = len(rows)
-    train_end = int(count * 0.70)
-    calibration_end = int(count * 0.85)
-    train_rows = rows[:train_end]
-    calibration_rows = rows[train_end:calibration_end]
-    test_rows = rows[calibration_end:]
+    # Split on whole timestamp groups, not row indices. Otherwise two maps
+    # sharing a timestamp could land in train and test simultaneously.
+    timestamps = sorted({int(row["start_time"]) for row in rows})
+    train_time_end_index = max(0, int(len(timestamps) * 0.70) - 1)
+    calibration_time_end_index = max(
+        train_time_end_index,
+        int(len(timestamps) * 0.85) - 1,
+    )
+    train_time_end = timestamps[train_time_end_index] if timestamps else None
+    calibration_time_end = (
+        timestamps[calibration_time_end_index] if timestamps else None
+    )
+    train_rows = [
+        row for row in rows
+        if train_time_end is not None and row["start_time"] <= train_time_end
+    ]
+    calibration_rows = [
+        row for row in rows
+        if train_time_end is not None
+        and calibration_time_end is not None
+        and train_time_end < row["start_time"] <= calibration_time_end
+    ]
+    test_rows = [
+        row for row in rows
+        if calibration_time_end is not None
+        and row["start_time"] > calibration_time_end
+    ]
 
     report = {
         "schema_version": 1,
