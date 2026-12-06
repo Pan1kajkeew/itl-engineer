@@ -18,6 +18,7 @@ from .store import Store
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
+from .map_forecast import build_confirmed_live_map_baselines
 
 
 def _team_history(matches):
@@ -120,6 +121,17 @@ class SnapshotCollector:
             store=self.store,
             now=captured,
         )
+        map_probability_forecasts = build_confirmed_live_map_baselines(
+            live_games,
+            calibration_report,
+            stale_after=self.stale_after,
+        )
+        calibrated_map_forecasts = [
+            row for row in map_probability_forecasts
+            if row.get("status") == "CALIBRATED"
+            and row.get("radiant_win_probability") is not None
+            and row.get("dire_win_probability") is not None
+        ]
         team_analysis = analyze_fixtures(
             all_pro_matches,
             fixtures,
@@ -232,15 +244,31 @@ class SnapshotCollector:
             "team_analysis": team_analysis,
             "checkpoint_policy_minutes": list(GAME_CHECKPOINT_MINUTES),
             "calibration": calibration_report,
+            "map_probability_forecasts": map_probability_forecasts,
             "forecast": {
-                "model_status": "NOT_CALIBRATED",
+                "model_status": (
+                    "MAP_CALIBRATED_SERIES_AND_LIVE_NOT_CALIBRATED"
+                    if calibration_report.get("model_status") == "CALIBRATED"
+                    else "NOT_CALIBRATED"
+                ),
                 "series_model_status": "NOT_CALIBRATED",
+                "live_probability_model_status": "NOT_CALIBRATED",
                 "map_calibration_status": calibration_report.get("model_status", "NOT_INITIALIZED"),
                 "map_numeric_probabilities_allowed": calibration_report.get("numeric_probabilities_allowed", False),
-                "numeric_probabilities_emitted": False,
+                "numeric_probabilities_emitted": bool(calibrated_map_forecasts),
+                "map_probability_forecast_count": len(calibrated_map_forecasts),
+                "map_forecast_record_count": len(map_probability_forecasts),
                 "series_forecast": "DIRECTIONAL_SCREEN_ONLY",
-                "map_forecast": "WAIT_FOR_CONFIRMED_DRAFT",
-                "reason": "Map-level calibration is measured independently. The series decision model is still NOT_CALIBRATED, and neither series nor map probabilities are emitted until the calibrated map model is wired to the exact market and passes source-data gates.",
+                "map_forecast": (
+                    "PREMATCH_BASELINE_AVAILABLE_FOR_CONFIRMED_LIVE_MAPS"
+                    if calibrated_map_forecasts
+                    else "WAIT_FOR_CONFIRMED_LIVE_MAP_AND_TEAM_HISTORY"
+                ),
+                "reason": (
+                    "The emitted map probability is a calibrated pre-match team-form baseline for an exact, fresh OpenDota live map ID. "
+                    "It does not use draft, current kills, net worth or game clock, and must not be interpreted as a live in-game probability. "
+                    "The series and live-state models remain NOT_CALIBRATED; all betting decisions remain separately gated."
+                ),
             },
             "decision": {
                 **team_analysis.get("decision", {}),
@@ -249,7 +277,8 @@ class SnapshotCollector:
                 "reason": [
                     team_analysis.get("decision", {}).get("reason", "No current series recommendation."),
                     "Live recommendations require FRESH source data no older than 60 seconds.",
-                    "Numeric probabilities are disabled; no bookmaker data is used.",
+                    "The map probability, when present, is a pre-match baseline only; it is not a live-state or series probability.",
+                    "No bookmaker data is used.",
                 ],
             },
             "data_quality": {
