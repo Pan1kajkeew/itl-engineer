@@ -34,6 +34,8 @@ services:
         value: "300"
       - key: PANDASCORE_REFRESH_SECONDS
         value: "300"
+      - key: PANDASCORE_MAX_PAGES
+        value: "2"
       - key: DOTA2_SNAPSHOT_INTERVAL_SECONDS
         value: "300"
       - key: SOURCE_STALE_SECONDS
