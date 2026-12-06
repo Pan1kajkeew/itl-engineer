@@ -289,6 +289,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
+    snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
     store = Store()
     print(
         f"OpenDota live monitor started; active poll={interval}s, "
@@ -296,7 +297,6 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     )
     last_live_poll = 0.0
     active_live_until = 0.0
-    snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
     last_snapshot = 0.0
     last_heartbeat = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
