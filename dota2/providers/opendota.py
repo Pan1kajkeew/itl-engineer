@@ -20,12 +20,16 @@ def _url(path: str, params: dict | None = None) -> str:
 
 
 
-def _fetch_list_with_retry(path: str, source: str) -> tuple[list | None, dict]:
+def _fetch_list_with_retry(
+    path: str,
+    source: str,
+    params: dict | None = None,
+) -> tuple[list | None, dict]:
     """Retry transient OpenDota throttling and upstream failures with bounded backoff."""
     payload = None
     meta = {}
     for attempt in range(6):
-        payload, meta = get_json(_url(path))
+        payload, meta = get_json(_url(path, params))
         if isinstance(payload, list):
             return payload, meta
         status = meta.get("http_status")
@@ -44,11 +48,34 @@ def _fetch_list_with_retry(path: str, source: str) -> tuple[list | None, dict]:
     }
 
 
-def fetch_pro_matches(limit: int = 1000) -> dict:
-    payload, meta = get_json(_url("/proMatches", {"limit": min(max(limit, 1), 1000)}))
+def fetch_pro_matches_page(less_than_match_id=None) -> dict:
+    """Fetch one 100-row page from the official OpenDota pro-match feed."""
+    params = {}
+    if less_than_match_id is not None:
+        params["less_than_match_id"] = int(less_than_match_id)
+    payload, meta = _fetch_list_with_retry(
+        "/proMatches",
+        "OpenDotaProMatches",
+        params=params,
+    )
     if not isinstance(payload, list):
-        return {"source": "OpenDotaProMatches", "status": meta["status"], "matches": [], "meta": meta}
-    return {"source": "OpenDotaProMatches", "status": "OK", "matches": payload, "meta": meta}
+        return {
+            "source": "OpenDotaProMatches",
+            "status": meta.get("status", "ERROR"),
+            "matches": [],
+            "meta": meta,
+        }
+    return {
+        "source": "OpenDotaProMatches",
+        "status": "OK",
+        "matches": payload,
+        "meta": meta,
+    }
+
+
+def fetch_pro_matches(limit: int = 1000) -> dict:
+    """Fetch the newest OpenDota pro-match page (the API returns at most 100 rows)."""
+    return fetch_pro_matches_page()
 
 
 def fetch_teams() -> dict:
