@@ -552,7 +552,7 @@ def _send_live_rule_signals(snapshot: dict, store: Store) -> int:
         strength = "СИЛЬНОЕ НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО" if assessment["status"] == "STRONG_LEAN" else "НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО"
         report = (
             "🎯 DOTA 2 · LIVE SIGNAL\n"
-            f"{strength}: {team}\n"
+            f"✅ BET: {team} — победитель текущей карты\nУровень сигнала: {strength}\n"
             f"Соперник: {opponent}\n"
             f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
             f"Игровое время: {assessment.get('game_minute'):.1f} мин · счёт: {score}\n"
