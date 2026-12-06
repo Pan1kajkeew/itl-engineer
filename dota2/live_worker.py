@@ -268,7 +268,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
             "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\n"
-            "Решение: NO_PICK"
+            "Это post-match факт; прогноз на эту карту задним числом не формировался"
         )
         delivered = False
         for chat_id in _delivery_chats(chat_ids):
