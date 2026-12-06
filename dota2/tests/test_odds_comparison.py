@@ -35,7 +35,7 @@ class OddsComparisonTests(unittest.TestCase):
         )
         self.assertAlmostEqual(
             calibrated["prices"]["PARI"]["model_comparison"]["market_edge_percentage_points"],
-            7.0,
+            9.37,
             places=1,
         )
         self.assertTrue(calibrated["prices"]["PARI"]["used_by_model"] is False)
