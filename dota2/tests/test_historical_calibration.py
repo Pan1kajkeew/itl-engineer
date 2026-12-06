@@ -12,6 +12,7 @@ from dota2.historical_calibration import (
     normalize_pro_match,
     normalize_team_match,
     predict_map_probability,
+    split_by_timestamp,
     update_from_recent_pro_matches,
 )
 
