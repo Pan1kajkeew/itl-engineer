@@ -243,6 +243,7 @@ def _send_status(chat_id):
     calibration_counts = calibration.get("sample_counts") or {}
     calibration_metrics = calibration.get("metrics") or {}
     calibrated_holdout = calibration_metrics.get("calibrated_holdout") or {}
+    failed_gates = calibration.get("failed_quality_gates") or []
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
@@ -292,6 +293,7 @@ def _send_status(chat_id):
         f"{calibration.get('new_maps_since_last_fit', 0)}\n"
         f"Метрики holdout: Brier {calibrated_holdout.get('brier_score', 'n/a')} · "
         f"LogLoss {calibrated_holdout.get('log_loss', 'n/a')} · ECE {calibrated_holdout.get('ece_10_bins', 'n/a')}\n"
+        f"Проваленные пороги: {', '.join(failed_gates) if failed_gates else 'нет/не оценивались'}\n"
         f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
         f"Снимок: {data.get('captured_at_utc')}\n"
         f"{series_line}\n"
