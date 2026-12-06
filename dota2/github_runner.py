@@ -21,6 +21,9 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
+from .historical_calibration import (
+    HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME, run_initial_backfill,
+)
 from .access import authorized_chat_ids
 from .telegram_bot import (
     BOT_TOKEN,
@@ -42,6 +45,9 @@ RUNTIME_DIR = Path(os.getenv("DATA_DIR", "data/runtime"))
 DB_PATH = RUNTIME_DIR / "dota2.sqlite3"
 FIXTURES_PATH = Path(os.getenv("FIXTURES_PATH", str(RUNTIME_DIR / "fixtures.json")))
 LATEST_PATH = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "latest.json"
+HISTORY_PATH = RUNTIME_DIR / HISTORY_FILENAME
+CALIBRATION_MODEL_PATH = RUNTIME_DIR / MODEL_FILENAME
+CALIBRATION_REPORT_PATH = RUNTIME_DIR / REPORT_FILENAME
 
 
 class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -124,9 +130,11 @@ def restore_runtime_state() -> bool:
     ]
     if not artifacts:
         print("RUNTIME STATE: first run; no previous artifact")
+        _restore_historical_calibration_artifact()
         return False
 
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    optional_members = {HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME}
     selected_artifact = None
     restored_files = None
     last_error = None
@@ -161,7 +169,11 @@ def restore_runtime_state() -> bool:
                         "Encrypted runtime archive is incomplete; missing: "
                         + ", ".join(sorted(missing))
                     )
-                restored_files = {name: archive.read(name) for name in required_members}
+                restored_files = {
+                    name: archive.read(name)
+                    for name in (required_members | optional_members)
+                    if name in available
+                }
 
             selected_artifact = artifact
             break
@@ -186,10 +198,16 @@ def restore_runtime_state() -> bool:
         "dota2.sqlite3": DB_PATH,
         "fixtures.json": FIXTURES_PATH,
         "latest.json": LATEST_PATH,
+        HISTORY_FILENAME: HISTORY_PATH,
+        MODEL_FILENAME: CALIBRATION_MODEL_PATH,
+        REPORT_FILENAME: CALIBRATION_REPORT_PATH,
     }
-    for name, target in destinations.items():
+    for name, payload_bytes in restored_files.items():
+        target = destinations[name]
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(restored_files[name])
+        target.write_bytes(payload_bytes)
+
+    _restore_historical_calibration_artifact()
 
     print(
         "RUNTIME STATE RESTORED:",
@@ -198,6 +216,61 @@ def restore_runtime_state() -> bool:
         selected_artifact.get("created_at"),
     )
     return True
+
+
+
+def _restore_historical_calibration_artifact() -> bool:
+    """Restore the public Top-150 history artifact until it is folded into runtime state."""
+    if HISTORY_PATH.exists():
+        return True
+    if not REPOSITORY or not GITHUB_TOKEN:
+        return False
+    try:
+        payload = json.loads(_github_request(
+            f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts?per_page=100"
+        ).decode("utf-8"))
+        artifacts = [
+            item for item in payload.get("artifacts", [])
+            if item.get("name") == "dota2-historical-calibration"
+            and not item.get("expired")
+        ]
+        for item in sorted(
+            artifacts, key=lambda row: row.get("created_at") or "", reverse=True
+        ):
+            artifact_id = item.get("id")
+            if not artifact_id:
+                continue
+            archive_bytes = _github_request(
+                f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"
+            )
+            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+                members = archive.namelist()
+                wanted = {
+                    HISTORY_FILENAME: HISTORY_PATH,
+                    MODEL_FILENAME: CALIBRATION_MODEL_PATH,
+                    REPORT_FILENAME: CALIBRATION_REPORT_PATH,
+                }
+                found = {}
+                for relative, target in wanted.items():
+                    matches = [name for name in members if name.endswith(relative)]
+                    if len(matches) == 1:
+                        found[relative] = (target, archive.read(matches[0]))
+                if HISTORY_FILENAME not in found:
+                    continue
+                for target, content in found.values():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+            print(
+                "HISTORICAL CALIBRATION RESTORED:",
+                artifact_id,
+                "| created:",
+                item.get("created_at"),
+            )
+            return True
+    except Exception as exc:
+        # A missing optional calibration artifact must not break the core collector.
+        print("HISTORICAL CALIBRATION RESTORE SKIPPED:", type(exc).__name__)
+    return False
 
 
 def save_runtime_state() -> Path:
@@ -220,6 +293,13 @@ def save_runtime_state() -> Path:
             archive.write(FIXTURES_PATH, "fixtures.json")
         if LATEST_PATH.is_file():
             archive.write(LATEST_PATH, "latest.json")
+        for path, archive_name in (
+            (HISTORY_PATH, HISTORY_FILENAME),
+            (CALIBRATION_MODEL_PATH, MODEL_FILENAME),
+            (CALIBRATION_REPORT_PATH, REPORT_FILENAME),
+        ):
+            if path.is_file():
+                archive.write(path, archive_name)
 
     encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(buffer.getvalue())
     STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -741,6 +821,23 @@ def run_cycle() -> dict:
 
     restored = restore_runtime_state()
     store = Store()
+    if os.getenv("DOTA2_FULL_HISTORY_BACKFILL", "false").strip().lower() in {"1", "true", "yes", "on"}:
+        historical_report = run_initial_backfill(
+            data_dir=RUNTIME_DIR,
+            lookback_days=int(os.getenv("DOTA2_CALIBRATION_LOOKBACK_DAYS", "365")),
+            warmup_days=int(os.getenv("DOTA2_CALIBRATION_WARMUP_DAYS", "180")),
+            team_limit=150,
+            pause_seconds=float(os.getenv("OPENDOTA_TEAM_HISTORY_PAUSE_SECONDS", "1.2")),
+        )
+        print(
+            "HISTORICAL BACKFILL SUMMARY:",
+            json.dumps({
+                "model_status": historical_report.get("model_status"),
+                "sample_counts": historical_report.get("sample_counts"),
+                "dataset": historical_report.get("dataset"),
+                "metrics": historical_report.get("metrics"),
+            }, ensure_ascii=False),
+        )
     now = datetime.now(timezone.utc)
     print("CYCLE CAPTURE START:", now.isoformat())
 
