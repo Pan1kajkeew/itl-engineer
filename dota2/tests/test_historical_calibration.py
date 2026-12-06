@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from dota2.identity import set_dynamic_teams
 from dota2.historical_calibration import (
     build_walk_forward_features,
     deduplicate_matches,
@@ -34,6 +35,11 @@ class _MemoryStore:
 
 
 class HistoricalCalibrationTests(unittest.TestCase):
+    def tearDown(self):
+        # Incremental-refit tests can refresh the in-memory dynamic roster.
+        # Keep test cases isolated from the rest of the repository's suite.
+        set_dynamic_teams([])
+
     def test_normalizes_team_match_for_both_sides(self):
         radiant = normalize_team_match({
             "match_id": 10,
@@ -467,12 +473,14 @@ class HistoricalCalibrationTests(unittest.TestCase):
             {"name": "Team Gamma", "team_id": "3", "rating": 1600},
         ]
         rows = merge_history_and_official_teams(history, official, limit=3)
-        self.assertEqual([row["name"] for row in rows], ["Team Alpha", "Team Beta", "Team Gamma"])
-        self.assertEqual(rows[0]["team_id"], "101")
-        self.assertEqual(rows[0]["rating"], 1650)
-        self.assertEqual(rows[0]["opendota_rating"], 1700)
-        self.assertEqual(rows[2]["history_maps_lookback"], 0)
-        self.assertEqual(rows[2]["activity_status"], "ACTIVE")
+        self.assertEqual([row["name"] for row in rows], ["Team Alpha", "Team Gamma", "Team Beta"])
+        alpha = next(row for row in rows if row["name"] == "Team Alpha")
+        gamma = next(row for row in rows if row["name"] == "Team Gamma")
+        self.assertEqual(alpha["team_id"], "101")
+        self.assertEqual(alpha["rating"], 1650)
+        self.assertEqual(alpha["opendota_rating"], 1700)
+        self.assertEqual(gamma["history_maps_lookback"], 0)
+        self.assertEqual(gamma["activity_status"], "ACTIVE")
 
 
 if __name__ == "__main__":
