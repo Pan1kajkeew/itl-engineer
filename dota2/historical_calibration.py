@@ -226,61 +226,75 @@ def _feature_state():
 
 
 def build_walk_forward_features(matches, training_start, training_end):
-    """Construct pre-match-only features; update team state only after each result."""
+    """Build pre-match-only features; maps sharing a timestamp see the same prior state."""
     state = defaultdict(_feature_state)
     rows = []
     ordered, conflicts = deduplicate_matches(matches)
+    groups = defaultdict(list)
     for match in ordered:
-        stamp = int(match["start_time"])
-        radiant = match["radiant_name"]
-        dire = match["dire_name"]
-        if not radiant or not dire or radiant.casefold() == dire.casefold():
-            continue
-        r_state, d_state = state[radiant], state[dire]
+        groups[int(match["start_time"])].append(match)
 
-        # Remove stale activity timestamps before calculating this map's features.
-        horizon = stamp - 90 * 86400
-        while r_state["recent_timestamps"] and r_state["recent_timestamps"][0] < horizon:
-            r_state["recent_timestamps"].popleft()
-        while d_state["recent_timestamps"] and d_state["recent_timestamps"][0] < horizon:
-            d_state["recent_timestamps"].popleft()
+    for stamp in sorted(groups):
+        time_group = groups[stamp]
+        deltas = defaultdict(float)
+        # All maps with this timestamp are predicted from exactly the same state.
+        for match in time_group:
+            radiant = match["radiant_name"]
+            dire = match["dire_name"]
+            if not radiant or not dire or radiant.casefold() == dire.casefold():
+                continue
+            r_state, d_state = state[radiant], state[dire]
+            horizon = stamp - 90 * 86400
+            while r_state["recent_timestamps"] and r_state["recent_timestamps"][0] < horizon:
+                r_state["recent_timestamps"].popleft()
+            while d_state["recent_timestamps"] and d_state["recent_timestamps"][0] < horizon:
+                d_state["recent_timestamps"].popleft()
 
-        if (
-            training_start <= stamp <= training_end
-            and min(len(r_state["results"]), len(d_state["results"])) >= 3
-        ):
-            r_form = sum(r_state["results"]) / len(r_state["results"])
-            d_form = sum(d_state["results"]) / len(d_state["results"])
-            feature = [
-                1.0,
-                (r_state["rating"] - d_state["rating"]) / 400.0,
-                r_form - d_form,
-                (math.log1p(len(r_state["recent_timestamps"])) -
-                 math.log1p(len(d_state["recent_timestamps"]))) / 3.0,
-            ]
-            rows.append({
-                "match_id": match["match_id"],
-                "start_time": stamp,
-                "features": feature,
-                "label": 1 if match["radiant_win"] else 0,
-                "radiant_name": radiant,
-                "dire_name": dire,
-            })
+            if (
+                training_start <= stamp <= training_end
+                and min(len(r_state["results"]), len(d_state["results"])) >= 3
+            ):
+                r_form = sum(r_state["results"]) / len(r_state["results"])
+                d_form = sum(d_state["results"]) / len(d_state["results"])
+                feature = [
+                    1.0,
+                    (r_state["rating"] - d_state["rating"]) / 400.0,
+                    r_form - d_form,
+                    (math.log1p(len(r_state["recent_timestamps"])) -
+                     math.log1p(len(d_state["recent_timestamps"]))) / 3.0,
+                ]
+                rows.append({
+                    "match_id": match["match_id"],
+                    "start_time": stamp,
+                    "features": feature,
+                    "label": 1 if match["radiant_win"] else 0,
+                    "radiant_name": radiant,
+                    "dire_name": dire,
+                })
 
-        expected_radiant = 1.0 / (
-            1.0 + 10.0 ** ((d_state["rating"] - r_state["rating"]) / 400.0)
-        )
-        result_radiant = 1.0 if match["radiant_win"] else 0.0
-        k_factor = 24.0
-        change = k_factor * (result_radiant - expected_radiant)
-        r_state["rating"] += change
-        d_state["rating"] -= change
-        r_state["results"].append(result_radiant)
-        d_state["results"].append(1.0 - result_radiant)
-        r_state["recent_timestamps"].append(stamp)
-        d_state["recent_timestamps"].append(stamp)
-        r_state["total_maps"] += 1
-        d_state["total_maps"] += 1
+            expected_radiant = 1.0 / (
+                1.0 + 10.0 ** (
+                    (d_state["rating"] - r_state["rating"]) / 400.0
+                )
+            )
+            result_radiant = 1.0 if match["radiant_win"] else 0.0
+            change = 24.0 * (result_radiant - expected_radiant)
+            deltas[radiant] += change
+            deltas[dire] -= change
+
+        # Apply simultaneous Elo changes and record results only after every
+        # same-timestamp map has been scored, preventing within-timestamp leakage.
+        for team, delta in deltas.items():
+            state[team]["rating"] += delta
+        for match in sorted(time_group, key=lambda row: row["match_id"]):
+            radiant, dire = match["radiant_name"], match["dire_name"]
+            result_radiant = 1.0 if match["radiant_win"] else 0.0
+            state[radiant]["results"].append(result_radiant)
+            state[dire]["results"].append(1.0 - result_radiant)
+            state[radiant]["recent_timestamps"].append(stamp)
+            state[dire]["recent_timestamps"].append(stamp)
+            state[radiant]["total_maps"] += 1
+            state[dire]["total_maps"] += 1
 
     latest_state = {}
     for team, item in state.items():
@@ -294,7 +308,6 @@ def build_walk_forward_features(matches, training_start, training_end):
         }
     rows.sort(key=lambda row: (row["start_time"], row["match_id"]))
     return rows, latest_state, conflicts
-
 
 def _sigmoid(value):
     value = max(-35.0, min(35.0, float(value)))
