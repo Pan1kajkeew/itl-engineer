@@ -163,7 +163,7 @@ def collect_top150_history(
     start_timestamp,
     end_timestamp,
     fetcher=None,
-    pause_seconds=1.2,
+    pause_seconds=2.0,
     sleep_fn=time.sleep,
 ):
     """Fetch one team's match list per Top-150 entry and keep the warm-up window."""
@@ -838,7 +838,7 @@ def main():
     parser.add_argument("--lookback-days", type=int, default=LOOKBACK_DAYS)
     parser.add_argument("--warmup-days", type=int, default=WARMUP_DAYS)
     parser.add_argument("--team-limit", type=int, default=150)
-    parser.add_argument("--pause-seconds", type=float, default=1.2)
+    parser.add_argument("--pause-seconds", type=float, default=2.0)
     args = parser.parse_args()
     report = run_initial_backfill(
         data_dir=args.data_dir,
