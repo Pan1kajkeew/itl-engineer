@@ -48,6 +48,8 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1):
     evidence and must never be treated as pre-match/live information.
     """
     cap = max(0, min(int(limit), 8))
+    if cap == 0:
+        return []
     ordered = sorted(
         [x for x in matches if x.get("match_id") is not None],
         key=lambda x: x.get("start_time") or 0,
