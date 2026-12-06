@@ -135,9 +135,17 @@ def analyze_fixtures(matches, fixtures, captured_at=None, history_source_status=
             "reason": selected.get("reason"),
         }
     elif analysis:
+        candidate_row = next(
+            (row for row in analysis if row.get("candidate_team")),
+            None,
+        )
         overall_decision = {
             "series": "WAIT",
             "recommended_team": None,
+            "candidate_team": candidate_row.get("candidate_team") if candidate_row else None,
+            "candidate_opponent": candidate_row.get("opponent") if candidate_row else None,
+            "candidate_fixture_id": candidate_row.get("fixture_id") if candidate_row else None,
+            "candidate_market_label": candidate_row.get("market_label") if candidate_row else None,
             "market": "series_winner",
             "fixture_id": None,
             "reason": "Нет серии, прошедшей все условия направленного сигнала; смотри blocker по каждой серии.",
