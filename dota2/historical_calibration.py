@@ -884,7 +884,7 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
         "teams": team_rows,
     }
 
-def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top_teams=None):
+def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top_teams=None, history_complete=True):
     """Train on older data, calibrate on the next block, and test on the newest block."""
     now_dt = parse_time(now) if now is not None else _utc_now()
     if now_dt is None:
@@ -918,6 +918,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
         "model_status": "INSUFFICIENT_SAMPLE",
         "numeric_probabilities_allowed": False,
         "quality_gates": {
+            "history_complete_required": True,
             "minimum_total_samples": MIN_TOTAL_SAMPLES,
             "minimum_calibration_samples": MIN_CALIBRATION_SAMPLES,
             "minimum_test_samples": MIN_TEST_SAMPLES,
@@ -1012,6 +1013,11 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
             "absolute_limit": gates["calibration_intercept_absolute_max"],
             "passed": abs(intercept) <= gates["calibration_intercept_absolute_max"],
         },
+        "history_completeness": {
+            "value": bool(history_complete),
+            "limit": True,
+            "passed": bool(history_complete),
+        },
     }
     failed_quality_gates = [
         name for name, check in quality_checks.items() if not check["passed"]
@@ -1049,6 +1055,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
             for name in failed_quality_gates
         ]
     )
+    report["history_complete"] = bool(history_complete)
     report["model"] = {
         "base_weights": [round(x, 12) for x in model_weights],
         "platt_weights": [round(x, 12) for x in platt_weights],
@@ -1072,7 +1079,11 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
 
 def predict_map_probability(model_report, team_radiant, team_dire):
     """Return a calibrated Radiant win estimate only after all quality gates pass."""
-    if not isinstance(model_report, dict) or model_report.get("model_status") != "CALIBRATED":
+    if (
+        not isinstance(model_report, dict)
+        or model_report.get("model_status") != "CALIBRATED"
+        or model_report.get("numeric_probabilities_allowed") is not True
+    ):
         return {"status": "WAIT_MODEL_NOT_CALIBRATED", "probability": None}
     model = model_report.get("model") or {}
     weights = model.get("base_weights") or []
