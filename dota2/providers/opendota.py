@@ -26,6 +26,13 @@ def fetch_pro_matches(limit: int = 1000) -> dict:
     return {"source": "OpenDotaProMatches", "status": "OK", "matches": payload, "meta": meta}
 
 
+def fetch_teams() -> dict:
+    payload, meta = get_json(_url("/teams"))
+    if not isinstance(payload, list):
+        return {"source": "OpenDotaTeams", "status": meta["status"], "teams": [], "meta": meta}
+    return {"source": "OpenDotaTeams", "status": "OK", "teams": payload, "meta": meta}
+
+
 def fetch_live() -> dict:
     payload, meta = get_json(_url("/live"))
     if not isinstance(payload, list):
@@ -40,7 +47,7 @@ def fetch_match_details(match_id) -> dict:
     return {"source": "OpenDotaMatchDetails", "status": "OK", "match": payload, "meta": meta}
 
 
-def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1):
+def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_teams=None):
     """Fetch recent detail rows with coverage across the configured tracked teams.
 
     One latest map per tracked team is selected first, then remaining slots are
@@ -58,7 +65,14 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1):
     selected = []
     selected_ids = set()
 
-    for tracked in tracked_team_names():
+    priority = []
+    for name in priority_teams or []:
+        normalized = canonical_team(name)
+        if normalized and normalized not in priority:
+            priority.append(normalized)
+    priority.extend(name for name in tracked_team_names() if name not in priority)
+
+    for tracked in priority:
         for row in ordered:
             match_id = str(row.get("match_id"))
             if match_id in selected_ids:
