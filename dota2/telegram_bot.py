@@ -255,12 +255,13 @@ def _send_status(chat_id):
             ),
             None,
         )
-    candidate = (fixture_row or {}).get("candidate_team")
+    candidate = (fixture_row or {}).get("candidate_team") or decision.get("candidate_team")
     blockers = (fixture_row or {}).get("blockers") or []
     if series_decision == "BET" and series_pick:
         series_line = f"🎯 СЕРИЯ: BET — {series_pick} — {(fixture_row or {}).get('market_label') or series_market}"
     elif candidate:
-        series_line = f"🟡 СЕРИЯ: WAIT — предварительный кандидат: {candidate}"
+        candidate_market = (fixture_row or {}).get("market_label") or decision.get("candidate_market_label") or "победитель серии"
+        series_line = f"🟡 СЕРИЯ: WAIT — предварительный кандидат: {candidate} · {candidate_market}"
     else:
         series_line = "⏸ СЕРИЯ: WAIT — подтверждённой команды для сигнала пока нет"
     map_decision = decision.get("current_map") or "WAIT"
