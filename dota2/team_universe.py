@@ -68,6 +68,24 @@ def normalize_top_teams(payload, limit: int = DEFAULT_LIMIT, now=None) -> list[d
     return rows
 
 
+def select_rotating_detail_teams(teams, cursor: int = 0, limit: int = 3) -> tuple[list[str], int]:
+    """Select active Top-150 teams fairly for the rate-limited match-detail queue."""
+    candidates = [
+        str(row.get("name") or "").strip()
+        for row in (teams if isinstance(teams, list) else [])
+        if isinstance(row, dict)
+        and row.get("activity_status") == "ACTIVE"
+        and str(row.get("name") or "").strip()
+    ]
+    if not candidates or int(limit) <= 0:
+        return [], 0
+    start = int(cursor or 0) % len(candidates)
+    count = min(int(limit), len(candidates))
+    selected = [candidates[(start + offset) % len(candidates)] for offset in range(count)]
+    next_cursor = (start + count) % len(candidates)
+    return selected, next_cursor
+
+
 def refresh_top_teams(store, now=None, fetcher=None, limit: int = DEFAULT_LIMIT) -> dict:
     """Refresh the Top 150 at most twice daily; fall back to last good cache on failure."""
     now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
