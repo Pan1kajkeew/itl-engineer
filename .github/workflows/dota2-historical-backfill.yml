@@ -11,6 +11,7 @@ on:
     paths:
       - "dota2/historical_calibration.py"
       - "dota2/providers/opendota.py"
+      - "dota2/providers/http.py"
       - ".github/workflows/dota2-historical-backfill.yml"
 
 permissions:
