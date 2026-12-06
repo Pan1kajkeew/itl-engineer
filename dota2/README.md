@@ -229,3 +229,6 @@ Bookmaker data remains outside training and calibration.
 ## Active Top-150 roster selection
 
 The operational Top-150 directory is ranked by OpenDota rating **after** filtering to teams whose `last_match_time` is within the 180-day activity window. Duplicate display identities are collapsed, preferring the most recently active OpenDota team ID. If fewer than 150 teams qualify, the directory reports the actual smaller count instead of filling the list with inactive historical teams. The archived all-time `/teams` ranking is not treated as an active opponent universe.
+
+
+The five-minute GitHub runner compares its restored calibration report with the newest `dota2-historical-calibration` Actions artifact. A newer archived historical fit replaces an older runtime copy; a newer runtime incremental refit is never rolled back to an older archive. The report stores the source artifact ID and creation timestamp to avoid repeatedly downloading the same artifact.
