@@ -45,8 +45,10 @@ class DirectionalDecisionTests(unittest.TestCase):
             history_source_status="OK",
         )
         pick = result["fixture_lean"][0]
-        self.assertEqual(pick["decision"], "BET")
-        self.assertEqual(pick["recommended_team"], "Team Yandex")
+        self.assertEqual(pick["decision"], "WAIT")
+        self.assertEqual(pick["candidate_team"], "Team Yandex")
+        self.assertIsNone(pick["recommended_team"])
+        self.assertFalse(pick["bet_allowed"])
         self.assertEqual(pick["market"], "series_winner")
         self.assertEqual(pick["market_label"], "победитель серии BO3")
         self.assertGreaterEqual(len(pick["evidence"]), 2)
@@ -84,8 +86,9 @@ class DirectionalDecisionTests(unittest.TestCase):
             captured_at=self.captured,
             history_source_status="OK",
         )
-        self.assertEqual(result["decision"]["series"], "BET")
-        self.assertEqual(result["decision"]["recommended_team"], "Team Yandex")
+        self.assertEqual(result["decision"]["series"], "WAIT")
+        self.assertEqual(result["decision"]["candidate_team"], "Team Yandex")
+        self.assertIsNone(result["decision"]["recommended_team"])
         self.assertEqual(result["map_decision"]["decision"], "WAIT")
         self.assertIsNone(result["map_decision"]["recommended_team"])
 
