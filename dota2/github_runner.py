@@ -487,7 +487,7 @@ def _send_live_observations(snapshot: dict, store: Store) -> int:
             f"📡 Обновление источника: {payload['source_updated_at'] or 'unknown'}\n"
             f"🧮 Возраст данных: {payload['data_age_seconds']} сек\n"
             f"📍 Точная контрольная точка: {exact_checkpoint if exact_checkpoint is not None else 'не совпала'}\n"
-            🟡 OBSERVATION ONLY: отдельный live rule engine выдаёт BET только с конкретной командой после подтверждения
+            "🟡 OBSERVATION ONLY: отдельный live rule engine выдаёт BET только с конкретной командой после подтверждения"
         )
         if _deliver(path, caption):
             store.mark_event_once(key, now.isoformat())
