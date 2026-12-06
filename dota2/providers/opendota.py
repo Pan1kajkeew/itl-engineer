@@ -33,6 +33,34 @@ def fetch_teams() -> dict:
     return {"source": "OpenDotaTeams", "status": "OK", "teams": payload, "meta": meta}
 
 
+
+def fetch_team_matches(team_id) -> dict:
+    """Fetch the public OpenDota history for one professional team."""
+    try:
+        normalized_id = int(team_id)
+    except (TypeError, ValueError):
+        return {
+            "source": "OpenDotaTeamMatches",
+            "status": "ERROR",
+            "matches": [],
+            "meta": {"error": "INVALID_TEAM_ID"},
+        }
+    payload, meta = get_json(_url(f"/teams/{normalized_id}/matches"))
+    if not isinstance(payload, list):
+        return {
+            "source": "OpenDotaTeamMatches",
+            "status": meta["status"],
+            "matches": [],
+            "meta": meta,
+        }
+    return {
+        "source": "OpenDotaTeamMatches",
+        "status": "OK",
+        "matches": payload,
+        "meta": meta,
+    }
+
+
 def fetch_live() -> dict:
     payload, meta = get_json(_url("/live"))
     if not isinstance(payload, list):
