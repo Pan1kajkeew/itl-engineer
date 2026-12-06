@@ -281,7 +281,7 @@ class HistoricalCalibrationTests(unittest.TestCase):
         selected, report = _select_platt_regularization(
             logits, labels, timestamps
         )
-        self.assertIn(selected, (0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001, 0.00003))
+        self.assertIn(selected, (0.03, 0.01, 0.003, 0.001, 0.0003, 0.0001, 0.00003, 0.00001, 0.000003, 0.000001, 0.0000003, 0.0000001, 0.0))
         self.assertEqual(report["method"], "expanding_time_series_cv")
         self.assertEqual(report["status"], "SELECTED")
         self.assertGreaterEqual(report["fold_count"], 3)

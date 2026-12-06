@@ -49,7 +49,7 @@ jobs:
             --lookback-days 365 \
             --warmup-days 180 \
             --team-limit 150 \
-            --max-pages 200 \
+            --max-pages 400 \
             --pause-seconds 1.2
 
       - name: Print compact calibration summary
@@ -82,6 +82,8 @@ jobs:
               "history_complete": report.get("history_complete"),
               "history_stop_reason": dataset.get("stop_reason"),
               "history_completeness_gate": history_gate,
+              "calibration_selection": report.get("calibration_selection"),
+              "holdout_calibration_diagnostic": (report.get("metrics", {}).get("holdout_calibration_diagnostic") or {}),
               "holdout_metrics": metrics,
               "failed_quality_gates": report.get("failed_quality_gates"),
               "blockers": report.get("blockers"),
