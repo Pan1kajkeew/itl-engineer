@@ -15,6 +15,7 @@ from dota2.historical_calibration import (
     collect_paginated_pro_history,
     build_history_team_universe,
     merge_history_and_official_teams,
+    run_initial_backfill,
     normalize_pro_match,
     normalize_team_match,
     predict_map_probability,
@@ -217,6 +218,7 @@ class HistoricalCalibrationTests(unittest.TestCase):
             report_path.parent.mkdir(parents=True)
             import gzip
             import json
+import inspect
             dataset = {
                 "warmup_start_utc": (now - timedelta(days=545)).isoformat(),
                 "lookback_days": 365,
@@ -530,6 +532,13 @@ class HistoricalCalibrationTests(unittest.TestCase):
         )
         self.assertFalse(result["history_complete"])
         self.assertEqual(result["stop_reason"], "EMPTY_PAGE_BEFORE_DATE_BOUNDARY")
+
+
+    def test_default_history_backfill_page_limit_is_400(self):
+        self.assertEqual(
+            inspect.signature(run_initial_backfill).parameters["max_pages"].default,
+            400,
+        )
 
 
 if __name__ == "__main__":
