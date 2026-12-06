@@ -224,3 +224,8 @@ Platt regularization is selected using expanding chronological folds inside the 
 `CALIBRATED` applies only to the pooled **single-map Radiant/Dire baseline** after all global holdout gates pass. It does not certify 150 independent team models, series BO3/BO5 probabilities, draft predictions, or live in-game probabilities. Those require separate, correctly mapped historical labels and features. Teams with insufficient holdout history remain `INSUFFICIENT_TEAM_HOLDOUT` or `NO_HOLDOUT_OBSERVATIONS` and must not be presented as individually calibrated.
 
 Bookmaker data remains outside training and calibration.
+
+
+## Active Top-150 roster selection
+
+The operational Top-150 directory is ranked by OpenDota rating **after** filtering to teams whose `last_match_time` is within the 180-day activity window. Duplicate display identities are collapsed, preferring the most recently active OpenDota team ID. If fewer than 150 teams qualify, the directory reports the actual smaller count instead of filling the list with inactive historical teams. The archived all-time `/teams` ranking is not treated as an active opponent universe.
