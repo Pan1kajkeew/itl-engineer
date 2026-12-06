@@ -148,8 +148,17 @@ class SnapshotCollector:
                 key: value for key, value in team_universe.items() if key != "teams"
             },
             "bookmaker_data_used": False,
+            "market_benchmark": {
+                "enabled": False,
+                "providers": ["BetBoom", "PARI"],
+                "role": "EXTERNAL_BENCHMARK_ONLY",
+                "used_by_model": False,
+                "reason": "No authorized odds provider or exact market mapping is configured yet.",
+            },
             "source_policy": {
-                "bookmaker_sources_allowed": False,
+                "bookmaker_sources_allowed": True,
+                "bookmaker_model_inputs_allowed": False,
+                "bookmaker_benchmark_allowed": True,
                 "sources": ["OpenDotaProMatches", "OpenDotaLive", "OpenDotaMatchDetails", "PandaScoreFixturesOnly"],
                 "future_schedule_policy": "PandaScore fixtures and user-supplied UTC fixtures; PandaScore is not a map-statistics or prediction source.",
             },
