@@ -233,6 +233,228 @@ def collect_top150_history(
     }
 
 
+
+def collect_paginated_pro_history(
+    start_timestamp,
+    end_timestamp,
+    page_fetcher=None,
+    max_pages=200,
+    pause_seconds=1.2,
+    sleep_fn=time.sleep,
+    page_size=100,
+):
+    """Walk the official OpenDota /proMatches cursor to collect a complete date window."""
+    page_fetcher = page_fetcher or fetch_pro_matches_page
+    normalized_rows = []
+    errors = []
+    raw_count = 0
+    page_count = 0
+    cursor = None
+    seen_cursors = set()
+    reached_time_boundary = False
+    stop_reason = "MAX_PAGES_REACHED"
+
+    for page_index in range(max(1, int(max_pages))):
+        try:
+            response = page_fetcher(cursor)
+        except Exception as exc:
+            response = {"status": "ERROR", "matches": [], "meta": {"error": type(exc).__name__}}
+
+        if isinstance(response, list):
+            source_rows, status = response, "OK"
+            meta = {}
+        elif isinstance(response, dict):
+            source_rows = response.get("matches") or []
+            status = response.get("status", "UNKNOWN")
+            meta = response.get("meta") or {}
+        else:
+            source_rows, status, meta = [], "INVALID_RESPONSE", {}
+
+        page_count += 1
+        if status != "OK" or not isinstance(source_rows, list):
+            errors.append({
+                "page": page_index + 1,
+                "cursor": cursor,
+                "status": status,
+                "meta": meta,
+            })
+            stop_reason = "UPSTREAM_ERROR"
+            break
+
+        raw_count += len(source_rows)
+        page_timestamps = []
+        numeric_ids = []
+        for raw in source_rows:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                stamp = int(raw.get("start_time"))
+            except (TypeError, ValueError):
+                stamp = None
+            if stamp is not None:
+                page_timestamps.append(stamp)
+            try:
+                numeric_ids.append(int(raw.get("match_id")))
+            except (TypeError, ValueError):
+                pass
+
+            normalized = normalize_pro_match(raw)
+            if normalized and start_timestamp <= normalized["start_time"] <= end_timestamp:
+                normalized_rows.append(normalized)
+
+        if not source_rows:
+            reached_time_boundary = True
+            stop_reason = "EMPTY_PAGE"
+            break
+
+        # The API orders rows by descending match_id. Continue until the entire
+        # fetched page is older than the warm-up boundary; do not stop at the
+        # first row that happens to cross the date boundary.
+        if page_timestamps and max(page_timestamps) < int(start_timestamp):
+            reached_time_boundary = True
+            stop_reason = "DATE_WINDOW_COMPLETE"
+            break
+
+        if len(source_rows) < int(page_size):
+            reached_time_boundary = True
+            stop_reason = "SHORT_FINAL_PAGE"
+            break
+
+        if not numeric_ids:
+            errors.append({
+                "page": page_index + 1,
+                "cursor": cursor,
+                "status": "INVALID_MATCH_ID",
+                "meta": {},
+            })
+            stop_reason = "INVALID_CURSOR"
+            break
+
+        next_cursor = min(numeric_ids)
+        if next_cursor in seen_cursors or (cursor is not None and next_cursor >= int(cursor)):
+            errors.append({
+                "page": page_index + 1,
+                "cursor": cursor,
+                "status": "NON_DECREASING_CURSOR",
+                "next_cursor": next_cursor,
+            })
+            stop_reason = "INVALID_CURSOR"
+            break
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+
+        if page_index + 1 < max(1, int(max_pages)) and pause_seconds > 0:
+            sleep_fn(max(0.0, float(pause_seconds)))
+
+    unique, conflict_count = deduplicate_matches(normalized_rows)
+    return {
+        "matches": unique,
+        "pages_requested": page_count,
+        "raw_pro_match_rows": raw_count,
+        "unique_map_count": len(unique),
+        "conflicting_match_ids_dropped": conflict_count,
+        "errors": errors[:30],
+        "history_complete": reached_time_boundary,
+        "stop_reason": stop_reason,
+        "last_cursor": cursor,
+    }
+
+
+def build_history_team_universe(
+    matches,
+    latest_team_state,
+    now,
+    lookback_start_timestamp,
+    limit=150,
+    recent_days=365,
+    active_days=180,
+):
+    """Rank unique teams discovered in pro-match history, not only /teams directory rows."""
+    now_dt = parse_time(now) if now is not None else _utc_now()
+    if now_dt is None:
+        now_dt = _utc_now()
+    now_ts = int(now_dt.timestamp())
+    recent_cutoff = now_ts - int(recent_days) * 86400
+    active_cutoff = now_ts - int(active_days) * 86400
+    aggregates = {}
+
+    for match in matches if isinstance(matches, list) else []:
+        try:
+            stamp = int(match.get("start_time") or 0)
+        except (TypeError, ValueError):
+            continue
+        if stamp < recent_cutoff or stamp > now_ts:
+            continue
+        radiant = _team_name(match.get("radiant_name"))
+        dire = _team_name(match.get("dire_name"))
+        radiant_win = _as_bool(match.get("radiant_win"))
+        if not radiant or not dire or radiant.casefold() == dire.casefold() or radiant_win is None:
+            continue
+
+        for side, name in (("radiant", radiant), ("dire", dire)):
+            key = name.casefold()
+            item = aggregates.setdefault(key, {
+                "name": name,
+                "team_id": None,
+                "last_match_time": 0,
+                "history_maps_lookback": 0,
+                "maps_in_recent_window": 0,
+                "wins_in_recent_window": 0,
+                "losses_in_recent_window": 0,
+            })
+            if stamp >= item["last_match_time"]:
+                item["last_match_time"] = stamp
+                team_id = match.get(f"{side}_team_id")
+                if team_id not in (None, "", 0, "0"):
+                    item["team_id"] = str(team_id)
+                item["name"] = name
+            item["maps_in_recent_window"] += 1
+            if stamp >= int(lookback_start_timestamp):
+                item["history_maps_lookback"] += 1
+            won = radiant_win if side == "radiant" else not radiant_win
+            if won:
+                item["wins_in_recent_window"] += 1
+            else:
+                item["losses_in_recent_window"] += 1
+
+    latest_team_state = latest_team_state if isinstance(latest_team_state, dict) else {}
+    rows = []
+    for key, item in aggregates.items():
+        name = _team_name(item["name"])
+        state = latest_team_state.get(name) or latest_team_state.get(item["name"]) or {}
+        last_match = int(item["last_match_time"])
+        age_days = max(0.0, (now_ts - last_match) / 86400)
+        rows.append({
+            "team_id": item["team_id"],
+            "name": name,
+            "tag": None,
+            "rating": float(state.get("rating") or 1500.0),
+            "wins": int(item["wins_in_recent_window"]),
+            "losses": int(item["losses_in_recent_window"]),
+            "last_match_time": last_match,
+            "activity_age_days": round(age_days, 2),
+            "activity_status": "ACTIVE" if last_match >= active_cutoff else "RECENT_365D",
+            "history_maps_lookback": int(item["history_maps_lookback"]),
+            "maps_in_recent_window": int(item["maps_in_recent_window"]),
+            "recent_form": state.get("recent_form"),
+            "maps_last_90d": int(state.get("maps_last_90d") or 0),
+            "rating_source": "walk_forward_elo_from_opendota_pro_matches",
+            "source": "OpenDotaProMatchesHistory",
+        })
+
+    rows.sort(
+        key=lambda row: (
+            -row["rating"],
+            -row["history_maps_lookback"],
+            -row["last_match_time"],
+            row["name"].casefold(),
+        )
+    )
+    selected = rows[:max(1, int(limit))]
+    for rank, row in enumerate(selected, start=1):
+        row["rank"] = rank
+    return selected
+
 def _feature_state():
     return {
         "rating": 1500.0,
