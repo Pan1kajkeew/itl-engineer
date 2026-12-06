@@ -232,3 +232,8 @@ The operational Top-150 directory is ranked by OpenDota rating **after** filteri
 
 
 The five-minute GitHub runner compares its restored calibration report with the newest `dota2-historical-calibration` Actions artifact. A newer archived historical fit replaces an older runtime copy; a newer runtime incremental refit is never rolled back to an older archive. The report stores the source artifact ID and creation timestamp to avoid repeatedly downloading the same artifact.
+
+
+## Calibrated pre-match map baseline output
+
+The collector exposes `map_probability_forecasts` only for an OpenDota live record with an exact `match_id`, confirmed Radiant/Dire team names, fresh source age within the configured limit, and sufficient history for both teams. The output is a **pre-match team-form baseline**, not a live in-game probability: it does not use the current draft, kill score, net worth, game clock, or other in-game state. It is context only (`decision=WAIT`, `bet_allowed=false`). A separate validated live-state model is still required before in-play probability or a live `BET` signal can be enabled. Series BO3/BO5 forecasts also remain uncalibrated and are not derived from map probabilities.
