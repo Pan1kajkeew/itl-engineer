@@ -65,10 +65,14 @@ def normalize_team_match(row, tracked_team):
     tracked = _team_name(tracked_team)
     if match_id is None or start_time is None or radiant is None or radiant_win is None:
         return None
-    try:
-        start_time = int(start_time)
-    except (TypeError, ValueError):
-        return None
+    parsed_start = parse_time(start_time)
+    if parsed_start is not None:
+        start_time = int(parsed_start.timestamp())
+    else:
+        try:
+            start_time = int(start_time)
+        except (TypeError, ValueError):
+            return None
     if not tracked or not opponent or tracked.casefold() == opponent.casefold():
         return None
     radiant_name, dire_name = (tracked, opponent) if radiant else (opponent, tracked)
@@ -659,7 +663,13 @@ def run_initial_backfill(
     raw_teams = response.get("teams") if isinstance(response, dict) else None
     teams = normalize_top_teams(raw_teams, limit=team_limit, now=now_dt)
     if not teams:
-        raise RuntimeError("OpenDota /teams returned no valid rated teams")
+        meta = response.get("meta", {}) if isinstance(response, dict) else {}
+        status = response.get("status", "INVALID_RESPONSE") if isinstance(response, dict) else "INVALID_RESPONSE"
+        raise RuntimeError(
+            "OpenDota /teams returned no valid rated teams "
+            f"(status={status}, http_status={meta.get('http_status')}, "
+            f"error={meta.get('error')}, payload_type={type(raw_teams).__name__})"
+        )
     set_dynamic_teams(teams)
 
     collected = collect_top150_history(
