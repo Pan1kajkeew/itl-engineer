@@ -213,3 +213,14 @@ Form_A = (Σ w_i·y_i + α·μ) / (Σ w_i + α), где w_i = exp(-ln(2)·age_i/
 Только после калибровки модельной вероятности можно рассчитывать edge = P_model - P_market и EV = P_model·odds - 1. Сам коэффициент и очищенная рыночная вероятность никогда не передаются в модель.
 
 Сейчас сравнение цен реализовано как чистая функция и протестировано; источник котировок не подключён. API-Sport документирует поля oddsBk.pari и oddsBk.betboom, но это агрегатор, а не официальный API букмекеров. Перед подключением требуется проверить наличие Dota 2 рынков, тариф, задержку/время обновления, права использования и возможность точной привязки к series/map ID. При отсутствии этих условий цены вводятся вручную для benchmark или остаются UNKNOWN.
+
+
+## Calibration audit and per-team coverage
+
+The map-winner baseline is one pooled model trained across the available Top-150 team universe; it is **not 150 separately fitted team models**. Each current Top-150 team is listed in `team_coverage` with its lookback history count, final holdout appearances, and a per-team diagnostic when at least 30 holdout maps exist. This threshold only enables a diagnostic; it does not create an individual team calibrator or guarantee team-level reliability.
+
+Platt regularization is selected using expanding chronological folds inside the calibration window. The final holdout is not used to select the regularization parameter. The holdout calibration slope/intercept diagnostic is unregularized: regularizing this diagnostic would bias its slope toward 1 and could conceal under/over-confidence.
+
+`CALIBRATED` applies only to the pooled **single-map Radiant/Dire baseline** after all global holdout gates pass. It does not certify 150 independent team models, series BO3/BO5 probabilities, draft predictions, or live in-game probabilities. Those require separate, correctly mapped historical labels and features. Teams with insufficient holdout history remain `INSUFFICIENT_TEAM_HOLDOUT` or `NO_HOLDOUT_OBSERVATIONS` and must not be presented as individually calibrated.
+
+Bookmaker data remains outside training and calibration.
