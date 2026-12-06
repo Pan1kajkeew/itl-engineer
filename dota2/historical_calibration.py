@@ -1270,46 +1270,12 @@ def run_initial_backfill(
         limit=team_limit,
     )
 
-    # Include currently listed teams even when their pro-match page is missing
-    # a named match row; they remain explicitly zero-history in team diagnostics.
-    by_name = {
-        str(_team_name(row.get("name")) or "").casefold(): row
-        for row in history_teams
-        if row.get("name")
-    }
-    for official in official_teams:
-        name = _team_name(official.get("name"))
-        if not name:
-            continue
-        key = name.casefold()
-        if key in by_name:
-            by_name[key]["opendota_rating"] = official.get("rating")
-            by_name[key]["opendota_team_id"] = str(official.get("team_id") or "")
-            continue
-        row = dict(official)
-        row.update({
-            "rating_source": "OpenDotaTeams",
-            "history_maps_lookback": 0,
-            "maps_in_recent_window": 0,
-            "recent_form": None,
-            "maps_last_90d": 0,
-            "activity_age_days": None,
-            "activity_status": "ACTIVE",
-        })
-        by_name[key] = row
-
-    teams = list(by_name.values())
-    teams.sort(
-        key=lambda row: (
-            -float(row.get("rating") or 0.0),
-            -int(row.get("history_maps_lookback") or 0),
-            -int(row.get("last_match_time") or 0),
-            str(row.get("name") or "").casefold(),
-        )
+    # Include current directory identities, but keep their absent history explicit.
+    teams = merge_history_and_official_teams(
+        history_teams,
+        official_teams=official_teams,
+        limit=team_limit,
     )
-    teams = teams[:max(1, int(team_limit))]
-    for rank, row in enumerate(teams, start=1):
-        row["rank"] = rank
 
     if not teams:
         raise RuntimeError("No identifiable teams were found in the paginated pro-match history.")
@@ -1329,6 +1295,7 @@ def run_initial_backfill(
         "ranking_method": "walk_forward_elo_from_paginated_professional_match_history",
         "lookback_days": int(lookback_days),
         "warmup_days": int(warmup_days),
+        "team_limit": int(team_limit),
         "history_complete": bool(collected.get("history_complete")),
         "history_stop_reason": collected.get("stop_reason"),
         "training_start_utc": training_start.isoformat(),
