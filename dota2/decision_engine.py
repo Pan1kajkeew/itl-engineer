@@ -1,0 +1,254 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from .identity import canonical_team
+from .quality import parse_time
+
+
+MIN_TEAM_MAPS = 6
+MIN_ELO_EDGE = 45.0
+MIN_FORM_EDGE = 0.25
+MIN_H2H_MAPS = 2
+
+
+def _name(value):
+    return canonical_team(value) or " ".join(
+        str(value or "").casefold().replace("_", " ").split()
+    )
+
+
+def _result_for_team(match, team_name):
+    radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
+    dire = _name(match.get("dire_name") or match.get("dire_team"))
+    won = match.get("radiant_win")
+    if not isinstance(won, bool):
+        return None
+    target = _name(team_name)
+    if radiant == target:
+        return won
+    if dire == target:
+        return not won
+    return None
+
+
+def _head_to_head(matches, team_a, team_b):
+    pair = {_name(team_a), _name(team_b)}
+    rows = []
+    for match in matches:
+        radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
+        dire = _name(match.get("dire_name") or match.get("dire_team"))
+        if {radiant, dire} != pair or not isinstance(match.get("radiant_win"), bool):
+            continue
+        outcome = _result_for_team(match, team_a)
+        if outcome is not None:
+            rows.append((match.get("start_time") or 0, outcome, match.get("match_id")))
+    rows.sort(key=lambda row: row[0], reverse=True)
+    return rows[:10]
+
+
+def _market_label(series_format):
+    fmt = str(series_format or "UNKNOWN").upper()
+    return f"победитель серии {fmt}" if fmt in {"BO1", "BO3", "BO5"} else "победитель серии"
+
+
+def assess_series_fixture(
+    fixture: dict,
+    matches: list[dict],
+    form: dict,
+    elo: dict,
+    captured_at: str | None,
+    history_source_status: str = "OK",
+    schedule_source_status: str = "OK",
+) -> dict:
+    teams = fixture.get("teams") or []
+    fixture_id = fixture.get("id")
+    fmt = str(fixture.get("series_format") or "UNKNOWN").upper()
+    base = {
+        "fixture_id": fixture_id,
+        "teams": teams,
+        "series_format": fmt,
+        "scheduled_start_utc": fixture.get("scheduled_start_utc"),
+        "decision": "WAIT",
+        "market": "series_winner",
+        "market_label": _market_label(fmt),
+        "recommended_team": None,
+        "candidate_team": None,
+        "opponent": None,
+        "confidence": "UNASSESSED",
+        "model_status": "NOT_CALIBRATED",
+        "numeric_probability": None,
+        "is_calibrated_probability": False,
+        "evidence": [],
+        "blockers": [],
+    }
+
+    if len(teams) != 2 or not all(teams):
+        base["decision"] = "PASS"
+        base["blockers"].append("Не подтверждены обе команды серии.")
+        return base
+
+    team_a, team_b = (_name(teams[0]), _name(teams[1]))
+    base["teams"] = [team_a, team_b]
+    status = str(fixture.get("status") or "").lower()
+    if status != "not_started":
+        base["blockers"].append(
+            f"Серия не находится в подтверждённом предматчевом статусе: {status or 'UNKNOWN'}."
+        )
+        return base
+
+    if fmt not in {"BO1", "BO3", "BO5"}:
+        base["blockers"].append("Формат серии не подтверждён.")
+        return base
+
+    if history_source_status != "OK":
+        base["decision"] = "PASS"
+        base["blockers"].append(
+            f"История OpenDota недоступна или неполна: {history_source_status}."
+        )
+        return base
+
+    if schedule_source_status != "OK":
+        base["blockers"].append(
+            f"Расписание не прошло проверку обоих endpoints: {schedule_source_status}."
+        )
+        return base
+
+    captured_dt = parse_time(captured_at)
+    start_dt = parse_time(fixture.get("scheduled_start_utc"))
+    if captured_dt is None or start_dt is None:
+        base["blockers"].append("Не подтверждено UTC-время снимка или начала серии.")
+        return base
+    if start_dt <= captured_dt:
+        base["blockers"].append(
+            "Плановое начало уже наступило, но fixture всё ещё not_started; требуется перепроверка статуса."
+        )
+        return base
+
+    if fixture.get("verification") == "USER_PROVIDED_LINK_NOT_FETCHED_BY_BOT":
+        base["blockers"].append("Пользовательское расписание ещё не подтверждено источником.")
+        return base
+
+    form_a = form.get(team_a) or {}
+    form_b = form.get(team_b) or {}
+    elo_a = elo.get(team_a) or {}
+    elo_b = elo.get(team_b) or {}
+    games_a = int(form_a.get("games") or 0)
+    games_b = int(form_b.get("games") or 0)
+    elo_games_a = int(elo_a.get("matches_in_sample") or 0)
+    elo_games_b = int(elo_b.get("matches_in_sample") or 0)
+
+    base["sample"] = {
+        team_a: {"form_maps": games_a, "elo_maps": elo_games_a},
+        team_b: {"form_maps": games_b, "elo_maps": elo_games_b},
+    }
+    if min(games_a, games_b, elo_games_a, elo_games_b) < MIN_TEAM_MAPS:
+        base["blockers"].append(
+            f"Недостаточная сопоставимая выборка: нужно минимум {MIN_TEAM_MAPS} карт на каждую команду."
+        )
+        return base
+
+    rating_a = elo_a.get("rating")
+    rating_b = elo_b.get("rating")
+    rate_a = form_a.get("win_rate")
+    rate_b = form_b.get("win_rate")
+    if not all(isinstance(x, (int, float)) for x in (rating_a, rating_b, rate_a, rate_b)):
+        base["blockers"].append("Не хватает числовых описательных данных Elo или формы.")
+        return base
+
+    elo_delta = float(rating_a) - float(rating_b)
+    form_delta = float(rate_a) - float(rate_b)
+    signals = []
+
+    if abs(elo_delta) >= MIN_ELO_EDGE:
+        signals.append({
+            "feature": "descriptive_elo",
+            "team": team_a if elo_delta > 0 else team_b,
+            "summary": (
+                f"Elo: {team_a} {float(rating_a):.1f} — "
+                f"{team_b} {float(rating_b):.1f}; разница {abs(elo_delta):.1f}."
+            ),
+        })
+    else:
+        base["evidence"].append(
+            f"Elo не показывает достаточного разрыва: {abs(elo_delta):.1f}."
+        )
+
+    if abs(form_delta) >= MIN_FORM_EDGE:
+        wins_a = int(form_a.get("wins") or 0)
+        wins_b = int(form_b.get("wins") or 0)
+        signals.append({
+            "feature": "recent_map_form",
+            "team": team_a if form_delta > 0 else team_b,
+            "summary": (
+                f"Форма по последним картам: {team_a} {wins_a}/{games_a}; "
+                f"{team_b} {wins_b}/{games_b}."
+            ),
+        })
+    else:
+        base["evidence"].append(
+            f"Недостаточное расхождение формы: {team_a} {float(rate_a):.2f}; "
+            f"{team_b} {float(rate_b):.2f}."
+        )
+
+    h2h = _head_to_head(matches, team_a, team_b)
+    if len(h2h) >= MIN_H2H_MAPS:
+        h2h_wins = sum(1 for _, won, _ in h2h if won)
+        h2h_rate = h2h_wins / len(h2h)
+        if h2h_rate >= 0.67 or h2h_rate <= 0.33:
+            signals.append({
+                "feature": "head_to_head",
+                "team": team_a if h2h_rate >= 0.67 else team_b,
+                "summary": (
+                    f"Личные карты: {team_a} {h2h_wins}/{len(h2h)} "
+                    f"против {team_b}."
+                ),
+            })
+        else:
+            base["evidence"].append(
+                f"Личные карты не дают устойчивого перевеса: {team_a} {h2h_wins}/{len(h2h)}."
+            )
+    else:
+        base["evidence"].append("Личных карт недостаточно для отдельного вывода.")
+
+    support_a = sum(1 for signal in signals if signal["team"] == team_a)
+    support_b = sum(1 for signal in signals if signal["team"] == team_b)
+    base["evidence"] = [signal["summary"] for signal in signals] + base["evidence"]
+
+    if support_a >= 2 and support_b == 0:
+        candidate = team_a
+    elif support_b >= 2 and support_a == 0:
+        candidate = team_b
+    elif support_a > support_b:
+        candidate = team_a
+    elif support_b > support_a:
+        candidate = team_b
+    else:
+        candidate = None
+
+    base["candidate_team"] = candidate
+    if candidate:
+        base["opponent"] = team_b if candidate == team_a else team_a
+
+    if support_a >= 2 and support_b == 0 or support_b >= 2 and support_a == 0:
+        selected = team_a if support_a >= 2 else team_b
+        base["decision"] = "BET"
+        base["recommended_team"] = selected
+        base["candidate_team"] = selected
+        base["opponent"] = team_b if selected == team_a else team_a
+        base["confidence"] = "HIGH" if max(support_a, support_b) >= 3 and min(games_a, games_b) >= 10 else "MEDIUM"
+        base["reason"] = (
+            f"Направленный игровой сигнал на {selected}: минимум два описательных игровых признака "
+            "согласуются и критического конфликта в доступных данных нет."
+        )
+    else:
+        base["confidence"] = "LOW" if candidate else "NONE"
+        if support_a and support_b:
+            base["blockers"].append("Игровые признаки противоречат друг другу.")
+        elif candidate:
+            base["blockers"].append(
+                f"Преимущество {candidate} подтверждено только одним признаком; нужен второй."
+            )
+        else:
+            base["blockers"].append("Нет устойчивого направленного преимущества.")
+    return base

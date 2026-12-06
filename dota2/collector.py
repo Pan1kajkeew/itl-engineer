@@ -70,7 +70,7 @@ class SnapshotCollector:
         self.output_dir = Path(os.getenv("OUTPUT_DIR", "dota2/output"))
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.stale_after = int(os.getenv("SOURCE_STALE_SECONDS", "60"))
-        self.detail_limit = min(max(int(os.getenv("POSTMATCH_DETAIL_LIMIT", "3")), 0), 5)
+        self.detail_limit = min(max(int(os.getenv("POSTMATCH_DETAIL_LIMIT", "8")), 0), 8)
         self.store = Store()
 
     def build(self):
@@ -99,7 +99,13 @@ class SnapshotCollector:
         fixtures = upcoming_fixtures(hours=72)
         live_links = build_live_map_links(live_games, maps)
         fixture_candidates = build_fixture_map_candidates(fixtures, maps)
-        team_analysis = analyze_fixtures(history, fixtures)
+        team_analysis = analyze_fixtures(
+            history,
+            fixtures,
+            captured_at=captured,
+            history_source_status=pro.get("status", "UNKNOWN"),
+            schedule_source_status=schedule_sync.get("status", "UNKNOWN"),
+        )
 
         detail_payloads = fetch_recent_target_details(history, self.detail_limit) if pro.get("status") == "OK" else []
         details = []
@@ -151,17 +157,18 @@ class SnapshotCollector:
             "forecast": {
                 "model_status": "NOT_CALIBRATED",
                 "numeric_probabilities_emitted": False,
-                "series_forecast": "DESCRIPTIVE_LEAN_ONLY",
-                "map_forecast": "DESCRIPTIVE_LEAN_ONLY",
-                "reason": "Form and Elo are descriptive only; temporal holdout and probability calibration are not complete.",
+                "series_forecast": "DIRECTIONAL_SCREEN_ONLY",
+                "map_forecast": "WAIT_FOR_CONFIRMED_DRAFT",
+                "reason": "Named categorical series signals use aligned descriptive features; map picks require a confirmed map ID and draft. Numeric probabilities remain disabled until temporal validation and calibration.",
             },
             "decision": {
-                "series": "NO_PICK",
-                "current_map": "NO_PICK",
+                **team_analysis.get("decision", {}),
+                "current_map": team_analysis.get("map_decision", {}).get("decision", "WAIT"),
+                "map_recommended_team": team_analysis.get("map_decision", {}).get("recommended_team"),
                 "reason": [
-                    "No calibrated probability model.",
-                    f"Live source must be FRESH and no older than {self.stale_after} seconds.",
-                    "Bookmaker data is intentionally excluded.",
+                    team_analysis.get("decision", {}).get("reason", "No current series recommendation."),
+                    "Live recommendations require FRESH source data no older than 60 seconds.",
+                    "Numeric probabilities are disabled; no bookmaker data is used.",
                 ],
             },
             "data_quality": {

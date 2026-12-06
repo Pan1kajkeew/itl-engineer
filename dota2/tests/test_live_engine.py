@@ -41,12 +41,17 @@ class LiveEngineTests(unittest.TestCase):
     def test_requires_two_fresh_observations_before_candidate(self):
         result = assess_live_game(live_game())
         self.assertEqual(result["status"], "WAIT")
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertEqual(result["candidate_team"], "Team Yandex")
         self.assertIn("observation", result)
 
     def test_confirmed_aligned_advantage_returns_lean(self):
         result = assess_live_game(live_game(), previous_state())
         self.assertEqual(result["status"], "LEAN")
         self.assertEqual(result["team"], "Team Yandex")
+        self.assertEqual(result["decision"], "BET")
+        self.assertEqual(result["recommended_team"], "Team Yandex")
+        self.assertEqual(result["market"], "current_map_winner")
         self.assertEqual(result["direction"], "radiant")
         self.assertEqual(result["confirmation_gap_seconds"], 300)
 
@@ -60,6 +65,7 @@ class LiveEngineTests(unittest.TestCase):
     def test_stale_data_is_not_eligible(self):
         result = assess_live_game(live_game(data_age_seconds=61), previous_state())
         self.assertEqual(result["status"], "NOT_ELIGIBLE")
+        self.assertEqual(result["decision"], "PASS")
 
     def test_misaligned_gold_and_kills_does_not_signal(self):
         result = assess_live_game(
@@ -78,6 +84,7 @@ class LiveEngineTests(unittest.TestCase):
             previous_state(),
         )
         self.assertEqual(result["status"], "WAIT")
+        self.assertEqual(result["decision"], "WAIT")
         self.assertIsNone(result["team"])
 
     def test_confirmation_must_be_within_three_to_fifteen_minutes(self):

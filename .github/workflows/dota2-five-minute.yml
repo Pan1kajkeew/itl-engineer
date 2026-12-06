@@ -73,19 +73,14 @@ jobs:
           BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
           PANDASCORE_TOKEN: ${{ secrets.PANDASCORE_TOKEN }}
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_LIVE_ENABLED: "true"
-          OPENAI_MODEL: "gpt-6-luna"
-          OPENAI_MONTHLY_BUDGET_USD: "5"
-          OPENAI_LIVE_MIN_INTERVAL_SECONDS: "300"
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           DATA_DIR: data/runtime
           OUTPUT_DIR: dota2/output
           FIXTURES_PATH: data/runtime/fixtures.json
           SOURCE_STALE_SECONDS: "60"
-          POSTMATCH_DETAIL_LIMIT: "1"
-          PANDASCORE_MAX_PAGES: "1"
+          POSTMATCH_DETAIL_LIMIT: "8"
+          PANDASCORE_MAX_PAGES: "2"
           CHATGPT_BRIDGE_ENABLED: "true"
           CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
           DOTA2_RULE_ENGINE_ENABLED: "true"

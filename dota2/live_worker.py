@@ -11,6 +11,7 @@ from .collector import SnapshotCollector
 from .fixtures import read_fixtures
 from .quality import parse_time
 from .live import tracked_live_games
+from .live_engine import assess_live_game, MAX_CONFIRMATION_GAP_SECONDS
 from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
 from .access import authorized_chat_ids
@@ -58,8 +59,10 @@ def _write_checkpoint(game, checkpoint, lag, source_meta):
             "spectators": game.get("spectators"),
         },
         "bookmaker_data_used": False,
-        "decision": "NO_PICK",
-        "decision_reason": "Live observation only; no calibrated live prediction model.",
+        "decision": "WAIT",
+        "decision_reason": "Live observation only; directional live rule is checked separately.",
+        "recommended_team": None,
+        "market": "current_map_winner",
     }
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "live"
     output.mkdir(parents=True, exist_ok=True)
@@ -76,7 +79,6 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     if store.event_was_sent(event_key):
         return
 
-    # Collect current history and live evidence at the scheduled checkpoint.
     payload, _ = SnapshotCollector().build()
     payload["report_type"] = "DOTA2_PREMATCH_SERIES_CHECKPOINT"
     payload["event"] = {
@@ -91,10 +93,31 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
         "schedule_verification": fixture.get("verification"),
         "event_captured_at_utc": captured,
     }
+
+    rows = (payload.get("team_analysis") or {}).get("fixture_lean") or []
+    assessment = next(
+        (row for row in rows if str(row.get("fixture_id")) == str(fixture.get("id"))),
+        {},
+    )
+    decision = assessment.get("decision", "WAIT")
+    recommended = assessment.get("recommended_team")
+    candidate = assessment.get("candidate_team")
+    market_label = assessment.get("market_label") or f"победитель серии {fixture.get('series_format') or 'UNKNOWN'}"
+    reasons = assessment.get("evidence") or assessment.get("blockers") or [
+        "В текущем snapshot нет достаточного подтверждённого анализа этой серии."
+    ]
     payload["decision"] = {
-        "series": "NO_PICK",
-        "current_map": "NO_PICK",
-        "reason": ["Pre-match snapshot is evidence only; prediction model is not calibrated."],
+        "series": decision,
+        "recommended_team": recommended,
+        "candidate_team": candidate,
+        "market": assessment.get("market", "series_winner"),
+        "market_label": market_label,
+        "confidence": assessment.get("confidence", "NONE"),
+        "current_map": "WAIT",
+        "current_map_reason": "Прогноз карты требует подтверждённого драфта именно этой карты.",
+        "model_status": "NOT_CALIBRATED",
+        "numeric_probability": None,
+        "reason": reasons,
     }
 
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch"
@@ -102,11 +125,20 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    teams_text = " — ".join(fixture.get("teams") or [])
+    if decision == "BET" and recommended:
+        verdict = f"✅ BET: {recommended} — {market_label}"
+    elif candidate:
+        verdict = f"🟡 WAIT: кандидат {candidate}; пока недостаточно подтверждений"
+    else:
+        verdict = "⏸ WAIT: подтверждённого преимущества одной команды пока нет"
     caption = (
-        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
-        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\n"
-        f"Source: {fixture.get('source_name')} (link supplied by user)\n"
-        f"Maps in history: {len(payload.get('map_records', []))} | Decision: NO_PICK"
+        f"🗓 PRE-MATCH · T−{checkpoint} min\n"
+        f"⚔️ {teams_text}\n"
+        f"🎯 {verdict}\n"
+        f"Start: {fixture.get('scheduled_start_utc')} UTC · {fixture.get('series_format') or 'UNKNOWN'}\n"
+        f"Причины: {'; '.join(str(x) for x in reasons[:3])}\n"
+        "Модель NOT_CALIBRATED; численная вероятность не выдаётся. Букмекерские данные не используются."
     )
     delivered = False
     for chat_id in _delivery_chats(chat_ids):
@@ -117,7 +149,6 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
             print("Prematch document delivery failed:", type(exc).__name__)
     if delivered:
         store.mark_event_once(event_key, captured)
-
 
 
 def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat_ids, store):
@@ -148,9 +179,10 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
         "event_captured_at_utc": captured,
     }
     payload["decision"] = {
-        "series": "NO_PICK",
-        "current_map": "NO_PICK",
-        "reason": ["Map pre-start snapshot is evidence only; no calibrated prediction model."],
+        "series": "WAIT",
+        "current_map": "WAIT",
+        "recommended_team": None,
+        "reason": ["Map-level pick waits for a confirmed draft and live map identity."],
     }
 
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch_maps"
@@ -162,7 +194,7 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
         f"PRE-MAP T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
         f"Map ID: {game_id} | Map number: {game.get('map_number') or 'unknown'}\n"
         f"Map start: {game.get('begin_at')} UTC | Series: {fixture.get('series_format')}\n"
-        "Decision: NO_PICK"
+        "Decision: WAIT — observation only; map signal requires live confirmation"
     )
     delivered = False
     for chat_id in _delivery_chats(chat_ids):
@@ -224,7 +256,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
             "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
-            "decision": "NO_PICK",
+            "decision": "NOT_APPLICABLE",
         }
         output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "maps"
         output.mkdir(parents=True, exist_ok=True)
@@ -236,7 +268,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
             "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\n"
-            "Решение: NO_PICK"
+            "Это post-match факт; прогноз на эту карту задним числом не формировался"
         )
         delivered = False
         for chat_id in _delivery_chats(chat_ids):
@@ -257,6 +289,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
 def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
+    snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
     store = Store()
     print(
         f"OpenDota live monitor started; active poll={interval}s, "
@@ -264,7 +297,6 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
     )
     last_live_poll = 0.0
     active_live_until = 0.0
-    snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
     last_snapshot = 0.0
     last_heartbeat = 0.0
     team_id_to_name = store.get_state("opendota_team_id_to_name", {})
@@ -361,6 +393,65 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                 seconds = game.get("game_time_seconds")
                 if not match_id or seconds is None:
                     continue
+                # Preserve the first qualifying observation as a 3–15 minute
+                # confirmation anchor. Updating it every 30 seconds would make
+                # the confirmation window impossible to satisfy on Render.
+                live_state_key = f"live-rule-previous:{match_id}"
+                previous_live = store.get_state(live_state_key)
+                assessment = assess_live_game(
+                    game,
+                    previous=previous_live if isinstance(previous_live, dict) else None,
+                    captured_at=captured,
+                )
+                observation = assessment.get("observation")
+                if isinstance(observation, dict):
+                    reset_anchor = not isinstance(previous_live, dict)
+                    if isinstance(previous_live, dict):
+                        prior_time = parse_time(previous_live.get("captured_at_utc"))
+                        current_time = parse_time(observation.get("captured_at_utc"))
+                        gap = (
+                            (current_time - prior_time).total_seconds()
+                            if prior_time is not None and current_time is not None
+                            else None
+                        )
+                        reset_anchor = (
+                            previous_live.get("direction") != observation.get("direction")
+                            or gap is None
+                            or gap > MAX_CONFIRMATION_GAP_SECONDS
+                            or assessment.get("decision") == "BET"
+                        )
+                    if reset_anchor:
+                        store.set_state(live_state_key, observation)
+
+                if assessment.get("decision") == "BET" and assessment.get("recommended_team"):
+                    recommended_team = assessment["recommended_team"]
+                    opponent = assessment.get("opponent") or "UNKNOWN"
+                    game_minute = assessment.get("game_minute")
+                    gold = abs(float(assessment.get("gold_lead") or 0))
+                    kills = abs(int(assessment.get("kill_diff") or 0))
+                    bucket = int(datetime.now(timezone.utc).timestamp() // 900)
+                    decision_key = f"live-bet:{match_id}:{recommended_team}:{bucket}"
+                    report = (
+                        "🎯 DOTA 2 · LIVE SIGNAL\n"
+                        f"✅ BET: {recommended_team} — победитель текущей карты\n"
+                        f"Соперник: {opponent}\n"
+                        f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
+                        f"Фактическое игровое время: {game_minute:.1f} мин\n"
+                        f"Net Worth перевес: {gold:,.0f} · разница убийств: {kills}\n"
+                        f"Возраст источника: {assessment.get('data_age_seconds')} сек\n"
+                        "Основание: перевес по Net Worth и убийствам совпал по направлению и подтвердился двумя свежими наблюдениями с интервалом 3–15 минут.\n"
+                        "Это экспериментальный категориальный сигнал, не калиброванная вероятность. Букмекерские данные не используются."
+                    )
+                    for recipient in _delivery_chats(chat_ids):
+                        recipient_key = f"{decision_key}:{recipient}"
+                        if store.event_was_sent(recipient_key):
+                            continue
+                        try:
+                            send_message(recipient, report)
+                            store.mark_event_once(recipient_key, captured)
+                        except Exception as exc:
+                            print("Live rule message delivery failed:", type(exc).__name__)
+
                 state_key = f"live-checkpoints:{match_id}"
                 sent = set(store.get_state(state_key, []))
                 if not game.get("signal_eligible"):
@@ -382,7 +473,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                             f"Map ID: {payload['map_id']} | Map number: unknown\n"
                             f"Game: {payload['game_minute']} min | checkpoint {checkpoint} min "
                             f"(lag {lag}s)\nFreshness: {payload['freshness']} "
-                            f"(age {payload['data_age_seconds']}s)\nDecision: NO_PICK"
+                            f"(age {payload['data_age_seconds']}s)\nDecision: WAIT — observation only; map signal requires live confirmation"
                         )
                         delivered = False
                         for chat_id in _delivery_chats(chat_ids):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
+from .decision_engine import assess_series_fixture
 from .identity import canonical_team, tracked_team_names
 
 
@@ -9,7 +10,9 @@ TARGETS = tuple(tracked_team_names())
 
 
 def _name(value):
-    return canonical_team(value) or " ".join(str(value or "").casefold().replace("_", " ").split())
+    return canonical_team(value) or " ".join(
+        str(value or "").casefold().replace("_", " ").split()
+    )
 
 
 def _team_result(match, team_name):
@@ -26,21 +29,21 @@ def _team_result(match, team_name):
     return None
 
 
-def build_form(matches, window=20):
+def build_form(matches, window=20, teams=None):
     ordered = sorted(
         [x for x in matches if x.get("start_time") is not None],
         key=lambda x: x.get("start_time") or 0,
         reverse=True,
     )
+    requested = list(dict.fromkeys([*TARGETS, *(_name(x) for x in (teams or []))]))
     result = {}
-    for team in TARGETS:
+    for team in requested:
         games = []
         for match in ordered:
             outcome = _team_result(match, team)
             if outcome is None:
                 continue
             radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
-            dire = _name(match.get("dire_name") or match.get("dire_team"))
             opponent = match.get("dire_name") if radiant == _name(team) else match.get("radiant_name")
             games.append({
                 "match_id": str(match.get("match_id")) if match.get("match_id") is not None else None,
@@ -96,41 +99,69 @@ def build_elo(matches, k=32.0):
     }
 
 
-def analyze_fixtures(matches, fixtures):
+def analyze_fixtures(matches, fixtures, captured_at=None, history_source_status="OK", schedule_source_status="OK"):
     elo = build_elo(matches)
+    fixture_teams = [
+        team
+        for fixture in fixtures
+        for team in (fixture.get("teams") or [])
+    ]
+    form = build_form(matches, teams=fixture_teams)
+
     analysis = []
     for fixture in fixtures:
-        teams = fixture.get("teams") or []
-        if len(teams) != 2:
-            continue
-        a, b = _name(teams[0]), _name(teams[1])
-        ra = elo.get(a, {}).get("rating")
-        rb = elo.get(b, {}).get("rating")
-        ca = elo.get(a, {}).get("matches_in_sample", 0)
-        cb = elo.get(b, {}).get("matches_in_sample", 0)
-        lean = "INSUFFICIENT_DATA"
-        if ca >= 5 and cb >= 5 and ra is not None and rb is not None:
-            delta = ra - rb
-            if delta >= 50:
-                lean = teams[0]
-            elif delta <= -50:
-                lean = teams[1]
-            else:
-                lean = "NO_CLEAR_LEAN"
-        analysis.append({
-            "fixture_id": fixture.get("id"),
-            "teams": teams,
-            "scheduled_start_utc": fixture.get("scheduled_start_utc"),
-            "descriptive_elo_lean": lean,
-            "is_calibrated_probability": False,
-            "decision": "NO_PICK",
-            "reason": "Elo is descriptive and has not passed temporal holdout/calibration.",
-        })
+        row = assess_series_fixture(
+            fixture=fixture,
+            matches=matches,
+            form=form,
+            elo=elo,
+            captured_at=captured_at,
+            history_source_status=history_source_status,
+            schedule_source_status=schedule_source_status,
+        )
+        row["descriptive_elo_lean"] = row.get("candidate_team") or "NO_CLEAR_LEAN"
+        row["is_calibrated_probability"] = False
+        analysis.append(row)
+
+    eligible = [row for row in analysis if row.get("decision") == "BET"]
+    selected = eligible[0] if eligible else None
+    if selected:
+        overall_decision = {
+            "series": "BET",
+            "recommended_team": selected.get("recommended_team"),
+            "market": "series_winner",
+            "fixture_id": selected.get("fixture_id"),
+            "opponent": selected.get("opponent"),
+            "reason": selected.get("reason"),
+        }
+    elif analysis:
+        overall_decision = {
+            "series": "WAIT",
+            "recommended_team": None,
+            "market": "series_winner",
+            "fixture_id": None,
+            "reason": "Нет серии, прошедшей все условия направленного сигнала; смотри blocker по каждой серии.",
+        }
+    else:
+        overall_decision = {
+            "series": "PASS",
+            "recommended_team": None,
+            "market": "series_winner",
+            "fixture_id": None,
+            "reason": "Нет подтверждённых предстоящих серий с отслеживаемыми командами.",
+        }
+
     return {
-        "form": build_form(matches),
+        "form": form,
         "descriptive_elo": elo,
         "fixture_lean": analysis,
         "model_status": "NOT_CALIBRATED",
         "numeric_probabilities_emitted": False,
-        "decision": "NO_PICK",
+        "decision": overall_decision,
+        "map_decision": {
+            "decision": "WAIT",
+            "recommended_team": None,
+            "market": "map_winner",
+            "reason": "Прогноз карты требует подтверждённого game/map ID и драфта; прогноз серии не копируется автоматически на карту.",
+        },
     }

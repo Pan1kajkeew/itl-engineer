@@ -34,12 +34,14 @@ services:
         value: "300"
       - key: PANDASCORE_REFRESH_SECONDS
         value: "300"
+      - key: PANDASCORE_MAX_PAGES
+        value: "2"
       - key: DOTA2_SNAPSHOT_INTERVAL_SECONDS
         value: "300"
       - key: SOURCE_STALE_SECONDS
         value: "60"
       - key: POSTMATCH_DETAIL_LIMIT
-        value: "1"
+        value: "8"
       - key: SNAPSHOT_DB_RETENTION
         value: "2016"
       - key: SNAPSHOT_FILE_RETENTION

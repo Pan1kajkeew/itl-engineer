@@ -18,7 +18,6 @@ from .collector import SnapshotCollector
 from .fixtures import read_fixtures
 from .live import tracked_live_games
 from .live_engine import assess_live_game
-from .ai_live import analyze_live_games
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
@@ -272,6 +271,11 @@ def _write_event_file(folder: str, filename: str, payload: dict) -> Path:
 def _send_prematch_events(snapshot: dict, store: Store) -> int:
     now = datetime.now(timezone.utc)
     sent_count = 0
+    fixture_analysis = {
+        str(row.get("fixture_id")): row
+        for row in ((snapshot.get("team_analysis") or {}).get("fixture_lean") or [])
+        if row.get("fixture_id") is not None
+    }
 
     for fixture in read_fixtures():
         scheduled = parse_time(fixture.get("scheduled_start_utc"))
@@ -283,6 +287,14 @@ def _send_prematch_events(snapshot: dict, store: Store) -> int:
             key = f"prematch:{fixture.get('id')}:{checkpoint}"
             if not store.event_was_sent(key):
                 actual_delta = round((scheduled - now).total_seconds(), 1)
+                assessment = fixture_analysis.get(str(fixture.get("id"))) or {}
+                decision = assessment.get("decision", "WAIT")
+                recommended = assessment.get("recommended_team")
+                candidate = assessment.get("candidate_team")
+                market_label = assessment.get("market_label") or f"победитель серии {fixture.get('series_format') or 'UNKNOWN'}"
+                reasons = assessment.get("evidence") or assessment.get("blockers") or [
+                    "В текущем snapshot нет достаточного подтверждённого анализа этой серии."
+                ]
                 payload = dict(snapshot)
                 payload.update({
                     "report_type": "DOTA2_PREMATCH_SERIES_CHECKPOINT",
@@ -301,33 +313,45 @@ def _send_prematch_events(snapshot: dict, store: Store) -> int:
                         "source_updated_at": fixture.get("source_updated_at"),
                     },
                     "decision": {
-                        "series": "NO_PICK",
-                        "current_map": "NO_PICK",
-                        "reason": [
-                            "No calibrated probability model is available.",
-                            "Bookmaker data and odds are excluded by policy.",
-                            "This is a pre-match evidence snapshot, not an instruction to place a wager.",
-                        ],
+                        "series": decision,
+                        "recommended_team": recommended,
+                        "candidate_team": candidate,
+                        "market": assessment.get("market", "series_winner"),
+                        "market_label": market_label,
+                        "confidence": assessment.get("confidence", "NONE"),
+                        "current_map": "WAIT",
+                        "current_map_reason": "Для отдельного выбора карты нужен подтверждённый драфт этой карты.",
+                        "model_status": "NOT_CALIBRATED",
+                        "numeric_probability": None,
+                        "reason": reasons,
                     },
                 })
                 stamp = now.strftime("%Y%m%d_%H%M%S")
                 name = f"prematch_{fixture.get('id')}_tminus{checkpoint}_{stamp}.json"
                 path = _write_event_file("prematch", name, payload)
+                teams_text = " — ".join(fixture.get("teams") or [])
+                if decision == "BET" and recommended:
+                    verdict = f"✅ BET: {recommended} — {market_label}"
+                elif candidate:
+                    verdict = f"🟡 WAIT: кандидат {candidate}; пока недостаточно подтверждений"
+                else:
+                    verdict = "⏸ WAIT: подтверждённого преимущества одной команды пока нет"
                 caption = (
                     f"🗓 PRE-MATCH · T−{checkpoint} min target\n"
-                    f"⚔️ {' — '.join(fixture.get('teams') or [])}\n"
+                    f"⚔️ {teams_text}\n"
+                    f"🎯 {verdict}\n"
                     f"🕒 Start: {fixture.get('scheduled_start_utc')} UTC\n"
                     f"📍 Actual until start: {actual_delta:+.0f}s\n"
-                    f"🏆 {fixture.get('series_format') or 'format unknown'}\n"
-                    "⛔ BET_DECISION: НЕ СТАВИТЬ СЕЙЧАС\n"
-                    "Причина: нет проверенной калиброванной модели."
+                    f"🏆 Format: {fixture.get('series_format') or 'UNKNOWN'}\n"
+                    f"Причины: {'; '.join(str(x) for x in reasons[:3])}\n"
+                    "Модель NOT_CALIBRATED; численная вероятность не выдаётся. Букмекерские данные не используются."
                 )
                 if _deliver(path, caption):
                     store.mark_event_once(key, now.isoformat())
                     sent_count += 1
 
-        # Map-specific pre-start events are emitted only when the source provides
-        # an explicit game id and its own scheduled begin_at. Never infer map times.
+        # A series fixture/game ID is not a verified map forecast. Keep the
+        # map decision separate until a live match ID and draft are available.
         for game in fixture.get("games") or []:
             game_start = parse_time(game.get("begin_at"))
             game_id = game.get("pandascore_game_id")
@@ -358,9 +382,13 @@ def _send_prematch_events(snapshot: dict, store: Store) -> int:
                     "source_updated_at": fixture.get("source_updated_at"),
                 },
                 "decision": {
-                    "series": "NO_PICK",
-                    "current_map": "NO_PICK",
-                    "reason": ["No calibrated map-level model; no bookmaker data used."],
+                    "series": fixture_analysis.get(str(fixture.get("id")), {}).get("decision", "WAIT"),
+                    "recommended_team": fixture_analysis.get(str(fixture.get("id")), {}).get("recommended_team"),
+                    "current_map": "WAIT",
+                    "map_recommended_team": None,
+                    "map_reason": "Драфт и фактический OpenDota match ID этой карты ещё не подтверждены.",
+                    "model_status": "NOT_CALIBRATED",
+                    "numeric_probability": None,
                 },
             })
             stamp = now.strftime("%Y%m%d_%H%M%S")
@@ -374,7 +402,7 @@ def _send_prematch_events(snapshot: dict, store: Store) -> int:
                 f"⚔️ {' — '.join(fixture.get('teams') or [])}\n"
                 f"Map ID: {game_id} · number: {game.get('map_number') or 'unknown'}\n"
                 f"Actual until map start: {actual_delta:+.0f}s\n"
-                "⛔ BET_DECISION: НЕ СТАВИТЬ СЕЙЧАС"
+                "🟡 MAP DECISION: WAIT — дождаться подтверждённого драфта и фактического match ID."
             )
             if _deliver(path, caption):
                 store.mark_event_once(key, now.isoformat())
@@ -445,10 +473,9 @@ def _send_live_observations(snapshot: dict, store: Store) -> int:
                 "winner_probability": None,
                 "lean": "NOT_ESTIMATED",
             },
-            "decision": "NO_PICK",
+            "decision": "WAIT",
             "decision_reason": [
-                "No calibrated live model; factual observation only.",
-                "Bookmaker data and odds are excluded.",
+                "Observation only; the rule engine publishes a separate named team signal when its live confirmation gate passes.",
             ],
         }
         stamp = now.strftime("%Y%m%d_%H%M%S")
@@ -460,7 +487,7 @@ def _send_live_observations(snapshot: dict, store: Store) -> int:
             f"📡 Обновление источника: {payload['source_updated_at'] or 'unknown'}\n"
             f"🧮 Возраст данных: {payload['data_age_seconds']} сек\n"
             f"📍 Точная контрольная точка: {exact_checkpoint if exact_checkpoint is not None else 'не совпала'}\n"
-            "⛔ BET_DECISION: НЕ СТАВИТЬ СЕЙЧАС · модель не откалибрована"
+            "🟡 OBSERVATION ONLY: отдельный live rule engine выдаёт BET только с конкретной командой после подтверждения"
         )
         if _deliver(path, caption):
             store.mark_event_once(key, now.isoformat())
@@ -523,8 +550,8 @@ def _send_live_rule_signals(snapshot: dict, store: Store) -> int:
         gap_minutes = round(gap / 60, 1) if isinstance(gap, (int, float)) else "unknown"
         strength = "СИЛЬНОЕ НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО" if assessment["status"] == "STRONG_LEAN" else "НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО"
         report = (
-            "🟡 DOTA 2 · RULE ENGINE\n"
-            f"{strength}: {team}\n"
+            "🎯 DOTA 2 · LIVE SIGNAL\n"
+            f"✅ BET: {team} — победитель текущей карты\nУровень сигнала: {strength}\n"
             f"Соперник: {opponent}\n"
             f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
             f"Игровое время: {assessment.get('game_minute'):.1f} мин · счёт: {score}\n"
@@ -611,7 +638,7 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
             "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
-            "decision": "NO_PICK",
+            "decision": "NOT_APPLICABLE",
         }
         path = _write_event_file("maps", f"postmatch_{map_id}.json", payload)
         caption = (
@@ -620,7 +647,7 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
             "Аудит прогноза будет возможен только при наличии сохранённой исходной оценки.\n"
-            "ℹ️ BET_DECISION: NO_PICK"
+            "ℹ️ Это post-match факт; прогноз на эту карту задним числом не формировался."
         )
         if _deliver(path, caption):
             store.mark_event_once(key, datetime.now(timezone.utc).isoformat())
@@ -730,14 +757,12 @@ def run_cycle() -> dict:
         # getUpdates consumers and duplicate Telegram notifications.
         live_sent = 0
         rule_signals_sent = 0
-        ai_live_sent = 0
         prematch_sent = 0
         postmatch_sent = 0
         print("TELEGRAM DELIVERY OWNED BY PERSISTENT WORKER; GitHub notification delivery skipped")
     else:
         live_sent = _send_live_observations(snapshot, store)
         rule_signals_sent = _send_live_rule_signals(snapshot, store)
-        ai_live_sent = analyze_live_games(snapshot, store, _recipients())
         prematch_sent = _send_prematch_events(snapshot, store)
         postmatch_sent = _send_new_map_results(snapshot, store, first_run=not restored)
 
@@ -749,13 +774,14 @@ def run_cycle() -> dict:
         "live_games": len(snapshot.get("live_games") or []),
         "live_notifications": live_sent,
         "rule_signals_sent": rule_signals_sent,
-        "ai_live_notifications": ai_live_sent,
         "rule_engine_mode": "rule_based_no_openai_api",
         "prematch_notifications": prematch_sent,
         "postmatch_notifications": postmatch_sent,
         "telegram_updates_processed": telegram_updates,
         "bookmaker_data_used": False,
-        "bet_decision": "NO_PICK",
+        "bet_decision": (snapshot.get("decision") or {}).get("series", "WAIT"),
+        "recommended_team": (snapshot.get("decision") or {}).get("recommended_team"),
+        "market": (snapshot.get("decision") or {}).get("market"),
     }
     print("CYCLE SUMMARY:", json.dumps(result, ensure_ascii=False))
     return result
