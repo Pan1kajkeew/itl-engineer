@@ -99,7 +99,7 @@ def build_elo(matches, k=32.0):
     }
 
 
-def analyze_fixtures(matches, fixtures, captured_at=None, history_source_status="OK"):
+def analyze_fixtures(matches, fixtures, captured_at=None, history_source_status="OK", schedule_source_status="OK"):
     elo = build_elo(matches)
     fixture_teams = [
         team
@@ -117,6 +117,7 @@ def analyze_fixtures(matches, fixtures, captured_at=None, history_source_status=
             elo=elo,
             captured_at=captured_at,
             history_source_status=history_source_status,
+            schedule_source_status=schedule_source_status,
         )
         row["descriptive_elo_lean"] = row.get("candidate_team") or "NO_CLEAR_LEAN"
         row["is_calibrated_probability"] = False
