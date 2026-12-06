@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -218,7 +219,6 @@ class HistoricalCalibrationTests(unittest.TestCase):
             report_path.parent.mkdir(parents=True)
             import gzip
             import json
-import inspect
             dataset = {
                 "warmup_start_utc": (now - timedelta(days=545)).isoformat(),
                 "lookback_days": 365,
