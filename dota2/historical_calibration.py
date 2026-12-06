@@ -1087,6 +1087,10 @@ def update_from_recent_pro_matches(
         "quality_check_results": report.get("quality_check_results", {}),
         "calibration_selection": report.get("calibration_selection"),
         "team_coverage": report.get("team_coverage"),
+        # The collector needs the exact fitted artifacts to emit a separate,
+        # pre-match map baseline for confirmed live match IDs.
+        "model": report.get("model"),
+        "latest_team_state": report.get("latest_team_state", {}),
         "new_maps_added_this_cycle": len(additions),
         "new_maps_since_last_fit": new_since_fit,
         "refit_triggered": did_refit,
