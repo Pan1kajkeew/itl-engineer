@@ -57,11 +57,11 @@ class DirectionalDecisionTests(unittest.TestCase):
     def test_low_opponent_sample_still_names_candidate_team(self):
         fixture = dict(self.fixture, teams=["LGD Gaming", "CyberHero"])
         form = {
-            "lgd gaming": {"games": 7, "wins": 4, "win_rate": 4 / 7},
+            "LGD Gaming": {"games": 7, "wins": 4, "win_rate": 4 / 7},
             "cyberhero": {"games": 2, "wins": 0, "win_rate": 0.0},
         }
         elo = {
-            "lgd gaming": {"rating": 1517.0, "matches_in_sample": 7},
+            "LGD Gaming": {"rating": 1517.0, "matches_in_sample": 7},
             "cyberhero": {"rating": 1468.2, "matches_in_sample": 2},
         }
         result = assess_series_fixture(
