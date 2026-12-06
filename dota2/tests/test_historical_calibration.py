@@ -159,6 +159,30 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(len(same_rows), 2)
         self.assertEqual(same_rows[0]["features"], same_rows[1]["features"])
 
+    def test_chronological_split_never_divides_equal_timestamps(self):
+        rows = [
+            {"match_id": str(i), "start_time": stamp}
+            for i, stamp in enumerate([1, 1, 2, 3, 3, 4, 5, 6, 6, 7])
+        ]
+        train, calibration, test = split_by_timestamp(rows)
+        partitions = [train, calibration, test]
+        timestamps = [
+            {row["start_time"] for row in partition}
+            for partition in partitions
+        ]
+        for stamp in {row["start_time"] for row in rows}:
+            self.assertEqual(
+                sum(stamp in group for group in timestamps),
+                1,
+                f"timestamp {stamp} was split across partitions",
+            )
+        self.assertLess(max(x["start_time"] for x in train), min(
+            x["start_time"] for x in calibration
+        ))
+        self.assertLess(max(x["start_time"] for x in calibration), min(
+            x["start_time"] for x in test
+        ))
+
     def test_small_sample_is_explicitly_not_calibrated(self):
         report = fit_temporal_calibration([], now="2026-12-07T00:00:00Z")
         self.assertEqual(report["model_status"], "INSUFFICIENT_SAMPLE")
