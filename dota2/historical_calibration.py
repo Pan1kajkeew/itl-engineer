@@ -540,13 +540,37 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
     intercept = calibration_diagnostic[0]
 
     gates = report["quality_gates"]
-    passed = (
-        calibrated_metrics["ece_10_bins"] <= gates["maximum_test_ece"]
-        and calibrated_metrics["brier_score"] <= gates["maximum_test_brier"]
-        and calibrated_metrics["log_loss"] <= gates["maximum_test_log_loss"]
-        and gates["calibration_slope_range"][0] <= slope <= gates["calibration_slope_range"][1]
-        and abs(intercept) <= gates["calibration_intercept_absolute_max"]
-    )
+    quality_checks = {
+        "test_ece": {
+            "value": calibrated_metrics["ece_10_bins"],
+            "limit": gates["maximum_test_ece"],
+            "passed": calibrated_metrics["ece_10_bins"] <= gates["maximum_test_ece"],
+        },
+        "test_brier": {
+            "value": calibrated_metrics["brier_score"],
+            "limit": gates["maximum_test_brier"],
+            "passed": calibrated_metrics["brier_score"] <= gates["maximum_test_brier"],
+        },
+        "test_log_loss": {
+            "value": calibrated_metrics["log_loss"],
+            "limit": gates["maximum_test_log_loss"],
+            "passed": calibrated_metrics["log_loss"] <= gates["maximum_test_log_loss"],
+        },
+        "holdout_calibration_slope": {
+            "value": round(slope, 6),
+            "allowed_range": gates["calibration_slope_range"],
+            "passed": gates["calibration_slope_range"][0] <= slope <= gates["calibration_slope_range"][1],
+        },
+        "holdout_calibration_intercept": {
+            "value": round(intercept, 6),
+            "absolute_limit": gates["calibration_intercept_absolute_max"],
+            "passed": abs(intercept) <= gates["calibration_intercept_absolute_max"],
+        },
+    }
+    failed_quality_gates = [
+        name for name, check in quality_checks.items() if not check["passed"]
+    ]
+    passed = not failed_quality_gates
     report["metrics"] = {
         "uncalibrated_holdout": raw_metrics,
         "calibrated_holdout": calibrated_metrics,
@@ -556,11 +580,19 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
         },
         "chance_baseline": _metrics(test_labels, [0.5] * len(test_labels)),
     }
+    report["quality_check_results"] = quality_checks
+    report["failed_quality_gates"] = failed_quality_gates
     report["model_status"] = "CALIBRATED" if passed else "CALIBRATION_FAILED"
     report["numeric_probabilities_allowed"] = bool(passed)
-    report["blockers"] = [] if passed else [
-        "Временной holdout не прошёл один или несколько порогов качества; численные вероятности и BET остаются заблокированы."
-    ]
+    report["blockers"] = (
+        []
+        if passed
+        else [
+            f"Порог не пройден: {name} = {quality_checks[name]['value']}; "
+            f"условие: {quality_checks[name].get('limit', quality_checks[name].get('allowed_range', quality_checks[name].get('absolute_limit')))}."
+            for name in failed_quality_gates
+        ]
+    )
     report["model"] = {
         "base_weights": [round(x, 12) for x in model_weights],
         "platt_weights": [round(x, 12) for x in platt_weights],
