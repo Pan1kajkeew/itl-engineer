@@ -104,6 +104,7 @@ class SnapshotCollector:
             fixtures,
             captured_at=captured,
             history_source_status=pro.get("status", "UNKNOWN"),
+            schedule_source_status=schedule_sync.get("status", "UNKNOWN"),
         )
 
         detail_payloads = fetch_recent_target_details(history, self.detail_limit) if pro.get("status") == "OK" else []
