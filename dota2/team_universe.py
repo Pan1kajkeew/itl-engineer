@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from math import isfinite
 
-from .identity import set_dynamic_teams
+from .identity import canonical_team, set_dynamic_teams
 from .quality import parse_time
 from .providers.opendota import fetch_teams
 
