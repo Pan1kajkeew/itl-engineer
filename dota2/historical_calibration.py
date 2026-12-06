@@ -420,7 +420,7 @@ def _metrics(labels, probabilities, bins=10):
         "count": count,
         "brier_score": round(brier, 6),
         "log_loss": round(logloss, 6),
-        "ece_10_bins": round(ece, 6),
+        f"ece_{bins}_bins": round(ece, 6),
         "accuracy_at_50pct": round(accuracy, 6),
         "mean_probability": round(sum(probabilities) / count, 6),
         "observed_frequency": round(sum(labels) / count, 6),
