@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .identity import canonical_team, set_dynamic_teams
-from .providers.opendota import fetch_team_matches, fetch_teams
+from .providers.opendota import fetch_pro_matches_page, fetch_team_matches, fetch_teams
 from .quality import parse_time
 from .team_universe import normalize_top_teams
 
@@ -113,6 +113,10 @@ def normalize_pro_match(row):
         "radiant_team_id": str(row.get("radiant_team_id") or ""),
         "dire_team_id": str(row.get("dire_team_id") or ""),
         "radiant_win": radiant_win,
+        "series_id": str(row.get("series_id")) if row.get("series_id") not in (None, 0, "0") else None,
+        "series_type": row.get("series_type"),
+        "leagueid": row.get("leagueid"),
+        "league_name": row.get("league_name"),
         "source": "OpenDotaProMatches",
     }
 
@@ -133,6 +137,10 @@ def deduplicate_matches(rows):
             "radiant_team_id": str(row.get("radiant_team_id") or ""),
             "dire_team_id": str(row.get("dire_team_id") or ""),
             "radiant_win": _as_bool(row.get("radiant_win")),
+            "series_id": str(row.get("series_id")) if row.get("series_id") not in (None, 0, "0") else None,
+            "series_type": row.get("series_type"),
+            "leagueid": row.get("leagueid"),
+            "league_name": row.get("league_name"),
             "source": str(row.get("source") or "unknown"),
         }
         if (
@@ -151,6 +159,11 @@ def deduplicate_matches(rows):
         )
         if any(current.get(field) != normalized.get(field) for field in identity_fields):
             conflicts.add(key)
+        else:
+            # Merge optional metadata when one source has richer fields.
+            for field in ("series_id", "series_type", "leagueid", "league_name"):
+                if current.get(field) in (None, "") and normalized.get(field) not in (None, ""):
+                    current[field] = normalized[field]
     for key in conflicts:
         selected.pop(key, None)
     result = list(selected.values())
@@ -218,6 +231,276 @@ def collect_top150_history(
         "conflicting_match_ids_dropped": conflict_count,
         "errors": errors[:30],
     }
+
+
+
+def collect_paginated_pro_history(
+    start_timestamp,
+    end_timestamp,
+    page_fetcher=None,
+    max_pages=200,
+    pause_seconds=1.2,
+    sleep_fn=time.sleep,
+    page_size=100,
+):
+    """Walk the official OpenDota /proMatches cursor to collect a complete date window."""
+    page_fetcher = page_fetcher or fetch_pro_matches_page
+    normalized_rows = []
+    errors = []
+    raw_count = 0
+    page_count = 0
+    cursor = None
+    seen_cursors = set()
+    reached_time_boundary = False
+    stop_reason = "MAX_PAGES_REACHED"
+
+    for page_index in range(max(1, int(max_pages))):
+        try:
+            response = page_fetcher(cursor)
+        except Exception as exc:
+            response = {"status": "ERROR", "matches": [], "meta": {"error": type(exc).__name__}}
+
+        if isinstance(response, list):
+            source_rows, status = response, "OK"
+            meta = {}
+        elif isinstance(response, dict):
+            source_rows = response.get("matches") or []
+            status = response.get("status", "UNKNOWN")
+            meta = response.get("meta") or {}
+        else:
+            source_rows, status, meta = [], "INVALID_RESPONSE", {}
+
+        page_count += 1
+        if status != "OK" or not isinstance(source_rows, list):
+            errors.append({
+                "page": page_index + 1,
+                "cursor": cursor,
+                "status": status,
+                "meta": meta,
+            })
+            stop_reason = "UPSTREAM_ERROR"
+            break
+
+        raw_count += len(source_rows)
+        page_timestamps = []
+        numeric_ids = []
+        for raw in source_rows:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                stamp = int(raw.get("start_time"))
+            except (TypeError, ValueError):
+                stamp = None
+            if stamp is not None:
+                page_timestamps.append(stamp)
+            try:
+                numeric_ids.append(int(raw.get("match_id")))
+            except (TypeError, ValueError):
+                pass
+
+            normalized = normalize_pro_match(raw)
+            if normalized and start_timestamp <= normalized["start_time"] <= end_timestamp:
+                normalized_rows.append(normalized)
+
+        if not source_rows:
+            reached_time_boundary = True
+            stop_reason = "EMPTY_PAGE"
+            break
+
+        # The API orders rows by descending match_id. Continue until the entire
+        # fetched page is older than the warm-up boundary; do not stop at the
+        # first row that happens to cross the date boundary.
+        if page_timestamps and max(page_timestamps) < int(start_timestamp):
+            reached_time_boundary = True
+            stop_reason = "DATE_WINDOW_COMPLETE"
+            break
+
+        if len(source_rows) < int(page_size):
+            reached_time_boundary = True
+            stop_reason = "SHORT_FINAL_PAGE"
+            break
+
+        if not numeric_ids:
+            errors.append({
+                "page": page_index + 1,
+                "cursor": cursor,
+                "status": "INVALID_MATCH_ID",
+                "meta": {},
+            })
+            stop_reason = "INVALID_CURSOR"
+            break
+
+        next_cursor = min(numeric_ids)
+        if next_cursor in seen_cursors or (cursor is not None and next_cursor >= int(cursor)):
+            errors.append({
+                "page": page_index + 1,
+                "cursor": cursor,
+                "status": "NON_DECREASING_CURSOR",
+                "next_cursor": next_cursor,
+            })
+            stop_reason = "INVALID_CURSOR"
+            break
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+
+        if page_index + 1 < max(1, int(max_pages)) and pause_seconds > 0:
+            sleep_fn(max(0.0, float(pause_seconds)))
+
+    unique, conflict_count = deduplicate_matches(normalized_rows)
+    return {
+        "matches": unique,
+        "pages_requested": page_count,
+        "raw_pro_match_rows": raw_count,
+        "unique_map_count": len(unique),
+        "conflicting_match_ids_dropped": conflict_count,
+        "errors": errors[:30],
+        "history_complete": reached_time_boundary,
+        "stop_reason": stop_reason,
+        "last_cursor": cursor,
+    }
+
+
+def build_history_team_universe(
+    matches,
+    latest_team_state,
+    now,
+    lookback_start_timestamp,
+    limit=150,
+    recent_days=365,
+    active_days=180,
+):
+    """Rank unique teams discovered in pro-match history, not only /teams directory rows."""
+    now_dt = parse_time(now) if now is not None else _utc_now()
+    if now_dt is None:
+        now_dt = _utc_now()
+    now_ts = int(now_dt.timestamp())
+    recent_cutoff = now_ts - int(recent_days) * 86400
+    active_cutoff = now_ts - int(active_days) * 86400
+    aggregates = {}
+
+    for match in matches if isinstance(matches, list) else []:
+        try:
+            stamp = int(match.get("start_time") or 0)
+        except (TypeError, ValueError):
+            continue
+        if stamp < recent_cutoff or stamp > now_ts:
+            continue
+        radiant = _team_name(match.get("radiant_name"))
+        dire = _team_name(match.get("dire_name"))
+        radiant_win = _as_bool(match.get("radiant_win"))
+        if not radiant or not dire or radiant.casefold() == dire.casefold() or radiant_win is None:
+            continue
+
+        for side, name in (("radiant", radiant), ("dire", dire)):
+            key = name.casefold()
+            item = aggregates.setdefault(key, {
+                "name": name,
+                "team_id": None,
+                "last_match_time": 0,
+                "history_maps_lookback": 0,
+                "maps_in_recent_window": 0,
+                "wins_in_recent_window": 0,
+                "losses_in_recent_window": 0,
+            })
+            if stamp >= item["last_match_time"]:
+                item["last_match_time"] = stamp
+                team_id = match.get(f"{side}_team_id")
+                if team_id not in (None, "", 0, "0"):
+                    item["team_id"] = str(team_id)
+                item["name"] = name
+            item["maps_in_recent_window"] += 1
+            if stamp >= int(lookback_start_timestamp):
+                item["history_maps_lookback"] += 1
+            won = radiant_win if side == "radiant" else not radiant_win
+            if won:
+                item["wins_in_recent_window"] += 1
+            else:
+                item["losses_in_recent_window"] += 1
+
+    latest_team_state = latest_team_state if isinstance(latest_team_state, dict) else {}
+    rows = []
+    for key, item in aggregates.items():
+        name = _team_name(item["name"])
+        state = latest_team_state.get(name) or latest_team_state.get(item["name"]) or {}
+        last_match = int(item["last_match_time"])
+        age_days = max(0.0, (now_ts - last_match) / 86400)
+        rows.append({
+            "team_id": item["team_id"],
+            "name": name,
+            "tag": None,
+            "rating": float(state.get("rating") or 1500.0),
+            "wins": int(item["wins_in_recent_window"]),
+            "losses": int(item["losses_in_recent_window"]),
+            "last_match_time": last_match,
+            "activity_age_days": round(age_days, 2),
+            "activity_status": "ACTIVE" if last_match >= active_cutoff else "RECENT_365D",
+            "history_maps_lookback": int(item["history_maps_lookback"]),
+            "maps_in_recent_window": int(item["maps_in_recent_window"]),
+            "recent_form": state.get("recent_form"),
+            "maps_last_90d": int(state.get("maps_last_90d") or 0),
+            "rating_source": "walk_forward_elo_from_opendota_pro_matches",
+            "source": "OpenDotaProMatchesHistory",
+        })
+
+    rows.sort(
+        key=lambda row: (
+            -row["rating"],
+            -row["history_maps_lookback"],
+            -row["last_match_time"],
+            row["name"].casefold(),
+        )
+    )
+    selected = rows[:max(1, int(limit))]
+    for rank, row in enumerate(selected, start=1):
+        row["rank"] = rank
+    return selected
+
+def merge_history_and_official_teams(history_teams, official_teams=None, limit=150):
+    """Merge history-ranked teams with current OpenDota directory identities."""
+    by_name = {
+        str(_team_name(row.get("name")) or "").casefold(): dict(row)
+        for row in (history_teams if isinstance(history_teams, list) else [])
+        if isinstance(row, dict) and row.get("name")
+    }
+    for official in official_teams if isinstance(official_teams, list) else []:
+        if not isinstance(official, dict):
+            continue
+        name = _team_name(official.get("name"))
+        if not name:
+            continue
+        key = name.casefold()
+        if key in by_name:
+            by_name[key]["opendota_rating"] = official.get("rating")
+            by_name[key]["opendota_team_id"] = str(official.get("team_id") or "")
+            if not by_name[key].get("team_id"):
+                by_name[key]["team_id"] = str(official.get("team_id") or "") or None
+            continue
+        row = dict(official)
+        row.update({
+            "name": name,
+            "rating_source": "OpenDotaTeams",
+            "history_maps_lookback": 0,
+            "maps_in_recent_window": 0,
+            "recent_form": None,
+            "maps_last_90d": 0,
+            "activity_age_days": None,
+            "activity_status": "ACTIVE",
+        })
+        by_name[key] = row
+
+    rows = list(by_name.values())
+    rows.sort(
+        key=lambda row: (
+            -float(row.get("rating") or 0.0),
+            -int(row.get("history_maps_lookback") or 0),
+            -int(row.get("last_match_time") or 0),
+            str(row.get("name") or "").casefold(),
+        )
+    )
+    selected = rows[:max(1, int(limit))]
+    for rank, row in enumerate(selected, start=1):
+        row["rank"] = rank
+    return selected
 
 
 def _feature_state():
@@ -636,12 +919,16 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
 
     active = [row for row in team_rows if row["activity_status"] == "ACTIVE"]
     return {
-        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_FOR_ALL_TEAMS",
+        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_FOR_DISCOVERED_PRO_TEAMS",
         "individual_team_models": 0,
         "individual_calibrators": 0,
         "minimum_team_holdout_maps_for_diagnostic": MIN_TEAM_HOLDOUT_DIAGNOSTIC,
         "top150_requested": len(team_rows),
         "top150_active": len(active),
+        "top150_recent_365d": sum(
+            row["activity_status"] in {"ACTIVE", "RECENT_365D"}
+            for row in team_rows
+        ),
         "top150_with_lookback_history": sum(row["history_maps_lookback"] > 0 for row in team_rows),
         "top150_with_minimum_holdout_sample": sum(
             row["holdout_maps"] >= MIN_TEAM_HOLDOUT_DIAGNOSTIC for row in team_rows
@@ -649,7 +936,7 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
         "teams": team_rows,
     }
 
-def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top_teams=None):
+def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top_teams=None, history_complete=True):
     """Train on older data, calibrate on the next block, and test on the newest block."""
     now_dt = parse_time(now) if now is not None else _utc_now()
     if now_dt is None:
@@ -683,6 +970,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
         "model_status": "INSUFFICIENT_SAMPLE",
         "numeric_probabilities_allowed": False,
         "quality_gates": {
+            "history_complete_required": True,
             "minimum_total_samples": MIN_TOTAL_SAMPLES,
             "minimum_calibration_samples": MIN_CALIBRATION_SAMPLES,
             "minimum_test_samples": MIN_TEST_SAMPLES,
@@ -777,6 +1065,11 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
             "absolute_limit": gates["calibration_intercept_absolute_max"],
             "passed": abs(intercept) <= gates["calibration_intercept_absolute_max"],
         },
+        "history_completeness": {
+            "value": bool(history_complete),
+            "limit": True,
+            "passed": bool(history_complete),
+        },
     }
     failed_quality_gates = [
         name for name, check in quality_checks.items() if not check["passed"]
@@ -814,6 +1107,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
             for name in failed_quality_gates
         ]
     )
+    report["history_complete"] = bool(history_complete)
     report["model"] = {
         "base_weights": [round(x, 12) for x in model_weights],
         "platt_weights": [round(x, 12) for x in platt_weights],
@@ -837,7 +1131,11 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
 
 def predict_map_probability(model_report, team_radiant, team_dire):
     """Return a calibrated Radiant win estimate only after all quality gates pass."""
-    if not isinstance(model_report, dict) or model_report.get("model_status") != "CALIBRATED":
+    if (
+        not isinstance(model_report, dict)
+        or model_report.get("model_status") != "CALIBRATED"
+        or model_report.get("numeric_probabilities_allowed") is not True
+    ):
         return {"status": "WAIT_MODEL_NOT_CALIBRATED", "probability": None}
     model = model_report.get("model") or {}
     weights = model.get("base_weights") or []
@@ -919,39 +1217,93 @@ def run_initial_backfill(
     team_fetcher=None,
     match_fetcher=None,
     sleep_fn=time.sleep,
+    history_page_fetcher=None,
+    max_pages=200,
 ):
-    """Build the initial 365-day Top-150 dataset plus a 180-day feature warm-up."""
+    """Build the historical model from the paginated professional-match feed."""
     now_dt = parse_time(now) if now is not None else _utc_now()
     if now_dt is None:
         now_dt = _utc_now()
     end_ts = int(now_dt.timestamp())
     training_start = now_dt - timedelta(days=lookback_days)
     warmup_start = training_start - timedelta(days=warmup_days)
-    team_fetcher = team_fetcher or fetch_teams
-    response = team_fetcher()
-    raw_teams = response.get("teams") if isinstance(response, dict) else None
-    teams = normalize_top_teams(raw_teams, limit=team_limit, now=now_dt, active_only=True)
-    if not teams:
-        meta = response.get("meta", {}) if isinstance(response, dict) else {}
-        status = response.get("status", "INVALID_RESPONSE") if isinstance(response, dict) else "INVALID_RESPONSE"
-        raise RuntimeError(
-            "OpenDota /teams returned no valid rated teams "
-            f"(status={status}, http_status={meta.get('http_status')}, "
-            f"error={meta.get('error')}, payload_type={type(raw_teams).__name__})"
-        )
-    set_dynamic_teams(teams)
 
-    collected = collect_top150_history(
-        teams,
+    # Keep /teams as a secondary current-rating/identity source, but never let
+    # its short directory response limit the historical match universe.
+    team_fetcher = team_fetcher or fetch_teams
+    try:
+        team_response = team_fetcher()
+    except Exception as exc:
+        team_response = {"status": "ERROR", "teams": [], "meta": {"error": type(exc).__name__}}
+    raw_teams = team_response.get("teams") if isinstance(team_response, dict) else None
+    official_teams = normalize_top_teams(
+        raw_teams,
+        limit=team_limit,
+        now=now_dt,
+        active_only=True,
+    ) if isinstance(raw_teams, list) else []
+
+    collected = collect_paginated_pro_history(
         int(warmup_start.timestamp()),
         end_ts,
-        fetcher=match_fetcher,
+        page_fetcher=history_page_fetcher,
+        max_pages=max_pages,
         pause_seconds=pause_seconds,
         sleep_fn=sleep_fn,
     )
+    if not collected["matches"]:
+        raise RuntimeError(
+            "OpenDota paginated /proMatches history returned no usable maps "
+            f"(pages={collected['pages_requested']}, errors={collected['errors'][:2]})"
+        )
+
+    _, latest_state, _ = build_walk_forward_features(
+        collected["matches"],
+        int(warmup_start.timestamp()),
+        end_ts,
+    )
+    history_teams = build_history_team_universe(
+        collected["matches"],
+        latest_state,
+        now=now_dt,
+        lookback_start_timestamp=int(training_start.timestamp()),
+        limit=team_limit,
+    )
+
+    # Include current directory identities, but keep their absent history explicit.
+    teams = merge_history_and_official_teams(
+        history_teams,
+        official_teams=official_teams,
+        limit=team_limit,
+    )
+
+    if not teams:
+        raise RuntimeError("No identifiable teams were found in the paginated pro-match history.")
+    set_dynamic_teams(teams)
+
+    collection = {
+        **{key: value for key, value in collected.items() if key != "matches"},
+        "team_count_requested": int(team_limit),
+        "team_count_successful": len(teams),
+        "team_count_failed": 0,
+        "top_team_count_from_pro_matches": len(history_teams),
+        "official_directory_active_count": len(official_teams),
+        "official_directory_status": (
+            team_response.get("status", "UNKNOWN")
+            if isinstance(team_response, dict) else "INVALID_RESPONSE"
+        ),
+        "ranking_method": "walk_forward_elo_from_paginated_professional_match_history",
+        "lookback_days": int(lookback_days),
+        "warmup_days": int(warmup_days),
+        "team_limit": int(team_limit),
+        "history_complete": bool(collected.get("history_complete")),
+        "history_stop_reason": collected.get("stop_reason"),
+        "training_start_utc": training_start.isoformat(),
+        "warmup_start_utc": warmup_start.isoformat(),
+    }
     dataset = {
-        "schema_version": 1,
-        "source": "OpenDota /teams and /teams/{team_id}/matches",
+        "schema_version": 2,
+        "source": "OpenDota /proMatches with less_than_match_id pagination",
         "created_at_utc": now_dt.isoformat(),
         "training_start_utc": training_start.isoformat(),
         "warmup_start_utc": warmup_start.isoformat(),
@@ -960,7 +1312,9 @@ def run_initial_backfill(
         "warmup_days": warmup_days,
         "top_team_count": len(teams),
         "top_teams": teams,
-        "collection": {key: value for key, value in collected.items() if key != "matches"},
+        "official_opendota_teams": official_teams,
+        "history_complete": bool(collected.get("history_complete")),
+        "collection": collection,
         "matches": collected["matches"],
     }
     rows_path, model_path, report_path = _paths(data_dir)
@@ -970,14 +1324,22 @@ def run_initial_backfill(
         now=now_dt,
         lookback_days=lookback_days,
         top_teams=teams,
+        history_complete=bool(collected.get("history_complete")),
     )
-    report["dataset"] = dataset["collection"] | {
+    report["dataset"] = {
+        **collection,
         "top_team_count": len(teams),
-        "lookback_days": lookback_days,
-        "warmup_days": warmup_days,
         "maps_including_warmup": len(dataset["matches"]),
-        "training_start_utc": training_start.isoformat(),
-        "warmup_start_utc": warmup_start.isoformat(),
+    }
+    report["team_universe"] = {
+        "ranking_method": collection["ranking_method"],
+        "top_n_requested": int(team_limit),
+        "team_count_returned": len(teams),
+        "active_180d_count": sum(row.get("activity_status") == "ACTIVE" for row in teams),
+        "recent_365d_count": sum(
+            row.get("activity_status") in {"ACTIVE", "RECENT_365D"} for row in teams
+        ),
+        "official_directory_active_count": len(official_teams),
     }
     _write_json(model_path, report.get("model") or {})
     _write_json(report_path, report)
@@ -1051,17 +1413,71 @@ def update_from_recent_pro_matches(
     did_refit = new_since_fit >= max(1, int(refit_interval))
     report = previous_report
     if did_refit:
+        history_complete = dataset.get("history_complete")
+        if history_complete is None:
+            history_complete = True  # Preserve legacy artifacts created before cursor pagination.
+
+        # Refresh the operational team ranking from the accumulated, point-in-time
+        # pro history whenever a model refit is due; new challengers can enter Top 150.
+        history_start_ts = training_end - int(dataset.get("lookback_days", LOOKBACK_DAYS)) * 86400
+        _, latest_state, _ = build_walk_forward_features(
+            dataset["matches"],
+            warmup_start_ts,
+            training_end,
+        )
+        history_teams = build_history_team_universe(
+            dataset["matches"],
+            latest_state,
+            now=now_dt,
+            lookback_start_timestamp=history_start_ts,
+            limit=int(dataset.get("team_limit", 150)),
+        )
+        refreshed_teams = merge_history_and_official_teams(
+            history_teams,
+            official_teams=dataset.get("official_opendota_teams") or [],
+            limit=int(dataset.get("team_limit", 150)),
+        )
+        if refreshed_teams:
+            dataset["top_teams"] = refreshed_teams
+            dataset["top_team_count"] = len(refreshed_teams)
+            dataset["updated_team_universe_at_utc"] = now_dt.isoformat()
+            set_dynamic_teams(refreshed_teams)
+            dataset["collection"]["top_team_count"] = len(refreshed_teams)
+            dataset["collection"]["active_180d_count"] = sum(
+                row.get("activity_status") == "ACTIVE" for row in refreshed_teams
+            )
+            dataset["collection"]["recent_365d_count"] = sum(
+                row.get("activity_status") in {"ACTIVE", "RECENT_365D"}
+                for row in refreshed_teams
+            )
+
+        _write_gzip_json(history_path, dataset)
         report = fit_temporal_calibration(
             dataset["matches"],
             now=now_dt,
             lookback_days=int(dataset.get("lookback_days", LOOKBACK_DAYS)),
             top_teams=dataset.get("top_teams") or [],
+            history_complete=bool(history_complete),
         )
         report["dataset"] = {
             **(dataset.get("collection") or {}),
             "top_team_count": dataset.get("top_team_count"),
             "maps_including_warmup": len(dataset.get("matches") or []),
             "incremental_maps_added_total": (dataset.get("collection") or {}).get("incremental_maps_added", 0),
+        }
+        report["team_universe"] = {
+            "ranking_method": (dataset.get("collection") or {}).get("ranking_method"),
+            "top_n_requested": int(dataset.get("team_limit", 150)),
+            "team_count_returned": len(dataset.get("top_teams") or []),
+            "active_180d_count": sum(
+                row.get("activity_status") == "ACTIVE"
+                for row in (dataset.get("top_teams") or [])
+            ),
+            "recent_365d_count": sum(
+                row.get("activity_status") in {"ACTIVE", "RECENT_365D"}
+                for row in (dataset.get("top_teams") or [])
+            ),
+            "official_directory_active_count": len(dataset.get("official_opendota_teams") or []),
         }
         _write_json(model_path, report.get("model") or {})
         _write_json(report_path, report)
@@ -1087,6 +1503,9 @@ def update_from_recent_pro_matches(
         "quality_check_results": report.get("quality_check_results", {}),
         "calibration_selection": report.get("calibration_selection"),
         "team_coverage": report.get("team_coverage"),
+        "team_universe": report.get("team_universe"),
+        "dataset": report.get("dataset", {}),
+        "history_complete": report.get("history_complete", True),
         # The collector needs the exact fitted artifacts to emit a separate,
         # pre-match map baseline for confirmed live match IDs.
         "model": report.get("model"),
@@ -1105,7 +1524,8 @@ def main():
     parser.add_argument("--lookback-days", type=int, default=LOOKBACK_DAYS)
     parser.add_argument("--warmup-days", type=int, default=WARMUP_DAYS)
     parser.add_argument("--team-limit", type=int, default=150)
-    parser.add_argument("--pause-seconds", type=float, default=2.0)
+    parser.add_argument("--pause-seconds", type=float, default=1.2)
+    parser.add_argument("--max-pages", type=int, default=200)
     args = parser.parse_args()
     report = run_initial_backfill(
         data_dir=args.data_dir,
@@ -1113,6 +1533,7 @@ def main():
         warmup_days=args.warmup_days,
         team_limit=args.team_limit,
         pause_seconds=args.pause_seconds,
+        max_pages=args.max_pages,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 

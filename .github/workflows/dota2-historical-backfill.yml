@@ -49,7 +49,8 @@ jobs:
             --lookback-days 365 \
             --warmup-days 180 \
             --team-limit 150 \
-            --pause-seconds 2.0
+            --max-pages 200 \
+            --pause-seconds 1.2
 
       - name: Print compact calibration summary
         if: always()
@@ -63,15 +64,26 @@ jobs:
               raise SystemExit(0)
           report = json.loads(path.read_text(encoding="utf-8"))
           dataset = report.get("dataset", {})
+          universe = report.get("team_universe", {})
           metrics = report.get("metrics", {}).get("calibrated_holdout", {})
+          history_gate = report.get("quality_check_results", {}).get("history_completeness", {})
           print("CALIBRATION_SUMMARY:", json.dumps({
               "model_status": report.get("model_status"),
               "sample_counts": report.get("sample_counts"),
-              "top_team_count": dataset.get("top_team_count"),
-              "team_count_successful": dataset.get("team_count_successful"),
-              "team_count_failed": dataset.get("team_count_failed"),
+              "team_limit_requested": universe.get("top_n_requested"),
+              "team_count_returned": universe.get("team_count_returned"),
+              "active_180d_count": universe.get("active_180d_count"),
+              "recent_365d_count": universe.get("recent_365d_count"),
+              "official_directory_active_count": universe.get("official_directory_active_count"),
+              "pages_requested": dataset.get("pages_requested"),
+              "raw_pro_match_rows": dataset.get("raw_pro_match_rows"),
+              "unique_map_count": dataset.get("unique_map_count"),
               "maps_including_warmup": dataset.get("maps_including_warmup"),
+              "history_complete": report.get("history_complete"),
+              "history_stop_reason": dataset.get("stop_reason"),
+              "history_completeness_gate": history_gate,
               "holdout_metrics": metrics,
+              "failed_quality_gates": report.get("failed_quality_gates"),
               "blockers": report.get("blockers"),
           }, ensure_ascii=False))
           PY

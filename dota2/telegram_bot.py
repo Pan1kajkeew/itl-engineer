@@ -245,6 +245,7 @@ def _send_status(chat_id):
     calibrated_holdout = calibration_metrics.get("calibrated_holdout") or {}
     failed_gates = calibration.get("failed_quality_gates") or []
     team_coverage = calibration.get("team_coverage") or {}
+    calibrated_team_universe = calibration.get("team_universe") or {}
     calibration_selection = calibration.get("calibration_selection") or {}
     map_probability_forecasts = data.get("map_probability_forecasts") or []
     calibrated_map_forecasts = [
@@ -309,9 +310,13 @@ def _send_status(chat_id):
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
-        f"Команды: {len(tracked_team_names())} уникальных · OpenDota Top 150: "
+        f"Core/extended: {len(tracked_team_names())} · OpenDota /teams: "
         f"{(data.get('team_universe') or {}).get('returned_count', 0)} "
-        f"(активных: {(data.get('team_universe') or {}).get('active_count', 0)})\n"
+        f"(active: {(data.get('team_universe') or {}).get('active_count', 0)})\n"
+        f"Исторический Top-N: {calibrated_team_universe.get('team_count_returned', team_coverage.get('top150_requested', 0))}/"
+        f"{calibrated_team_universe.get('top_n_requested', 150)} · active ≤180d: "
+        f"{calibrated_team_universe.get('active_180d_count', team_coverage.get('top150_active', 0))} · "
+        f"recent ≤365d: {calibrated_team_universe.get('recent_365d_count', team_coverage.get('top150_recent_365d', 0))}\n"
         f"Карт в истории tracked: {q.get('tracked_history_maps', 0)} · Grade: {q.get('map_grade_counts', {})}\n"
         f"Историческая калибровка карт: {calibration.get('model_status', 'NOT_INITIALIZED')} · "
         f"выборка: {calibration_counts.get('total', 0)} · новых с последнего fit: "
@@ -321,7 +326,7 @@ def _send_status(chat_id):
         f"Проваленные пороги: {', '.join(failed_gates) if failed_gates else 'нет/не оценивались'}\n"
         f"Platt L2: {calibration_selection.get('selected_l2', 'n/a')} · "
         f"временных CV-folds: {calibration_selection.get('fold_count', 0)}\n"
-        f"Top 150 coverage: история {team_coverage.get('top150_with_lookback_history', 0)}/"
+        f"Top-N history coverage: история {team_coverage.get('top150_with_lookback_history', 0)}/"
         f"{team_coverage.get('top150_requested', 0)} · достаточный holdout "
         f"{team_coverage.get('top150_with_minimum_holdout_sample', 0)} · active "
         f"{team_coverage.get('top150_active', 0)}\n"

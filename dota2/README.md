@@ -237,3 +237,14 @@ The five-minute GitHub runner compares its restored calibration report with the 
 ## Calibrated pre-match map baseline output
 
 The collector exposes `map_probability_forecasts` only for an OpenDota live record with an exact `match_id`, confirmed Radiant/Dire team names, fresh source age within the configured limit, and sufficient history for both teams. The output is a **pre-match team-form baseline**, not a live in-game probability: it does not use the current draft, kill score, net worth, game clock, or other in-game state. It is context only (`decision=WAIT`, `bet_allowed=false`). A separate validated live-state model is still required before in-play probability or a live `BET` signal can be enabled. Series BO3/BO5 forecasts also remain uncalibrated and are not derived from map probabilities.
+
+
+## Full professional-match history and historical Top-N universe
+
+The historical backfill no longer depends on the number of rows returned by the current `/teams` directory. It now walks the official OpenDota `/proMatches` endpoint using the `less_than_match_id` cursor (up to 100 matches per page) until it crosses the 545-day warm-up boundary. Each map is normalized and deduplicated by match ID; contradictory map identities/results are discarded. The current `/teams` directory remains a secondary source for team IDs and current provider ratings.
+
+The operational Top-N is derived from the professional-match history observed in the trailing 365 days. Team ratings are walk-forward Elo values built from historical results; the report distinguishes teams active in the trailing 180 days from teams seen earlier in the trailing 365 days. Each refit rebuilds the cumulative Top-N roster so newly observed teams can enter. The report records page count, raw rows, unique maps, conflicts, cursor stop reason, history completeness, team count, active count, and recent-year count.
+
+**Completeness is a release gate.** If the cursor reaches the configured page limit or the upstream feed fails before the 545-day boundary is reached, `history_completeness` fails and numeric model probabilities stay disabled even when the local sample metrics otherwise pass.
+
+The trained map model remains one pooled model over the discovered professional-team universe, not 150 independent team models. Per-team holdout diagnostics are reported separately; teams without sufficient holdout observations are not described as individually calibrated. Series BO3/BO5 and live in-game probability models remain separate and uncalibrated.

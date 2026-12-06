@@ -5,12 +5,16 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from dota2.identity import set_dynamic_teams
 from dota2.historical_calibration import (
     build_walk_forward_features,
     deduplicate_matches,
     _select_platt_regularization,
     _team_holdout_coverage,
     fit_temporal_calibration,
+    collect_paginated_pro_history,
+    build_history_team_universe,
+    merge_history_and_official_teams,
     normalize_pro_match,
     normalize_team_match,
     predict_map_probability,
@@ -31,6 +35,11 @@ class _MemoryStore:
 
 
 class HistoricalCalibrationTests(unittest.TestCase):
+    def tearDown(self):
+        # Incremental-refit tests can refresh the in-memory dynamic roster.
+        # Keep test cases isolated from the rest of the repository's suite.
+        set_dynamic_teams([])
+
     def test_normalizes_team_match_for_both_sides(self):
         radiant = normalize_team_match({
             "match_id": 10,
@@ -327,6 +336,151 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertIn("ece_5_bins", five_bin)
         self.assertNotIn("ece_10_bins", five_bin)
         self.assertIn("ece_10_bins", ten_bin)
+
+
+    def test_paginated_pro_history_uses_less_than_cursor_and_stops_at_date_boundary(self):
+        pages = {
+            None: [
+                {"match_id": 300, "start_time": 300, "radiant_win": True,
+                 "radiant_name": "Team A", "dire_name": "Team B"},
+                {"match_id": 299, "start_time": 250, "radiant_win": False,
+                 "radiant_name": "Team C", "dire_name": "Team D"},
+            ],
+            299: [
+                {"match_id": 298, "start_time": 200, "radiant_win": True,
+                 "radiant_name": "Team A", "dire_name": "Team C"},
+                {"match_id": 297, "start_time": 150, "radiant_win": False,
+                 "radiant_name": "Team B", "dire_name": "Team D"},
+            ],
+            297: [
+                {"match_id": 296, "start_time": 100, "radiant_win": True,
+                 "radiant_name": "Team A", "dire_name": "Team D"},
+            ],
+        }
+        seen_cursors = []
+
+        def page_fetcher(cursor):
+            seen_cursors.append(cursor)
+            return {"status": "OK", "matches": pages[cursor]}
+
+        result = collect_paginated_pro_history(
+            start_timestamp=150,
+            end_timestamp=400,
+            page_fetcher=page_fetcher,
+            max_pages=10,
+            pause_seconds=0,
+            page_size=2,
+        )
+        self.assertEqual(seen_cursors, [None, 299, 297])
+        self.assertEqual(result["pages_requested"], 3)
+        self.assertEqual(result["raw_pro_match_rows"], 5)
+        self.assertEqual(result["unique_map_count"], 4)
+        self.assertTrue(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "DATE_WINDOW_COMPLETE")
+        self.assertEqual([x["match_id"] for x in result["matches"]], ["297", "298", "299", "300"])
+
+    def test_paginated_pro_history_marks_page_limit_as_incomplete(self):
+        rows = [
+            {"match_id": 20, "start_time": 300, "radiant_win": True,
+             "radiant_name": "Team A", "dire_name": "Team B"},
+            {"match_id": 19, "start_time": 250, "radiant_win": False,
+             "radiant_name": "Team C", "dire_name": "Team D"},
+        ]
+        result = collect_paginated_pro_history(
+            start_timestamp=100,
+            end_timestamp=400,
+            page_fetcher=lambda cursor: {"status": "OK", "matches": rows},
+            max_pages=1,
+            pause_seconds=0,
+            page_size=2,
+        )
+        self.assertFalse(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "MAX_PAGES_REACHED")
+
+    def test_history_team_universe_ranks_teams_and_marks_180d_activity(self):
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        now_ts = int(now.timestamp())
+        matches = [
+            {
+                "match_id": "1",
+                "start_time": now_ts - 10 * 86400,
+                "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta",
+                "radiant_team_id": "1",
+                "dire_team_id": "2",
+                "radiant_win": True,
+            },
+            {
+                "match_id": "2",
+                "start_time": now_ts - 250 * 86400,
+                "radiant_name": "Team Gamma",
+                "dire_name": "Team Alpha",
+                "radiant_team_id": "3",
+                "dire_team_id": "1",
+                "radiant_win": False,
+            },
+        ]
+        states = {
+            "Team Alpha": {"rating": 1620, "recent_form": 0.8, "maps_last_90d": 5},
+            "Team Beta": {"rating": 1540, "recent_form": 0.6, "maps_last_90d": 2},
+            "Team Gamma": {"rating": 1490, "recent_form": 0.4, "maps_last_90d": 0},
+        }
+        teams = build_history_team_universe(
+            matches,
+            states,
+            now=now,
+            lookback_start_timestamp=now_ts - 365 * 86400,
+            limit=150,
+        )
+        self.assertEqual([row["name"] for row in teams], ["Team Alpha", "Team Beta", "Team Gamma"])
+        self.assertEqual(teams[0]["activity_status"], "ACTIVE")
+        self.assertEqual(teams[2]["activity_status"], "RECENT_365D")
+        self.assertEqual(teams[0]["team_id"], "1")
+        self.assertEqual(teams[0]["history_maps_lookback"], 2)
+
+    def test_history_completeness_is_an_independent_quality_gate(self):
+        base = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        matches = []
+        for index in range(1200):
+            matches.append({
+                "match_id": str(index + 1),
+                "start_time": int((base + timedelta(hours=index)).timestamp()),
+                "radiant_name": "Team A",
+                "dire_name": "Team B",
+                "radiant_win": bool(index % 2),
+            })
+        report = fit_temporal_calibration(
+            matches,
+            now=base + timedelta(hours=1201),
+            lookback_days=365,
+            history_complete=False,
+        )
+        self.assertIn("history_completeness", report.get("quality_check_results", {}))
+        self.assertFalse(report["quality_check_results"]["history_completeness"]["passed"])
+        self.assertEqual(report["model_status"], "CALIBRATION_FAILED")
+        self.assertFalse(report["numeric_probabilities_allowed"])
+
+
+    def test_merge_history_roster_uses_history_elo_and_fills_official_team_ids(self):
+        history = [
+            {"name": "Team Alpha", "team_id": None, "rating": 1650,
+             "history_maps_lookback": 90, "activity_status": "ACTIVE"},
+            {"name": "Team Beta", "team_id": "2", "rating": 1550,
+             "history_maps_lookback": 45, "activity_status": "ACTIVE"},
+        ]
+        official = [
+            {"name": "Team Alpha", "team_id": "101", "rating": 1700},
+            {"name": "Team Gamma", "team_id": "3", "rating": 1600},
+        ]
+        rows = merge_history_and_official_teams(history, official, limit=3)
+        self.assertEqual([row["name"] for row in rows], ["Team Alpha", "Team Gamma", "Team Beta"])
+        alpha = next(row for row in rows if row["name"] == "Team Alpha")
+        gamma = next(row for row in rows if row["name"] == "Team Gamma")
+        self.assertEqual(alpha["team_id"], "101")
+        self.assertEqual(alpha["rating"], 1650)
+        self.assertEqual(alpha["opendota_rating"], 1700)
+        self.assertEqual(gamma["history_maps_lookback"], 0)
+        self.assertEqual(gamma["activity_status"], "ACTIVE")
 
 
 if __name__ == "__main__":
