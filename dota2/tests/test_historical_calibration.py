@@ -184,6 +184,7 @@ class HistoricalCalibrationTests(unittest.TestCase):
             dataset = {
                 "warmup_start_utc": (now - timedelta(days=545)).isoformat(),
                 "lookback_days": 365,
+                "top_teams": [{"name": "Team A"}],
                 "matches": [],
                 "collection": {},
             }
@@ -205,6 +206,13 @@ class HistoricalCalibrationTests(unittest.TestCase):
                 }
                 for i in range(9)
             ]
+            nine.append({
+                "match_id": "external-only",
+                "start_time": int((now - timedelta(minutes=2)).timestamp()),
+                "radiant_win": True,
+                "radiant_name": "Team C",
+                "dire_name": "Team D",
+            })
             first = update_from_recent_pro_matches(tmp, nine, store=store, now=now)
             self.assertFalse(first["refit_triggered"])
             self.assertEqual(first["new_maps_since_last_fit"], 9)
