@@ -757,7 +757,7 @@ def run_cycle() -> dict:
         # getUpdates consumers and duplicate Telegram notifications.
         live_sent = 0
         rule_signals_sent = 0
-                prematch_sent = 0
+        prematch_sent = 0
         postmatch_sent = 0
         print("TELEGRAM DELIVERY OWNED BY PERSISTENT WORKER; GitHub notification delivery skipped")
     else:
