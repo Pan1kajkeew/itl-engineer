@@ -184,13 +184,15 @@ def assess_live_game(
         and abs(prior_kills) >= MIN_KILL_LEAD
     )
     result["status"] = "STRONG_LEAN" if strong else "LEAN"
-    result["decision"] = "BET"
-    result["recommended_team"] = team
+    result["decision"] = "WAIT"
+    result["bet_allowed"] = False
+    result["recommended_team"] = None
     result["candidate_team"] = team
     result["confidence"] = "HIGH" if strong else "MEDIUM"
     result["reason"] = [
         "Fresh net-worth and kill advantages point to the same tracked team.",
         "The advantage persisted across two time-separated live observations.",
         "These metrics come from the same live-data source and are not independent confirmations.",
+        "Model NOT_CALIBRATED: this is a live candidate, not an approved betting action.",
     ]
     return result
