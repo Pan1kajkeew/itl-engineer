@@ -871,12 +871,16 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
 
     active = [row for row in team_rows if row["activity_status"] == "ACTIVE"]
     return {
-        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_FOR_ALL_TEAMS",
+        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_FOR_DISCOVERED_PRO_TEAMS",
         "individual_team_models": 0,
         "individual_calibrators": 0,
         "minimum_team_holdout_maps_for_diagnostic": MIN_TEAM_HOLDOUT_DIAGNOSTIC,
         "top150_requested": len(team_rows),
         "top150_active": len(active),
+        "top150_recent_365d": sum(
+            row["activity_status"] in {"ACTIVE", "RECENT_365D"}
+            for row in team_rows
+        ),
         "top150_with_lookback_history": sum(row["history_maps_lookback"] > 0 for row in team_rows),
         "top150_with_minimum_holdout_sample": sum(
             row["holdout_maps"] >= MIN_TEAM_HOLDOUT_DIAGNOSTIC for row in team_rows
@@ -1394,11 +1398,15 @@ def update_from_recent_pro_matches(
     did_refit = new_since_fit >= max(1, int(refit_interval))
     report = previous_report
     if did_refit:
+        history_complete = dataset.get("history_complete")
+        if history_complete is None:
+            history_complete = True  # Preserve legacy artifacts created before cursor pagination.
         report = fit_temporal_calibration(
             dataset["matches"],
             now=now_dt,
             lookback_days=int(dataset.get("lookback_days", LOOKBACK_DAYS)),
             top_teams=dataset.get("top_teams") or [],
+            history_complete=bool(history_complete),
         )
         report["dataset"] = {
             **(dataset.get("collection") or {}),
