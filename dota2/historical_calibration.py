@@ -303,8 +303,10 @@ def collect_paginated_pro_history(
                 normalized_rows.append(normalized)
 
         if not source_rows:
-            reached_time_boundary = True
-            stop_reason = "EMPTY_PAGE"
+            # Empty means the upstream feed is exhausted, but it does not prove
+            # that the requested 545-day boundary was reached.
+            reached_time_boundary = False
+            stop_reason = "EMPTY_PAGE_BEFORE_DATE_BOUNDARY"
             break
 
         # The API orders rows by descending match_id. Continue until the entire
@@ -316,8 +318,17 @@ def collect_paginated_pro_history(
             break
 
         if len(source_rows) < int(page_size):
-            reached_time_boundary = True
-            stop_reason = "SHORT_FINAL_PAGE"
+            # A short last page proves source exhaustion, not by itself that the
+            # source contains the entire requested window. Require at least one
+            # valid timestamp at or older than the warm-up boundary.
+            reached_time_boundary = bool(
+                page_timestamps and min(page_timestamps) <= int(start_timestamp)
+            )
+            stop_reason = (
+                "SHORT_FINAL_PAGE_AFTER_DATE_BOUNDARY"
+                if reached_time_boundary
+                else "SOURCE_EXHAUSTED_BEFORE_DATE_BOUNDARY"
+            )
             break
 
         if not numeric_ids:

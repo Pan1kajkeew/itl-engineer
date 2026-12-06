@@ -483,5 +483,54 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(gamma["activity_status"], "ACTIVE")
 
 
+    def test_short_final_page_without_older_boundary_is_incomplete(self):
+        rows = [
+            {"match_id": 20, "start_time": 300, "radiant_win": True,
+             "radiant_name": "Team A", "dire_name": "Team B"},
+            {"match_id": 19, "start_time": 250, "radiant_win": False,
+             "radiant_name": "Team C", "dire_name": "Team D"},
+        ]
+        result = collect_paginated_pro_history(
+            start_timestamp=100,
+            end_timestamp=400,
+            page_fetcher=lambda cursor: {"status": "OK", "matches": rows},
+            max_pages=10,
+            pause_seconds=0,
+            page_size=100,
+        )
+        self.assertFalse(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "SOURCE_EXHAUSTED_BEFORE_DATE_BOUNDARY")
+
+    def test_short_final_page_after_older_boundary_is_complete(self):
+        rows = [
+            {"match_id": 20, "start_time": 300, "radiant_win": True,
+             "radiant_name": "Team A", "dire_name": "Team B"},
+            {"match_id": 19, "start_time": 90, "radiant_win": False,
+             "radiant_name": "Team C", "dire_name": "Team D"},
+        ]
+        result = collect_paginated_pro_history(
+            start_timestamp=100,
+            end_timestamp=400,
+            page_fetcher=lambda cursor: {"status": "OK", "matches": rows},
+            max_pages=10,
+            pause_seconds=0,
+            page_size=100,
+        )
+        self.assertTrue(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "SHORT_FINAL_PAGE_AFTER_DATE_BOUNDARY")
+
+    def test_empty_page_before_boundary_is_incomplete(self):
+        result = collect_paginated_pro_history(
+            start_timestamp=100,
+            end_timestamp=400,
+            page_fetcher=lambda cursor: {"status": "OK", "matches": []},
+            max_pages=10,
+            pause_seconds=0,
+            page_size=100,
+        )
+        self.assertFalse(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "EMPTY_PAGE_BEFORE_DATE_BOUNDARY")
+
+
 if __name__ == "__main__":
     unittest.main()
