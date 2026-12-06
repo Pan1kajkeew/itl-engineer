@@ -898,6 +898,7 @@ def run_cycle() -> dict:
             warmup_days=int(os.getenv("DOTA2_CALIBRATION_WARMUP_DAYS", "180")),
             team_limit=150,
             pause_seconds=float(os.getenv("OPENDOTA_TEAM_HISTORY_PAUSE_SECONDS", "1.2")),
+            max_pages=int(os.getenv("DOTA2_CALIBRATION_MAX_PAGES", "400")),
         )
         print(
             "HISTORICAL BACKFILL SUMMARY:",
