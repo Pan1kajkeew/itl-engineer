@@ -233,11 +233,14 @@ class SnapshotCollector:
             "checkpoint_policy_minutes": list(GAME_CHECKPOINT_MINUTES),
             "calibration": calibration_report,
             "forecast": {
-                "model_status": calibration_report.get("model_status", "NOT_INITIALIZED"),
+                "model_status": "NOT_CALIBRATED",
+                "series_model_status": "NOT_CALIBRATED",
+                "map_calibration_status": calibration_report.get("model_status", "NOT_INITIALIZED"),
+                "map_numeric_probabilities_allowed": calibration_report.get("numeric_probabilities_allowed", False),
                 "numeric_probabilities_emitted": False,
                 "series_forecast": "DIRECTIONAL_SCREEN_ONLY",
                 "map_forecast": "WAIT_FOR_CONFIRMED_DRAFT",
-                "reason": "Historical map-level calibration is tracked separately. Numeric probabilities remain disabled in fixture decisions until the calibrated model is wired to the exact market and the source data gates pass.",
+                "reason": "Map-level calibration is measured independently. The series decision model is still NOT_CALIBRATED, and neither series nor map probabilities are emitted until the calibrated map model is wired to the exact market and passes source-data gates.",
             },
             "decision": {
                 **team_analysis.get("decision", {}),
