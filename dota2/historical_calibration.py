@@ -1037,8 +1037,9 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
     ]
     raw_metrics = _metrics(test_labels, raw_probabilities)
     calibrated_metrics = _metrics(test_labels, calibrated_probabilities)
-    # A holdout calibration diagnostic must be unregularized. Penalizing the
-    # diagnostic slope biases it toward 1 and can hide material miscalibration.
+    # A holdout calibration diagnostic must be unregularized. L2 would shrink
+    # the fitted logit slope toward zero, so it would no longer be the standard
+    # calibration slope/intercept diagnostic (ideal slope=1, intercept=0).
     calibration_diagnostic = fit_logistic(
         [[1.0, math.log(max(1e-12, p) / max(1e-12, 1.0 - p))]
          for p in calibrated_probabilities],
