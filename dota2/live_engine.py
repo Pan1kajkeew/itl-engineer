@@ -34,7 +34,12 @@ def assess_live_game(
     match_id = str(game.get("match_id") or game.get("map_id") or "")
     result = {
         "status": "NOT_ELIGIBLE",
+        "decision": "PASS",
+        "market": "current_map_winner",
+        "recommended_team": None,
+        "candidate_team": None,
         "match_id": match_id or None,
+        "map_number": game.get("map_number"),
         "direction": None,
         "team": None,
         "opponent": None,
@@ -109,6 +114,8 @@ def assess_live_game(
     }
     result.update({
         "status": "WAIT",
+        "decision": "WAIT",
+        "candidate_team": team,
         "direction": direction,
         "team": team,
         "opponent": opponent,
@@ -177,6 +184,10 @@ def assess_live_game(
         and abs(prior_kills) >= MIN_KILL_LEAD
     )
     result["status"] = "STRONG_LEAN" if strong else "LEAN"
+    result["decision"] = "BET"
+    result["recommended_team"] = team
+    result["candidate_team"] = team
+    result["confidence"] = "HIGH" if strong else "MEDIUM"
     result["reason"] = [
         "Fresh net-worth and kill advantages point to the same tracked team.",
         "The advantage persisted across two time-separated live observations.",
