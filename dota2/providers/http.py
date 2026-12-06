@@ -32,11 +32,25 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
             return payload, meta
     except urllib.error.HTTPError as exc:
         # Never include request headers or credentials in persisted error details.
+        try:
+            body = exc.read(1024).decode("utf-8", errors="replace").strip()
+        except Exception:
+            body = ""
+        safe_body = " ".join(body.split())[:240]
+        retry_after_seconds = None
+        try:
+            raw_retry_after = (exc.headers or {}).get("Retry-After")
+            if raw_retry_after is not None:
+                retry_after_seconds = max(0.0, min(120.0, float(raw_retry_after)))
+        except (TypeError, ValueError):
+            retry_after_seconds = None
         return None, {
             "status": "ERROR",
             "http_status": exc.code,
             "fetched_at_utc": fetched_at,
-            "error": f"HTTP {exc.code}",
+            "retry_after_seconds": retry_after_seconds,
+            "rate_limit_remaining": (exc.headers or {}).get("X-Rate-Limit-Remaining"),
+            "error": f"HTTP {exc.code}" + (f": {safe_body}" if safe_body else ""),
         }
     except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
         return None, {

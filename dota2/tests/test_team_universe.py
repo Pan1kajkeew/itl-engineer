@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from dota2.team_universe import normalize_top_teams
+from dota2.identity import canonical_team, set_dynamic_teams, tracked_team_names, tracked_teams_by_tier
+
+
+class TeamUniverseTests(unittest.TestCase):
+    def tearDown(self):
+        set_dynamic_teams([])
+
+    def test_normalizes_and_sorts_top_150_by_opendota_rating(self):
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        payload = [
+            {"team_id": 1, "name": "Low", "tag": "LOW", "rating": 1100, "last_match_time": int((now - timedelta(days=2)).timestamp())},
+            {"team_id": 2, "name": "High", "tag": "HI", "rating": 1400, "last_match_time": int((now - timedelta(days=4)).timestamp())},
+            {"team_id": 3, "name": "Old", "tag": "OLD", "rating": 1300, "last_match_time": int((now - timedelta(days=300)).timestamp())},
+            {"team_id": 2, "name": "Duplicate", "rating": 1500},
+            {"team_id": 4, "name": "No rating", "last_match_time": int(now.timestamp())},
+        ]
+        rows = normalize_top_teams(payload, limit=150, now=now)
+        self.assertEqual([x["name"] for x in rows], ["High", "Old", "Low"])
+        self.assertEqual(rows[0]["rank"], 1)
+        self.assertEqual(rows[0]["activity_status"], "ACTIVE")
+        self.assertEqual(rows[1]["activity_status"], "INACTIVE")
+        self.assertEqual(len({x["team_id"] for x in rows}), len(rows))
+
+    def test_dynamic_directory_adds_150_without_losing_pinned_focus_teams(self):
+        dynamic = [
+            {"team_id": "1", "name": "Team Alpha", "tag": "ALP"},
+            {"team_id": "2", "name": "Team Beta", "tag": "BET"},
+        ]
+        set_dynamic_teams(dynamic)
+        names = tracked_team_names()
+        self.assertIn("Team Yandex", names)
+        self.assertIn("Team Liquid", names)
+        self.assertIn("Team Alpha", names)
+        self.assertEqual(len(names), 10)
+        self.assertEqual(len(tracked_teams_by_tier()["top150"]), 2)
+        self.assertEqual(canonical_team("ALP"), "Team Alpha")
+
+    def test_detail_rotation_only_selects_active_teams_and_advances_cursor(self):
+        from dota2.team_universe import select_rotating_detail_teams
+
+        teams = [
+            {"name": "Alpha", "activity_status": "ACTIVE"},
+            {"name": "Beta", "activity_status": "INACTIVE"},
+            {"name": "Gamma", "activity_status": "ACTIVE"},
+            {"name": "Delta", "activity_status": "ACTIVE"},
+        ]
+        selected, next_cursor = select_rotating_detail_teams(teams, cursor=2, limit=2)
+        self.assertEqual(selected, ["Delta", "Alpha"])
+        self.assertEqual(next_cursor, 1)
+
+    def test_detail_rotation_handles_empty_or_zero_limit(self):
+        from dota2.team_universe import select_rotating_detail_teams
+
+        self.assertEqual(select_rotating_detail_teams([], cursor=0, limit=3), ([], 0))
+        self.assertEqual(
+            select_rotating_detail_teams([{"name": "A", "activity_status": "INACTIVE"}], 0, 3),
+            ([], 0),
+        )
+
+
+    def test_static_aliases_are_never_overridden_by_directory(self):
+        set_dynamic_teams([{"team_id": "100", "name": "Liquid", "tag": "LIQ"}])
+        self.assertEqual(canonical_team("Liquid"), "Team Liquid")
+        self.assertIn("Team Liquid", tracked_team_names())
+
+    def test_unknown_dynamic_tags_are_not_aliased_when_ambiguous(self):
+        set_dynamic_teams([
+            {"team_id": "1", "name": "Team Alpha", "tag": "DUP"},
+            {"team_id": "2", "name": "Team Beta", "tag": "DUP"},
+        ])
+        self.assertIsNone(canonical_team("DUP"))
+
+
+if __name__ == "__main__":
+    unittest.main()

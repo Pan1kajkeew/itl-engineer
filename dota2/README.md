@@ -1,25 +1,22 @@
 # Dota 2 Team Intelligence
 
-Аналитический контур для восьми отслеживаемых команд. Все восемь входят в исторический фильтр, форму/Elo, расписание и live-мониторинг.
+Аналитический контур: закреплённый фокус из 8 команд плюс динамический каталог OpenDota Top 150. Команды из рейтинга дедуплицируются с закреплённым списком; фактическое число уникальных команд обычно не превышает 158.
 
 ## Состав команд
 
-**Основной фокус (4):**
+**Закреплённый фокус (8):**
 - Team Yandex
 - Team Liquid
 - Team Spirit
 - PARIVISION
-
-**Расширенный мониторинг (4):**
 - 1win Team
 - Aurora Gaming
 - LGD Gaming
 - GamerLegion
 
-Четыре расширенные команды выбраны как ближайший следующий уровень в power ranking-превью DreamLeague Season 30 от 1 декабря 2026: 1win Team — #5, Aurora — #6, LGD — #7, GamerLegion — #8. Это редакционный рейтинг турнира, а не универсальная объективная сила и не прогноз матча: https://www.hotspawn.com/dota2/news/is-the-big-three-reign-over-dreamleague-season-30-power-rankings
+**Динамический слой:** 150 записей из OpenDota /teams, сортировка по полю рейтинга OpenDota, обновление кэша не чаще одного раза в 12 часов. Список содержит ID, имя/тег, рейтинг, победы/поражения и время последнего матча. Это рейтинг источника, а не утверждение о мировом Top 150 и не вероятность победы.
 
-Другие команды остаются соперниками и контекстом. Список и алиасы загружаются из `dota2/config/teams.json`; нормализация имён единая для истории и live-ленты.
-
+Команды с последней картой старше 180 дней помечаются INACTIVE; неизвестная дата — UNKNOWN. Они остаются в историческом справочнике, но не получают автоматического допуска к ставке. При ошибке OpenDota используется последний успешный кэш; если его нет, остаётся закреплённый список.
 ## Возможности аналитики
 
 - OpenDota professional matches, live feed и match details.
@@ -41,7 +38,7 @@
 - Если timestamp неизвестен, возраст данных остаётся UNKNOWN. Live-сигнал запрещён при возрасте или upstream delay более 60 секунд.
 - Номер карты не придумывается. Если источник его не сообщает, `map_number=unknown`.
 - PandaScore series ID и game ID не отождествляются автоматически с OpenDota match_id.
-- Букмекерские источники, линии, коэффициенты, implied probabilities, CLV и bookmaker EV запрещены во всём проекте.
+- Коэффициенты BetBoom/PARI разрешены только в отдельном внешнем benchmark-слое. Они не входят в признаки, обучение, калибровку или сам прогноз.
 
 ## ChatGPT thread bridge (no API key)
 
@@ -69,7 +66,8 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 - The ChatGPT scheduled monitor remains hourly on the current ChatGPT Go setup. It provides deeper contextual analysis, but the plan does not support event-triggered GitHub tasks. The five-minute rule engine is not a five-minute GPT analysis loop.
 - External Dota data feeds (OpenDota and the existing PandaScore fixtures integration) are still used to obtain game data. This removes the paid OpenAI model/API dependency; it does not mean that no HTTP APIs are used at all.
 - The repository is public. Both bridge branches and their match-analysis payloads are therefore public. Never put bot tokens, phone numbers, Telegram chat IDs, private user data, or other secrets in either branch.
-- Bookmaker odds, lines, and market feeds are not used. Numeric win probabilities remain disabled until a model has been trained and validated on a time-separated dataset.
+- BetBoom/PARI odds are allowed only as a separate external market benchmark, never as prediction features, labels, or training data. The comparison module is present; live odds ingestion remains disabled until a permitted provider, API access and exact Dota market mapping are configured.
+- Numeric win probabilities and actionable BET decisions remain disabled until a team/series model is trained and validated on a time-separated dataset.
 - Telegram Serverless is not required for this first report-delivery bridge. GitHub Actions sends the approved reports via the existing Telegram Bot API integration. Serverless can be added later for cloud-hosted command handling after Telegram grants access.
 
 ### Current bridge files
@@ -91,7 +89,7 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 
 Команды:
 - `/start`, `/help`, `/panel` — меню.
-- `/teams` — восемь команд, разделённых на основной и расширенный фокус.
+- `/teams` — закреплённый фокус и динамический OpenDota Top 150.
 - `/snapshot` или `/pull` — свежий JSON-снимок.
 - `/bundle` — ZIP с последним снимком, prompt и свежими live/prematch/map files.
 - `/last` — последний снимок.
@@ -171,6 +169,47 @@ Telegram Bot API не умеет прикреплять файл к сущест
 - После изменения состава форма сглаживается только при подтверждённой base frequency; сглаженное значение не называется вероятностью конкретной игры.
 - После драфта учитываются player-hero comfort со shrinkage, lanes, синергия, counters, роли, tempo и scaling, когда доступны исходные данные.
 - До temporal train/test, достаточной выборки, Brier/log loss и calibration report численные вероятности не выдаются.
-- `NOT_CALIBRATED` блокирует численные вероятности, но не запрещает прозрачный категориальный BET, когда минимум два описательных игровых признака согласуются и качество данных достаточно. Каждый BET обязан назвать одну отслеживаемую команду и рынок; решения по карте и серии независимы.
+- `NOT_CALIBRATED` блокирует численные вероятности и любой actionable BET. До калибровки допускается только предварительный кандидат с итогом WAIT; решения по карте и серии независимы.
 - Букмекерские данные и коэффициенты исключены; EV/CLV не рассчитываются и не используются.
 
+
+## Top 150: пределы покрытия
+
+- OpenDota /teams обновляется раз в 12 часов; в кэш сохраняется 150 команд по рейтингу источника.
+- В каждом snapshot есть top_150_teams, team_universe и source_health.OpenDotaTeams.
+- Основная карта-история всё ещё зависит от доступной выдачи /proMatches (в текущем сборщике — максимум 1000 записей). Наличие команды в каталоге не означает, что для неё уже есть 6/10/20 подходящих карт.
+- Post-match details и purchase logs остаются лимитированными (до 8 запросов за snapshot); приоритет — участники предстоящих fixtures, затем до 3 активных Top-150 команд по ротации, затем закреплённые команды. Это постепенно расширяет глубокое покрытие без 150 запросов каждые 5 минут.
+- Для полноценного набора Top 150 нужна накопительная история и точечный догруз матчей участников подтверждённых upcoming fixtures. Не делаем 150 запросов каждые 5 минут.
+- Команды с малым sample сохраняются, но получают WAIT с указанием конкретного кандидата и недостающих данных.
+
+## Формула анализа и допуска к ставке
+
+Предматчевая модель должна рассчитывать вероятность через логистическую функцию над признаками, доступными на момент прогноза:
+
+z = β0 + β1·ΔElo + β2·ΔForm + β3·Roster + β4·Draft + β5·Patch + β6·TournamentContext
+
+P(A wins map) = 1 / (1 + exp(-z))
+
+Коэффициенты β подбираются только на тренировочной части хронологической выборки; они не задаются вручную как «готовая» вероятность. Elo обновляется по результату и ожидаемому исходу:
+
+E_A = 1 / (1 + 10^(-(R_A - R_B)/400))
+R'_A = R_A + K·(S_A - E_A)
+
+Форма рассчитывается с временным затуханием и сглаживанием:
+Form_A = (Σ w_i·y_i + α·μ) / (Σ w_i + α), где w_i = exp(-ln(2)·age_i/half_life).
+
+Значения half-life и сглаживания подбираются на train/validation, а не на тесте. Драфт учитывает патч, сторону, роли, комфорт игрока на герое, синергию и counters, но только при достаточном числе матчей. Состав и stand-in влияют прежде всего на рейтинг и неопределённость. Постматчевые покупки, итоговый GPM/XPM и duration не попадают в pre-match features.
+
+Для BO3/BO5 предпочтительна отдельная серия-модель. На раннем baseline допустимо вычислять серию из вероятности карты при допущении одинаковой независимой вероятности карт, но это допущение явно маркируется и не заменяет series-level обучение.
+
+**Проверка модели:** chronological split с группировкой по серии; на каждой дате признаки строятся строго из прошлого. Обязательные метрики — log loss, Brier score, calibration curve/slope; ROC-AUC и accuracy вторичны. Последний временной отрезок остаётся нетронутым test set. Никакой случайный split, который допускает будущие карты в train относительно тестовых матчей, не считается достаточным.
+
+**Текущий статус:** модель NOT_CALIBRATED. Эвристические признаки могут вывести candidate_team, но pre-match и live action остаются WAIT; recommended_team пуст, bet_allowed=false. Это сознательный барьер до достоверной оценки вероятностей.
+
+## BetBoom/PARI: market benchmark
+
+Математический модуль dota2/odds_comparison.py преобразует десятичные коэффициенты в сырые implied probabilities, считает overround и пропорционально удаляет маржу: q_i = 1/o_i; p_i_market = q_i / Σq.
+
+Только после калибровки модельной вероятности можно рассчитывать edge = P_model - P_market и EV = P_model·odds - 1. Сам коэффициент и очищенная рыночная вероятность никогда не передаются в модель.
+
+Сейчас сравнение цен реализовано как чистая функция и протестировано; источник котировок не подключён. API-Sport документирует поля oddsBk.pari и oddsBk.betboom, но это агрегатор, а не официальный API букмекеров. Перед подключением требуется проверить наличие Dota 2 рынков, тариф, задержку/время обновления, права использования и возможность точной привязки к series/map ID. При отсутствии этих условий цены вводятся вручную для benchmark или остаются UNKNOWN.

@@ -239,6 +239,11 @@ def _send_status(chat_id):
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
     q = data.get("data_quality", {})
+    calibration = data.get("calibration") or {}
+    calibration_counts = calibration.get("sample_counts") or {}
+    calibration_metrics = calibration.get("metrics") or {}
+    calibrated_holdout = calibration_metrics.get("calibrated_holdout") or {}
+    failed_gates = calibration.get("failed_quality_gates") or []
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
@@ -279,14 +284,24 @@ def _send_status(chat_id):
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
-        f"Отслеживаемые команды: {len(tracked_team_names())}\n"
-        f"Карт в истории: {q.get('tracked_history_maps', 0)} · Grade: {q.get('map_grade_counts', {})}\n"
+        f"Команды: {len(tracked_team_names())} уникальных · OpenDota Top 150: "
+        f"{(data.get('team_universe') or {}).get('returned_count', 0)} "
+        f"(активных: {(data.get('team_universe') or {}).get('active_count', 0)})\n"
+        f"Карт в истории tracked: {q.get('tracked_history_maps', 0)} · Grade: {q.get('map_grade_counts', {})}\n"
+        f"Историческая калибровка карт: {calibration.get('model_status', 'NOT_INITIALIZED')} · "
+        f"выборка: {calibration_counts.get('total', 0)} · новых с последнего fit: "
+        f"{calibration.get('new_maps_since_last_fit', 0)}\n"
+        f"Метрики holdout: Brier {calibrated_holdout.get('brier_score', 'n/a')} · "
+        f"LogLoss {calibrated_holdout.get('log_loss', 'n/a')} · ECE {calibrated_holdout.get('ece_10_bins', 'n/a')}\n"
+        f"Проваленные пороги: {', '.join(failed_gates) if failed_gates else 'нет/не оценивались'}\n"
         f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
         f"Снимок: {data.get('captured_at_utc')}\n"
         f"{series_line}\n"
         f"{map_line}\n"
         f"Основание: {reason_line or 'Недостаточно данных.'}\n"
-        "Модель NOT_CALIBRATED: численные вероятности не выдаются. Букмекерские данные не используются."
+        "Серия: NOT_CALIBRATED. Калибровка карт сама по себе не разрешает BET по серии; "
+        "численные вероятности и реальные BET-сигналы остаются заблокированы до отдельной проверки. "
+        "Сравнение BetBoom/PARI — отдельный benchmark и пока не подключено."
     )
     send_message(chat_id, text)
 
@@ -294,7 +309,7 @@ def _send_status(chat_id):
 def _send_fixtures(chat_id):
     fixtures = upcoming_fixtures(hours=24 * 7)
     if not fixtures:
-        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий по восьми отслеживаемым командам нет.")
+        send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий среди отслеживаемых команд нет.")
         return
     path = _latest_snapshot()
     snapshot = {}
@@ -334,22 +349,52 @@ def _send_team_list(chat_id):
     groups = tracked_teams_by_tier()
     core = groups.get("core", [])
     extended = groups.get("extended", [])
+    snapshot = {}
+    path = _latest_snapshot()
+    if path:
+        try:
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            snapshot = {}
+    top_rows = snapshot.get("top_150_teams") or []
+    universe = snapshot.get("team_universe") or {}
     lines = [
         "📊 DOTA 2 INTELLIGENCE · TEAM UNIVERSE",
-        f"Всего отслеживается: {len(core) + len(extended)} команд",
+        f"Уникальных отслеживаемых команд: {len(tracked_team_names())}",
+        f"OpenDota Top 150: {len(top_rows)} · статус: {universe.get('status', 'UNKNOWN')}",
         "",
-        f"🎯 ОСНОВНОЙ ФОКУС ({len(core)}):",
+        f"🎯 ЗАКРЕПЛЁННЫЙ ФОКУС ({len(core) + len(extended)}):",
     ]
-    lines.extend(f"• {name}" for name in core)
-    lines.extend(["", f"🔎 РАСШИРЕННЫЙ МОНИТОРИНГ ({len(extended)}):"])
-    lines.extend(f"• {name}" for name in extended)
+    lines.extend(f"• {name}" for name in core + extended)
+    lines.extend(["", "🏆 OPEN DOTA RATING · TOP 150:"])
+    for row in top_rows:
+        activity = row.get("activity_status") or "UNKNOWN"
+        rating = row.get("rating")
+        rating_text = f" · рейтинг {rating}" if rating is not None else ""
+        lines.append(
+            f"{row.get('rank', '?')}. {row.get('name', 'UNKNOWN')}"
+            f"{rating_text} · {activity}"
+        )
+    if not top_rows:
+        lines.append("Список рейтинга пока не получен; используется закреплённый список.")
     lines.extend([
         "",
-        "Все восемь команд участвуют в фильтрации истории и live-ленты.",
-        "Другие коллективы используются как соперники и контекст.",
-        "Букмекерские данные и коэффициенты отключены.",
+        "Позиция в OpenDota — рейтинг источника, не наша вероятность победы.",
+        "Неактивные/неизвестные команды сохраняются для истории, но требуют отдельной проверки формы и состава.",
+        "Кандидат ≠ разрешение на ставку: BET заблокирован до калибровки модели.",
     ])
-    send_message(chat_id, chr(10).join(lines), reply_markup=_main_keyboard(admin=is_admin(chat_id)))
+    message = ""
+    chunks = []
+    for line in lines:
+        if len(message) + len(line) + 1 > 3500:
+            chunks.append(message.rstrip())
+            message = ""
+        message += line + "\n"
+    if message:
+        chunks.append(message.rstrip())
+    for index, chunk in enumerate(chunks):
+        markup = _main_keyboard(admin=is_admin(chat_id)) if index == len(chunks) - 1 else None
+        send_message(chat_id, chunk, reply_markup=markup)
 
 
 def _send_pending_requests(chat_id):

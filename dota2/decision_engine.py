@@ -70,6 +70,7 @@ def assess_series_fixture(
         "series_format": fmt,
         "scheduled_start_utc": fixture.get("scheduled_start_utc"),
         "decision": "WAIT",
+        "bet_allowed": False,
         "market": "series_winner",
         "market_label": _market_label(fmt),
         "recommended_team": None,
@@ -250,20 +251,16 @@ def assess_series_fixture(
         base["confidence"] = "LOW"
         base["blockers"].append("Игровые признаки противоречат друг другу.")
     elif candidate and selected_signal_count >= 2 and enough_sample_for_bet:
-        selected = candidate
-        base["decision"] = "BET"
-        base["recommended_team"] = selected
-        base["candidate_team"] = selected
-        base["opponent"] = team_b if selected == team_a else team_a
-        base["confidence"] = (
-            "HIGH"
-            if selected_signal_count >= 3 and min(games_a, games_b) >= 10
-            else "MEDIUM"
+        base["decision"] = "WAIT"
+        base["confidence"] = "MEDIUM"
+        base["blockers"].append(
+            "Модель NOT_CALIBRATED: описательные признаки согласуются, "
+            "но реальная ставка заблокирована до временной проверки и калибровки вероятностей."
         )
         base["reason"] = (
-            f"Направленный категориальный сигнал на {selected}: "
-            f"{selected_signal_count} игровых признака согласуются; "
-            "выборка прошла минимальный порог."
+            f"Предварительный кандидат — {candidate}: "
+            f"{selected_signal_count} игровых признака согласуются. "
+            "Это направленный исследовательский сигнал, а не разрешение на ставку."
         )
     elif candidate:
         base["decision"] = "WAIT"

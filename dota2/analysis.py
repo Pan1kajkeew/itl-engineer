@@ -6,9 +6,6 @@ from .decision_engine import assess_series_fixture
 from .identity import canonical_team, tracked_team_names
 
 
-TARGETS = tuple(tracked_team_names())
-
-
 def _name(value):
     return canonical_team(value) or " ".join(
         str(value or "").casefold().replace("_", " ").split()
@@ -35,7 +32,7 @@ def build_form(matches, window=20, teams=None):
         key=lambda x: x.get("start_time") or 0,
         reverse=True,
     )
-    requested = list(dict.fromkeys([*TARGETS, *(_name(x) for x in (teams or []))]))
+    requested = list(dict.fromkeys([*tracked_team_names(), *(_name(x) for x in (teams or []))]))
     result = {}
     for team in requested:
         games = []
@@ -87,7 +84,7 @@ def build_elo(matches, k=32.0):
         ratings[dire] = rb + k * ((1.0 - score_a) - (1.0 - expected_a))
         counts[radiant] += 1
         counts[dire] += 1
-    tracked = set(TARGETS)
+    tracked = set(tracked_team_names())
     return {
         team: {
             "rating": round(ratings[team], 1),

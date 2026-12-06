@@ -19,11 +19,71 @@ def _url(path: str, params: dict | None = None) -> str:
     return BASE + path + (("?" + urllib.parse.urlencode(query)) if query else "")
 
 
+
+def _fetch_list_with_retry(path: str, source: str) -> tuple[list | None, dict]:
+    """Retry transient OpenDota throttling and upstream failures with bounded backoff."""
+    payload = None
+    meta = {}
+    for attempt in range(6):
+        payload, meta = get_json(_url(path))
+        if isinstance(payload, list):
+            return payload, meta
+        status = meta.get("http_status")
+        if status not in {429, 500, 502, 503, 504} or attempt == 5:
+            break
+        if status == 429:
+            retry_after = meta.get("retry_after_seconds")
+            delay = max(2.0, float(retry_after)) if retry_after is not None else min(60.0, 4.0 * (2 ** attempt))
+        else:
+            delay = min(12.0, 1.5 * (2 ** attempt))
+        time.sleep(min(60.0, delay))
+    return None, {
+        **(meta or {}),
+        "source": source,
+        "error": (meta or {}).get("error") or "INVALID_LIST_RESPONSE",
+    }
+
+
 def fetch_pro_matches(limit: int = 1000) -> dict:
     payload, meta = get_json(_url("/proMatches", {"limit": min(max(limit, 1), 1000)}))
     if not isinstance(payload, list):
         return {"source": "OpenDotaProMatches", "status": meta["status"], "matches": [], "meta": meta}
     return {"source": "OpenDotaProMatches", "status": "OK", "matches": payload, "meta": meta}
+
+
+def fetch_teams() -> dict:
+    payload, meta = _fetch_list_with_retry("/teams", "OpenDotaTeams")
+    if not isinstance(payload, list):
+        return {"source": "OpenDotaTeams", "status": meta["status"], "teams": [], "meta": meta}
+    return {"source": "OpenDotaTeams", "status": "OK", "teams": payload, "meta": meta}
+
+
+
+def fetch_team_matches(team_id) -> dict:
+    """Fetch the public OpenDota history for one professional team."""
+    try:
+        normalized_id = int(team_id)
+    except (TypeError, ValueError):
+        return {
+            "source": "OpenDotaTeamMatches",
+            "status": "ERROR",
+            "matches": [],
+            "meta": {"error": "INVALID_TEAM_ID"},
+        }
+    payload, meta = _fetch_list_with_retry(f"/teams/{normalized_id}/matches", "OpenDotaTeamMatches")
+    if not isinstance(payload, list):
+        return {
+            "source": "OpenDotaTeamMatches",
+            "status": meta["status"],
+            "matches": [],
+            "meta": meta,
+        }
+    return {
+        "source": "OpenDotaTeamMatches",
+        "status": "OK",
+        "matches": payload,
+        "meta": meta,
+    }
 
 
 def fetch_live() -> dict:
@@ -40,7 +100,7 @@ def fetch_match_details(match_id) -> dict:
     return {"source": "OpenDotaMatchDetails", "status": "OK", "match": payload, "meta": meta}
 
 
-def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1):
+def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_teams=None):
     """Fetch recent detail rows with coverage across the configured tracked teams.
 
     One latest map per tracked team is selected first, then remaining slots are
@@ -58,7 +118,14 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1):
     selected = []
     selected_ids = set()
 
-    for tracked in tracked_team_names():
+    priority = []
+    for name in priority_teams or []:
+        normalized = canonical_team(name)
+        if normalized and normalized not in priority:
+            priority.append(normalized)
+    priority.extend(name for name in tracked_team_names() if name not in priority)
+
+    for tracked in priority:
         for row in ordered:
             match_id = str(row.get("match_id"))
             if match_id in selected_ids:
