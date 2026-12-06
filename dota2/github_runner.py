@@ -473,10 +473,9 @@ def _send_live_observations(snapshot: dict, store: Store) -> int:
                 "winner_probability": None,
                 "lean": "NOT_ESTIMATED",
             },
-            "decision": "NO_PICK",
+            "decision": "WAIT",
             "decision_reason": [
-                "No calibrated live model; factual observation only.",
-                "Bookmaker data and odds are excluded.",
+                "Observation only; the rule engine publishes a separate named team signal when its live confirmation gate passes.",
             ],
         }
         stamp = now.strftime("%Y%m%d_%H%M%S")
