@@ -253,3 +253,6 @@ The trained map model remains one pooled model over the discovered professional-
 Platt L2 selection uses an expanded grid down to an unregularized candidate. Expanding chronological cross-validation selects the lowest pooled out-of-fold Log Loss; stronger shrinkage is preferred only when candidates are within 1e-6 Log Loss, not a broad 0.001 tolerance. The final holdout is not involved in penalty selection.
 
 The historical workflow allows up to 400 pages of 100 professional matches (40,000 raw rows) to reach the full 545-day window. This is a hard cap, not a claim that the source always returns 40,000 rows; if the full date boundary is not reached, the completeness gate remains failed.
+
+
+All entry points for an initial historical calibration use the same `max_pages=400` default: the dedicated historical workflow passes `--max-pages 400`, and the manual `DOTA2_FULL_HISTORY_BACKFILL` path in the five-minute runner receives `DOTA2_CALIBRATION_MAX_PAGES=400`. This prevents a manual run from silently falling back to the former 200-page ceiling.
