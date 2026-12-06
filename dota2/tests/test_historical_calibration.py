@@ -317,5 +317,17 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(statuses["Team Gamma"], "NO_HOLDOUT_OBSERVATIONS")
 
 
+    def test_metrics_uses_actual_bin_count_in_ece_field(self):
+        from dota2.historical_calibration import _metrics
+
+        labels = [0, 0, 1, 1, 1, 0]
+        probabilities = [0.1, 0.2, 0.7, 0.8, 0.6, 0.4]
+        five_bin = _metrics(labels, probabilities, bins=5)
+        ten_bin = _metrics(labels, probabilities, bins=10)
+        self.assertIn("ece_5_bins", five_bin)
+        self.assertNotIn("ece_10_bins", five_bin)
+        self.assertIn("ece_10_bins", ten_bin)
+
+
 if __name__ == "__main__":
     unittest.main()
