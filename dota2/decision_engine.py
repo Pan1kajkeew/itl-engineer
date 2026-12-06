@@ -142,12 +142,6 @@ def assess_series_fixture(
         team_a: {"form_maps": games_a, "elo_maps": elo_games_a},
         team_b: {"form_maps": games_b, "elo_maps": elo_games_b},
     }
-    if min(games_a, games_b, elo_games_a, elo_games_b) < MIN_TEAM_MAPS:
-        base["blockers"].append(
-            f"Недостаточная сопоставимая выборка: нужно минимум {MIN_TEAM_MAPS} карт на каждую команду."
-        )
-        return base
-
     rating_a = elo_a.get("rating")
     rating_b = elo_b.get("rating")
     rate_a = form_a.get("win_rate")
@@ -160,7 +154,8 @@ def assess_series_fixture(
     form_delta = float(rate_a) - float(rate_b)
     signals = []
 
-    if abs(elo_delta) >= MIN_ELO_EDGE:
+    elo_minimum = 2
+    if min(elo_games_a, elo_games_b) >= elo_minimum and abs(elo_delta) >= MIN_ELO_EDGE:
         signals.append({
             "feature": "descriptive_elo",
             "team": team_a if elo_delta > 0 else team_b,
@@ -171,10 +166,11 @@ def assess_series_fixture(
         })
     else:
         base["evidence"].append(
-            f"Elo не показывает достаточного разрыва: {abs(elo_delta):.1f}."
+            f"Elo не даёт подтверждённого перевеса: разница {abs(elo_delta):.1f}; "
+            f"выборки Elo {elo_games_a}/{elo_games_b}."
         )
 
-    if abs(form_delta) >= MIN_FORM_EDGE:
+    if min(games_a, games_b) >= 2 and abs(form_delta) >= MIN_FORM_EDGE:
         wins_a = int(form_a.get("wins") or 0)
         wins_b = int(form_b.get("wins") or 0)
         signals.append({
@@ -187,8 +183,9 @@ def assess_series_fixture(
         })
     else:
         base["evidence"].append(
-            f"Недостаточное расхождение формы: {team_a} {float(rate_a):.2f}; "
-            f"{team_b} {float(rate_b):.2f}."
+            f"Форма не даёт подтверждённого перевеса или выборка мала: "
+            f"{team_a} {float(rate_a):.2f} ({games_a} карт); "
+            f"{team_b} {float(rate_b):.2f} ({games_b} карт)."
         )
 
     h2h = _head_to_head(matches, team_a, team_b)
@@ -230,8 +227,20 @@ def assess_series_fixture(
     if candidate:
         base["opponent"] = team_b if candidate == team_a else team_a
 
+    enough_sample_for_bet = min(games_a, games_b, elo_games_a, elo_games_b) >= MIN_TEAM_MAPS
     if support_a >= 2 and support_b == 0 or support_b >= 2 and support_a == 0:
         selected = team_a if support_a >= 2 else team_b
+        if not enough_sample_for_bet:
+            base["decision"] = "WAIT"
+            base["candidate_team"] = selected
+            base["opponent"] = team_b if selected == team_a else team_a
+            base["confidence"] = "LOW"
+            base["blockers"].append(
+                f"Предварительный кандидат {selected}, но для BET требуется минимум "
+                f"{MIN_TEAM_MAPS} карт и столько же Elo-наблюдений на каждую команду; "
+                f"сейчас формы {games_a}/{games_b}, Elo {elo_games_a}/{elo_games_b}."
+            )
+            return base
         base["decision"] = "BET"
         base["recommended_team"] = selected
         base["candidate_team"] = selected
