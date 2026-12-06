@@ -246,6 +246,13 @@ def _send_status(chat_id):
     failed_gates = calibration.get("failed_quality_gates") or []
     team_coverage = calibration.get("team_coverage") or {}
     calibration_selection = calibration.get("calibration_selection") or {}
+    map_probability_forecasts = data.get("map_probability_forecasts") or []
+    calibrated_map_forecasts = [
+        row for row in map_probability_forecasts
+        if row.get("status") == "CALIBRATED"
+        and row.get("radiant_win_probability") is not None
+        and row.get("dire_win_probability") is not None
+    ]
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
@@ -277,6 +284,22 @@ def _send_status(chat_id):
         map_line = f"🗺 КАРТА: BET — {map_team} — победитель текущей карты"
     else:
         map_line = "🗺 КАРТА: WAIT — нужен подтверждённый live match ID и драфт"
+    if calibrated_map_forecasts:
+        baseline_rows = calibrated_map_forecasts[:2]
+        baseline_line = " · ".join(
+            f"ID {row.get('match_id')}: {row.get('radiant_team')} "
+            f"{float(row.get('radiant_win_probability')):.1%} / "
+            f"{row.get('dire_team')} {float(row.get('dire_win_probability')):.1%}"
+            for row in baseline_rows
+        )
+        map_probability_line = (
+            f"Предматчевая базовая оценка карт (не live probability): {baseline_line}"
+        )
+    else:
+        map_probability_line = (
+            "Предматчевая оценка карты: WAIT — нет подтверждённой свежей карты "
+            "с достаточной историей обеих команд."
+        )
     reasons = decision.get("reason") or blockers
     reason_line = "; ".join(str(x) for x in reasons[:2]) if isinstance(reasons, list) else str(reasons)
     text = (
@@ -306,6 +329,7 @@ def _send_status(chat_id):
         f"Снимок: {data.get('captured_at_utc')}\n"
         f"{series_line}\n"
         f"{map_line}\n"
+        f"{map_probability_line}\n"
         f"Основание: {reason_line or 'Недостаточно данных.'}\n"
         "Серия: NOT_CALIBRATED. Калибровка карт сама по себе не разрешает BET по серии; "
         "численные вероятности и реальные BET-сигналы остаются заблокированы до отдельной проверки. "
