@@ -17,6 +17,7 @@ from .reconcile import build_fixture_map_candidates, build_live_map_links, build
 from .store import Store
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
+from .historical_calibration import update_from_recent_pro_matches
 
 
 def _team_history(matches):
@@ -113,6 +114,12 @@ class SnapshotCollector:
         # opponents are rated from their other games too. Map reconciliation
         # remains restricted to matches involving a tracked team.
         all_pro_matches = pro.get("matches", [])
+        calibration_report = update_from_recent_pro_matches(
+            os.getenv("DATA_DIR", "data/runtime"),
+            all_pro_matches,
+            store=self.store,
+            now=captured,
+        )
         team_analysis = analyze_fixtures(
             all_pro_matches,
             fixtures,
@@ -197,6 +204,13 @@ class SnapshotCollector:
                     "meta": pro.get("meta"),
                     "records_received": len(pro.get("matches", [])),
                 },
+                "HistoricalCalibration": {
+                    "status": calibration_report.get("model_status"),
+                    "new_maps_added_this_cycle": calibration_report.get("new_maps_added_this_cycle", 0),
+                    "new_maps_since_last_fit": calibration_report.get("new_maps_since_last_fit", 0),
+                    "refit_triggered": calibration_report.get("refit_triggered", False),
+                    "sample_counts": calibration_report.get("sample_counts", {}),
+                },
                 "OpenDotaLive": {
                     "status": live_source.get("status"),
                     "meta": live_source.get("meta"),
@@ -217,12 +231,13 @@ class SnapshotCollector:
             "post_match_details": details,
             "team_analysis": team_analysis,
             "checkpoint_policy_minutes": list(GAME_CHECKPOINT_MINUTES),
+            "calibration": calibration_report,
             "forecast": {
-                "model_status": "NOT_CALIBRATED",
+                "model_status": calibration_report.get("model_status", "NOT_INITIALIZED"),
                 "numeric_probabilities_emitted": False,
                 "series_forecast": "DIRECTIONAL_SCREEN_ONLY",
                 "map_forecast": "WAIT_FOR_CONFIRMED_DRAFT",
-                "reason": "Named categorical series signals use aligned descriptive features; map picks require a confirmed map ID and draft. Numeric probabilities remain disabled until temporal validation and calibration.",
+                "reason": "Historical map-level calibration is tracked separately. Numeric probabilities remain disabled in fixture decisions until the calibrated model is wired to the exact market and the source data gates pass.",
             },
             "decision": {
                 **team_analysis.get("decision", {}),
