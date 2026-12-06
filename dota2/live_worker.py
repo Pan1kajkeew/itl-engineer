@@ -79,7 +79,6 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     if store.event_was_sent(event_key):
         return
 
-    # Collect current history and live evidence at the scheduled checkpoint.
     payload, _ = SnapshotCollector().build()
     payload["report_type"] = "DOTA2_PREMATCH_SERIES_CHECKPOINT"
     payload["event"] = {
@@ -94,10 +93,31 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
         "schedule_verification": fixture.get("verification"),
         "event_captured_at_utc": captured,
     }
+
+    rows = (payload.get("team_analysis") or {}).get("fixture_lean") or []
+    assessment = next(
+        (row for row in rows if str(row.get("fixture_id")) == str(fixture.get("id"))),
+        {},
+    )
+    decision = assessment.get("decision", "WAIT")
+    recommended = assessment.get("recommended_team")
+    candidate = assessment.get("candidate_team")
+    market_label = assessment.get("market_label") or f"победитель серии {fixture.get('series_format') or 'UNKNOWN'}"
+    reasons = assessment.get("evidence") or assessment.get("blockers") or [
+        "В текущем snapshot нет достаточного подтверждённого анализа этой серии."
+    ]
     payload["decision"] = {
-        "series": "NO_PICK",
-        "current_map": "NO_PICK",
-        "reason": ["Pre-match snapshot is evidence only; prediction model is not calibrated."],
+        "series": decision,
+        "recommended_team": recommended,
+        "candidate_team": candidate,
+        "market": assessment.get("market", "series_winner"),
+        "market_label": market_label,
+        "confidence": assessment.get("confidence", "NONE"),
+        "current_map": "WAIT",
+        "current_map_reason": "Прогноз карты требует подтверждённого драфта именно этой карты.",
+        "model_status": "NOT_CALIBRATED",
+        "numeric_probability": None,
+        "reason": reasons,
     }
 
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch"
@@ -105,11 +125,20 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
     name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    teams_text = " — ".join(fixture.get("teams") or [])
+    if decision == "BET" and recommended:
+        verdict = f"✅ BET: {recommended} — {market_label}"
+    elif candidate:
+        verdict = f"🟡 WAIT: кандидат {candidate}; пока недостаточно подтверждений"
+    else:
+        verdict = "⏸ WAIT: подтверждённого преимущества одной команды пока нет"
     caption = (
-        f"PRE-MATCH T-{checkpoint} min | {' — '.join(fixture.get('teams', []))}\n"
-        f"Start: {fixture.get('scheduled_start_utc')} UTC | {fixture.get('series_format')}\n"
-        f"Source: {fixture.get('source_name')} (link supplied by user)\n"
-        f"Maps in history: {len(payload.get('map_records', []))} | Decision: NO_PICK"
+        f"🗓 PRE-MATCH · T−{checkpoint} min\n"
+        f"⚔️ {teams_text}\n"
+        f"🎯 {verdict}\n"
+        f"Start: {fixture.get('scheduled_start_utc')} UTC · {fixture.get('series_format') or 'UNKNOWN'}\n"
+        f"Причины: {'; '.join(str(x) for x in reasons[:3])}\n"
+        "Модель NOT_CALIBRATED; численная вероятность не выдаётся. Букмекерские данные не используются."
     )
     delivered = False
     for chat_id in _delivery_chats(chat_ids):
@@ -120,7 +149,6 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
             print("Prematch document delivery failed:", type(exc).__name__)
     if delivered:
         store.mark_event_once(event_key, captured)
-
 
 
 def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat_ids, store):
@@ -151,9 +179,10 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
         "event_captured_at_utc": captured,
     }
     payload["decision"] = {
-        "series": "NO_PICK",
-        "current_map": "NO_PICK",
-        "reason": ["Map pre-start snapshot is evidence only; no calibrated prediction model."],
+        "series": "WAIT",
+        "current_map": "WAIT",
+        "recommended_team": None,
+        "reason": ["Map-level pick waits for a confirmed draft and live map identity."],
     }
 
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch_maps"
