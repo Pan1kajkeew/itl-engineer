@@ -1165,39 +1165,126 @@ def run_initial_backfill(
     team_fetcher=None,
     match_fetcher=None,
     sleep_fn=time.sleep,
+    history_page_fetcher=None,
+    max_pages=200,
 ):
-    """Build the initial 365-day Top-150 dataset plus a 180-day feature warm-up."""
+    """Build the historical model from the paginated professional-match feed."""
     now_dt = parse_time(now) if now is not None else _utc_now()
     if now_dt is None:
         now_dt = _utc_now()
     end_ts = int(now_dt.timestamp())
     training_start = now_dt - timedelta(days=lookback_days)
     warmup_start = training_start - timedelta(days=warmup_days)
-    team_fetcher = team_fetcher or fetch_teams
-    response = team_fetcher()
-    raw_teams = response.get("teams") if isinstance(response, dict) else None
-    teams = normalize_top_teams(raw_teams, limit=team_limit, now=now_dt, active_only=True)
-    if not teams:
-        meta = response.get("meta", {}) if isinstance(response, dict) else {}
-        status = response.get("status", "INVALID_RESPONSE") if isinstance(response, dict) else "INVALID_RESPONSE"
-        raise RuntimeError(
-            "OpenDota /teams returned no valid rated teams "
-            f"(status={status}, http_status={meta.get('http_status')}, "
-            f"error={meta.get('error')}, payload_type={type(raw_teams).__name__})"
-        )
-    set_dynamic_teams(teams)
 
-    collected = collect_top150_history(
-        teams,
+    # Keep /teams as a secondary current-rating/identity source, but never let
+    # its short directory response limit the historical match universe.
+    team_fetcher = team_fetcher or fetch_teams
+    try:
+        team_response = team_fetcher()
+    except Exception as exc:
+        team_response = {"status": "ERROR", "teams": [], "meta": {"error": type(exc).__name__}}
+    raw_teams = team_response.get("teams") if isinstance(team_response, dict) else None
+    official_teams = normalize_top_teams(
+        raw_teams,
+        limit=team_limit,
+        now=now_dt,
+        active_only=True,
+    ) if isinstance(raw_teams, list) else []
+
+    collected = collect_paginated_pro_history(
         int(warmup_start.timestamp()),
         end_ts,
-        fetcher=match_fetcher,
+        page_fetcher=history_page_fetcher,
+        max_pages=max_pages,
         pause_seconds=pause_seconds,
         sleep_fn=sleep_fn,
     )
+    if not collected["matches"]:
+        raise RuntimeError(
+            "OpenDota paginated /proMatches history returned no usable maps "
+            f"(pages={collected['pages_requested']}, errors={collected['errors'][:2]})"
+        )
+
+    _, latest_state, _ = build_walk_forward_features(
+        collected["matches"],
+        int(warmup_start.timestamp()),
+        end_ts,
+    )
+    history_teams = build_history_team_universe(
+        collected["matches"],
+        latest_state,
+        now=now_dt,
+        lookback_start_timestamp=int(training_start.timestamp()),
+        limit=team_limit,
+    )
+
+    # Include currently listed teams even when their pro-match page is missing
+    # a named match row; they remain explicitly zero-history in team diagnostics.
+    by_name = {
+        str(_team_name(row.get("name")) or "").casefold(): row
+        for row in history_teams
+        if row.get("name")
+    }
+    for official in official_teams:
+        name = _team_name(official.get("name"))
+        if not name:
+            continue
+        key = name.casefold()
+        if key in by_name:
+            by_name[key]["opendota_rating"] = official.get("rating")
+            by_name[key]["opendota_team_id"] = str(official.get("team_id") or "")
+            continue
+        row = dict(official)
+        row.update({
+            "rating_source": "OpenDotaTeams",
+            "history_maps_lookback": 0,
+            "maps_in_recent_window": 0,
+            "recent_form": None,
+            "maps_last_90d": 0,
+            "activity_age_days": None,
+            "activity_status": "ACTIVE",
+        })
+        by_name[key] = row
+
+    teams = list(by_name.values())
+    teams.sort(
+        key=lambda row: (
+            -float(row.get("rating") or 0.0),
+            -int(row.get("history_maps_lookback") or 0),
+            -int(row.get("last_match_time") or 0),
+            str(row.get("name") or "").casefold(),
+        )
+    )
+    teams = teams[:max(1, int(team_limit))]
+    for rank, row in enumerate(teams, start=1):
+        row["rank"] = rank
+
+    if not teams:
+        raise RuntimeError("No identifiable teams were found in the paginated pro-match history.")
+    set_dynamic_teams(teams)
+
+    collection = {
+        **{key: value for key, value in collected.items() if key != "matches"},
+        "team_count_requested": int(team_limit),
+        "team_count_successful": len(teams),
+        "team_count_failed": 0,
+        "top_team_count_from_pro_matches": len(history_teams),
+        "official_directory_active_count": len(official_teams),
+        "official_directory_status": (
+            team_response.get("status", "UNKNOWN")
+            if isinstance(team_response, dict) else "INVALID_RESPONSE"
+        ),
+        "ranking_method": "walk_forward_elo_from_paginated_professional_match_history",
+        "lookback_days": int(lookback_days),
+        "warmup_days": int(warmup_days),
+        "history_complete": bool(collected.get("history_complete")),
+        "history_stop_reason": collected.get("stop_reason"),
+        "training_start_utc": training_start.isoformat(),
+        "warmup_start_utc": warmup_start.isoformat(),
+    }
     dataset = {
-        "schema_version": 1,
-        "source": "OpenDota /teams and /teams/{team_id}/matches",
+        "schema_version": 2,
+        "source": "OpenDota /proMatches with less_than_match_id pagination",
         "created_at_utc": now_dt.isoformat(),
         "training_start_utc": training_start.isoformat(),
         "warmup_start_utc": warmup_start.isoformat(),
@@ -1206,7 +1293,9 @@ def run_initial_backfill(
         "warmup_days": warmup_days,
         "top_team_count": len(teams),
         "top_teams": teams,
-        "collection": {key: value for key, value in collected.items() if key != "matches"},
+        "official_opendota_teams": official_teams,
+        "history_complete": bool(collected.get("history_complete")),
+        "collection": collection,
         "matches": collected["matches"],
     }
     rows_path, model_path, report_path = _paths(data_dir)
@@ -1216,14 +1305,22 @@ def run_initial_backfill(
         now=now_dt,
         lookback_days=lookback_days,
         top_teams=teams,
+        history_complete=bool(collected.get("history_complete")),
     )
-    report["dataset"] = dataset["collection"] | {
+    report["dataset"] = {
+        **collection,
         "top_team_count": len(teams),
-        "lookback_days": lookback_days,
-        "warmup_days": warmup_days,
         "maps_including_warmup": len(dataset["matches"]),
-        "training_start_utc": training_start.isoformat(),
-        "warmup_start_utc": warmup_start.isoformat(),
+    }
+    report["team_universe"] = {
+        "ranking_method": collection["ranking_method"],
+        "top_n_requested": int(team_limit),
+        "team_count_returned": len(teams),
+        "active_180d_count": sum(row.get("activity_status") == "ACTIVE" for row in teams),
+        "recent_365d_count": sum(
+            row.get("activity_status") in {"ACTIVE", "RECENT_365D"} for row in teams
+        ),
+        "official_directory_active_count": len(official_teams),
     }
     _write_json(model_path, report.get("model") or {})
     _write_json(report_path, report)
