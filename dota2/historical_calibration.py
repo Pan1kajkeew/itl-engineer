@@ -856,6 +856,8 @@ def update_from_recent_pro_matches(
         "numeric_probabilities_allowed": report.get("numeric_probabilities_allowed", False),
         "sample_counts": report.get("sample_counts", {}),
         "metrics": report.get("metrics", {}),
+        "failed_quality_gates": report.get("failed_quality_gates", []),
+        "quality_check_results": report.get("quality_check_results", {}),
         "new_maps_added_this_cycle": len(additions),
         "new_maps_since_last_fit": new_since_fit,
         "refit_triggered": did_refit,
