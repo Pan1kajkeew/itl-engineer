@@ -248,3 +248,8 @@ The operational Top-N is derived from the professional-match history observed in
 **Completeness is a release gate.** If the cursor reaches the configured page limit or the upstream feed fails before the 545-day boundary is reached, `history_completeness` fails and numeric model probabilities stay disabled even when the local sample metrics otherwise pass.
 
 The trained map model remains one pooled model over the discovered professional-team universe, not 150 independent team models. Per-team holdout diagnostics are reported separately; teams without sufficient holdout observations are not described as individually calibrated. Series BO3/BO5 and live in-game probability models remain separate and uncalibrated.
+
+
+Platt L2 selection uses an expanded grid down to an unregularized candidate. Expanding chronological cross-validation selects the lowest pooled out-of-fold Log Loss; stronger shrinkage is preferred only when candidates are within 1e-6 Log Loss, not a broad 0.001 tolerance. The final holdout is not involved in penalty selection.
+
+The historical workflow allows up to 400 pages of 100 professional matches (40,000 raw rows) to reach the full 545-day window. This is a hard cap, not a claim that the source always returns 40,000 rows; if the full date boundary is not reached, the completeness gate remains failed.
