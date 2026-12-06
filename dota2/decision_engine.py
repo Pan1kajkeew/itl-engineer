@@ -142,53 +142,66 @@ def assess_series_fixture(
         team_a: {"form_maps": games_a, "elo_maps": elo_games_a},
         team_b: {"form_maps": games_b, "elo_maps": elo_games_b},
     }
-    if min(games_a, games_b, elo_games_a, elo_games_b) < MIN_TEAM_MAPS:
-        base["blockers"].append(
-            f"Недостаточная сопоставимая выборка: нужно минимум {MIN_TEAM_MAPS} карт на каждую команду."
-        )
-        return base
-
     rating_a = elo_a.get("rating")
     rating_b = elo_b.get("rating")
     rate_a = form_a.get("win_rate")
     rate_b = form_b.get("win_rate")
-    if not all(isinstance(x, (int, float)) for x in (rating_a, rating_b, rate_a, rate_b)):
-        base["blockers"].append("Не хватает числовых описательных данных Elo или формы.")
-        return base
-
-    elo_delta = float(rating_a) - float(rating_b)
-    form_delta = float(rate_a) - float(rate_b)
     signals = []
 
-    if abs(elo_delta) >= MIN_ELO_EDGE:
-        signals.append({
-            "feature": "descriptive_elo",
-            "team": team_a if elo_delta > 0 else team_b,
-            "summary": (
-                f"Elo: {team_a} {float(rating_a):.1f} — "
-                f"{team_b} {float(rating_b):.1f}; разница {abs(elo_delta):.1f}."
-            ),
-        })
+    # Evaluate each feature independently. A thin sample must downgrade a
+    # candidate to WAIT, not short-circuit the analysis before a direction
+    # can be identified.
+    if (
+        isinstance(rating_a, (int, float))
+        and isinstance(rating_b, (int, float))
+        and min(elo_games_a, elo_games_b) >= 2
+    ):
+        elo_delta = float(rating_a) - float(rating_b)
+        if abs(elo_delta) >= MIN_ELO_EDGE:
+            signals.append({
+                "feature": "descriptive_elo",
+                "team": team_a if elo_delta > 0 else team_b,
+                "summary": (
+                    f"Elo: {team_a} {float(rating_a):.1f} — "
+                    f"{team_b} {float(rating_b):.1f}; разница {abs(elo_delta):.1f}."
+                ),
+            })
+        else:
+            base["evidence"].append(
+                f"Elo не показывает достаточного разрыва: {abs(elo_delta):.1f}."
+            )
     else:
         base["evidence"].append(
-            f"Elo не показывает достаточного разрыва: {abs(elo_delta):.1f}."
+            f"Elo не сравнивается: выборки {elo_games_a}/{elo_games_b}; "
+            "для предварительного сравнения нужно минимум 2 наблюдения на сторону."
         )
 
-    if abs(form_delta) >= MIN_FORM_EDGE:
-        wins_a = int(form_a.get("wins") or 0)
-        wins_b = int(form_b.get("wins") or 0)
-        signals.append({
-            "feature": "recent_map_form",
-            "team": team_a if form_delta > 0 else team_b,
-            "summary": (
-                f"Форма по последним картам: {team_a} {wins_a}/{games_a}; "
-                f"{team_b} {wins_b}/{games_b}."
-            ),
-        })
+    if (
+        isinstance(rate_a, (int, float))
+        and isinstance(rate_b, (int, float))
+        and min(games_a, games_b) >= 2
+    ):
+        form_delta = float(rate_a) - float(rate_b)
+        if abs(form_delta) >= MIN_FORM_EDGE:
+            wins_a = int(form_a.get("wins") or 0)
+            wins_b = int(form_b.get("wins") or 0)
+            signals.append({
+                "feature": "recent_map_form",
+                "team": team_a if form_delta > 0 else team_b,
+                "summary": (
+                    f"Форма по последним картам: {team_a} {wins_a}/{games_a}; "
+                    f"{team_b} {wins_b}/{games_b}."
+                ),
+            })
+        else:
+            base["evidence"].append(
+                f"Недостаточное расхождение формы: {team_a} {float(rate_a):.2f}; "
+                f"{team_b} {float(rate_b):.2f}."
+            )
     else:
         base["evidence"].append(
-            f"Недостаточное расхождение формы: {team_a} {float(rate_a):.2f}; "
-            f"{team_b} {float(rate_b):.2f}."
+            f"Форма не сравнивается: выборки {games_a}/{games_b}; "
+            "для предварительного сравнения нужно минимум 2 карты на сторону."
         )
 
     h2h = _head_to_head(matches, team_a, team_b)
@@ -230,25 +243,45 @@ def assess_series_fixture(
     if candidate:
         base["opponent"] = team_b if candidate == team_a else team_a
 
-    if support_a >= 2 and support_b == 0 or support_b >= 2 and support_a == 0:
-        selected = team_a if support_a >= 2 else team_b
+    selected_signal_count = max(support_a, support_b)
+    enough_sample_for_bet = min(games_a, games_b, elo_games_a, elo_games_b) >= MIN_TEAM_MAPS
+
+    if support_a and support_b:
+        base["confidence"] = "LOW"
+        base["blockers"].append("Игровые признаки противоречат друг другу.")
+    elif candidate and selected_signal_count >= 2 and enough_sample_for_bet:
+        selected = candidate
         base["decision"] = "BET"
         base["recommended_team"] = selected
         base["candidate_team"] = selected
         base["opponent"] = team_b if selected == team_a else team_a
-        base["confidence"] = "HIGH" if max(support_a, support_b) >= 3 and min(games_a, games_b) >= 10 else "MEDIUM"
-        base["reason"] = (
-            f"Направленный игровой сигнал на {selected}: минимум два описательных игровых признака "
-            "согласуются и критического конфликта в доступных данных нет."
+        base["confidence"] = (
+            "HIGH"
+            if selected_signal_count >= 3 and min(games_a, games_b) >= 10
+            else "MEDIUM"
         )
-    else:
-        base["confidence"] = "LOW" if candidate else "NONE"
-        if support_a and support_b:
-            base["blockers"].append("Игровые признаки противоречат друг другу.")
-        elif candidate:
+        base["reason"] = (
+            f"Направленный категориальный сигнал на {selected}: "
+            f"{selected_signal_count} игровых признака согласуются; "
+            "выборка прошла минимальный порог."
+        )
+    elif candidate:
+        base["decision"] = "WAIT"
+        base["confidence"] = "LOW"
+        if selected_signal_count >= 2:
             base["blockers"].append(
-                f"Преимущество {candidate} подтверждено только одним признаком; нужен второй."
+                f"Кандидат {candidate} поддержан {selected_signal_count} признаками, "
+                f"но выборка для BET недостаточна: форма {games_a}/{games_b}, "
+                f"Elo {elo_games_a}/{elo_games_b}; требуется минимум {MIN_TEAM_MAPS} на сторону."
             )
         else:
-            base["blockers"].append("Нет устойчивого направленного преимущества.")
+            base["blockers"].append(
+                f"Предварительный кандидат {candidate} поддержан только одним признаком; "
+                "нужно второе подтверждение."
+            )
+    else:
+        base["confidence"] = "NONE"
+        base["blockers"].append(
+            "Нет согласованного направленного преимущества по доступным признакам."
+        )
     return base
