@@ -242,6 +242,35 @@ def _send_status(chat_id):
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
+    decision = data.get("decision") or {}
+    series_pick = decision.get("recommended_team")
+    series_market = decision.get("market") or "series_winner"
+    series_decision = str(decision.get("series") or "WAIT").upper()
+    fixture_row = None
+    if decision.get("fixture_id"):
+        fixture_row = next(
+            (
+                row for row in ((data.get("team_analysis") or {}).get("fixture_lean") or [])
+                if str(row.get("fixture_id")) == str(decision.get("fixture_id"))
+            ),
+            None,
+        )
+    candidate = (fixture_row or {}).get("candidate_team")
+    blockers = (fixture_row or {}).get("blockers") or []
+    if series_decision == "BET" and series_pick:
+        series_line = f"🎯 СЕРИЯ: BET — {series_pick} — {(fixture_row or {}).get('market_label') or series_market}"
+    elif candidate:
+        series_line = f"🟡 СЕРИЯ: WAIT — предварительный кандидат: {candidate}"
+    else:
+        series_line = "⏸ СЕРИЯ: WAIT — подтверждённой команды для сигнала пока нет"
+    map_decision = decision.get("current_map") or "WAIT"
+    map_team = decision.get("map_recommended_team")
+    if map_decision == "BET" and map_team:
+        map_line = f"🗺 КАРТА: BET — {map_team} — победитель текущей карты"
+    else:
+        map_line = "🗺 КАРТА: WAIT — нужен подтверждённый live match ID и драфт"
+    reasons = decision.get("reason") or blockers
+    reason_line = "; ".join(str(x) for x in reasons[:2]) if isinstance(reasons, list) else str(reasons)
     text = (
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
         f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
@@ -250,11 +279,13 @@ def _send_status(chat_id):
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
         f"Отслеживаемые команды: {len(tracked_team_names())}\n"
-        f"Карт в истории: {q.get('tracked_history_maps', 0)}\n"
+        f"Карт в истории: {q.get('tracked_history_maps', 0)} · Grade: {q.get('map_grade_counts', {})}\n"
         f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
         f"Снимок: {data.get('captured_at_utc')}\n"
-        "Модель: NOT_CALIBRATED\n"
-        "Решение: ⛔ НЕ СТАВИТЬ СЕЙЧАС"
+        f"{series_line}\n"
+        f"{map_line}\n"
+        f"Основание: {reason_line or 'Недостаточно данных.'}\n"
+        "Модель NOT_CALIBRATED: численные вероятности не выдаются. Букмекерские данные не используются."
     )
     send_message(chat_id, text)
 
@@ -264,12 +295,36 @@ def _send_fixtures(chat_id):
     if not fixtures:
         send_message(chat_id, "📅 На ближайшие 7 дней подтверждённых серий по восьми отслеживаемым командам нет.")
         return
-    lines = ["📅 РАСПИСАНИЕ · UTC"]
+    path = _latest_snapshot()
+    snapshot = {}
+    if path:
+        try:
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            snapshot = {}
+    assessments = {
+        str(row.get("fixture_id")): row
+        for row in ((snapshot.get("team_analysis") or {}).get("fixture_lean") or [])
+        if row.get("fixture_id") is not None
+    }
+    lines = ["📅 РАСПИСАНИЕ И НАПРАВЛЕНИЕ · UTC"]
     for row in fixtures[:15]:
         teams = " — ".join(row.get("teams") or [])
+        assessment = assessments.get(str(row.get("id"))) or {}
+        decision = str(assessment.get("decision") or "WAIT").upper()
+        recommended = assessment.get("recommended_team")
+        candidate = assessment.get("candidate_team")
+        market = assessment.get("market_label") or f"победитель серии {row.get('series_format') or 'UNKNOWN'}"
+        if decision == "BET" and recommended:
+            verdict = f"✅ BET: {recommended} — {market}"
+        elif candidate:
+            verdict = f"🟡 WAIT: кандидат {candidate}"
+        else:
+            blockers = assessment.get("blockers") or ["нет подтверждённого направленного преимущества"]
+            verdict = f"⏸ WAIT: {blockers[0]}"
         lines.append(
             f"• {teams}\n  {row.get('scheduled_start_utc')} · "
-            f"{row.get('series_format', 'UNKNOWN')} · {row.get('status', 'scheduled')}"
+            f"{row.get('series_format', 'UNKNOWN')} · {row.get('status', 'scheduled')}\n  {verdict}"
         )
     send_message(chat_id, "\n".join(lines))
 
