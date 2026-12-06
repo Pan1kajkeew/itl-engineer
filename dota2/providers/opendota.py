@@ -5,6 +5,7 @@ import time
 import urllib.parse
 
 from .http import get_json
+from ..identity import canonical_team, tracked_team_names
 
 
 BASE = "https://api.opendota.com/api"
@@ -39,12 +40,48 @@ def fetch_match_details(match_id) -> dict:
     return {"source": "OpenDotaMatchDetails", "status": "OK", "match": payload, "meta": meta}
 
 
-def fetch_recent_target_details(matches, limit=3, pause_seconds=1.1):
-    selected = sorted(
+def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1):
+    """Fetch recent detail rows with coverage across the configured tracked teams.
+
+    One latest map per tracked team is selected first, then remaining slots are
+    filled by newest unique matches. The returned detail fields remain post-match
+    evidence and must never be treated as pre-match/live information.
+    """
+    cap = max(0, min(int(limit), 8))
+    ordered = sorted(
         [x for x in matches if x.get("match_id") is not None],
         key=lambda x: x.get("start_time") or 0,
         reverse=True,
-    )[:max(0, min(int(limit), 5))]
+    )
+    selected = []
+    selected_ids = set()
+
+    for tracked in tracked_team_names():
+        for row in ordered:
+            match_id = str(row.get("match_id"))
+            if match_id in selected_ids:
+                continue
+            names = (
+                row.get("radiant_name") or row.get("radiant_team"),
+                row.get("dire_name") or row.get("dire_team"),
+            )
+            if any(canonical_team(name) == tracked for name in names):
+                selected.append(row)
+                selected_ids.add(match_id)
+                break
+        if len(selected) >= cap:
+            break
+
+    if len(selected) < cap:
+        for row in ordered:
+            match_id = str(row.get("match_id"))
+            if match_id in selected_ids:
+                continue
+            selected.append(row)
+            selected_ids.add(match_id)
+            if len(selected) >= cap:
+                break
+
     results = []
     for index, row in enumerate(selected):
         if index:
