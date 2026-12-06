@@ -54,6 +54,29 @@ class DirectionalDecisionTests(unittest.TestCase):
         self.assertIsNone(pick["numeric_probability"])
         self.assertFalse(pick["is_calibrated_probability"])
 
+    def test_low_opponent_sample_still_names_candidate_team(self):
+        fixture = dict(self.fixture, teams=["LGD Gaming", "CyberHero"])
+        form = {
+            "lgd gaming": {"games": 7, "wins": 4, "win_rate": 4 / 7},
+            "cyberhero": {"games": 2, "wins": 0, "win_rate": 0.0},
+        }
+        elo = {
+            "lgd gaming": {"rating": 1517.0, "matches_in_sample": 7},
+            "cyberhero": {"rating": 1468.2, "matches_in_sample": 2},
+        }
+        result = assess_series_fixture(
+            fixture=fixture,
+            matches=[],
+            form=form,
+            elo=elo,
+            captured_at=self.captured,
+            history_source_status="OK",
+        )
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertEqual(result["candidate_team"], "LGD Gaming")
+        self.assertEqual(result["recommended_team"], None)
+        self.assertIn("минимум 6", " ".join(result["blockers"]))
+
     def test_map_market_is_not_copied_from_series_pick(self):
         result = analyze_fixtures(
             self.strong_history(),
