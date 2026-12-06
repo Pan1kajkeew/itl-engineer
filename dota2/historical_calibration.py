@@ -433,6 +433,25 @@ def _fit_platt(raw_logits, labels):
     return fit_logistic(features, labels, l2=0.01)
 
 
+
+def split_by_timestamp(rows):
+    """Split chronologically without dividing matches that share a timestamp."""
+    ordered = sorted(rows, key=lambda row: (row["start_time"], row["match_id"]))
+    timestamps = sorted({int(row["start_time"]) for row in ordered})
+    if not timestamps:
+        return [], [], []
+    train_index = max(0, int(len(timestamps) * 0.70) - 1)
+    calibration_index = max(train_index, int(len(timestamps) * 0.85) - 1)
+    train_end = timestamps[train_index]
+    calibration_end = timestamps[calibration_index]
+    train = [row for row in ordered if row["start_time"] <= train_end]
+    calibration = [
+        row for row in ordered if train_end < row["start_time"] <= calibration_end
+    ]
+    test = [row for row in ordered if row["start_time"] > calibration_end]
+    return train, calibration, test
+
+
 def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
     """Train on older data, calibrate on the next block, and test on the newest block."""
     now_dt = parse_time(now) if now is not None else _utc_now()
@@ -444,33 +463,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS):
         matches, start_ts, end_ts
     )
     count = len(rows)
-    # Split on whole timestamp groups, not row indices. Otherwise two maps
-    # sharing a timestamp could land in train and test simultaneously.
-    timestamps = sorted({int(row["start_time"]) for row in rows})
-    train_time_end_index = max(0, int(len(timestamps) * 0.70) - 1)
-    calibration_time_end_index = max(
-        train_time_end_index,
-        int(len(timestamps) * 0.85) - 1,
-    )
-    train_time_end = timestamps[train_time_end_index] if timestamps else None
-    calibration_time_end = (
-        timestamps[calibration_time_end_index] if timestamps else None
-    )
-    train_rows = [
-        row for row in rows
-        if train_time_end is not None and row["start_time"] <= train_time_end
-    ]
-    calibration_rows = [
-        row for row in rows
-        if train_time_end is not None
-        and calibration_time_end is not None
-        and train_time_end < row["start_time"] <= calibration_time_end
-    ]
-    test_rows = [
-        row for row in rows
-        if calibration_time_end is not None
-        and row["start_time"] > calibration_time_end
-    ]
+    train_rows, calibration_rows, test_rows = split_by_timestamp(rows)
 
     report = {
         "schema_version": 1,
