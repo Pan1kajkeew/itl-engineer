@@ -1416,6 +1416,42 @@ def update_from_recent_pro_matches(
         history_complete = dataset.get("history_complete")
         if history_complete is None:
             history_complete = True  # Preserve legacy artifacts created before cursor pagination.
+
+        # Refresh the operational team ranking from the accumulated, point-in-time
+        # pro history whenever a model refit is due; new challengers can enter Top 150.
+        history_start_ts = training_end - int(dataset.get("lookback_days", LOOKBACK_DAYS)) * 86400
+        _, latest_state, _ = build_walk_forward_features(
+            dataset["matches"],
+            warmup_start_ts,
+            training_end,
+        )
+        history_teams = build_history_team_universe(
+            dataset["matches"],
+            latest_state,
+            now=now_dt,
+            lookback_start_timestamp=history_start_ts,
+            limit=int(dataset.get("team_limit", 150)),
+        )
+        refreshed_teams = merge_history_and_official_teams(
+            history_teams,
+            official_teams=dataset.get("official_opendota_teams") or [],
+            limit=int(dataset.get("team_limit", 150)),
+        )
+        if refreshed_teams:
+            dataset["top_teams"] = refreshed_teams
+            dataset["top_team_count"] = len(refreshed_teams)
+            dataset["updated_team_universe_at_utc"] = now_dt.isoformat()
+            set_dynamic_teams(refreshed_teams)
+            dataset["collection"]["top_team_count"] = len(refreshed_teams)
+            dataset["collection"]["active_180d_count"] = sum(
+                row.get("activity_status") == "ACTIVE" for row in refreshed_teams
+            )
+            dataset["collection"]["recent_365d_count"] = sum(
+                row.get("activity_status") in {"ACTIVE", "RECENT_365D"}
+                for row in refreshed_teams
+            )
+
+        _write_gzip_json(history_path, dataset)
         report = fit_temporal_calibration(
             dataset["matches"],
             now=now_dt,
@@ -1428,6 +1464,20 @@ def update_from_recent_pro_matches(
             "top_team_count": dataset.get("top_team_count"),
             "maps_including_warmup": len(dataset.get("matches") or []),
             "incremental_maps_added_total": (dataset.get("collection") or {}).get("incremental_maps_added", 0),
+        }
+        report["team_universe"] = {
+            "ranking_method": (dataset.get("collection") or {}).get("ranking_method"),
+            "top_n_requested": int(dataset.get("team_limit", 150)),
+            "team_count_returned": len(dataset.get("top_teams") or []),
+            "active_180d_count": sum(
+                row.get("activity_status") == "ACTIVE"
+                for row in (dataset.get("top_teams") or [])
+            ),
+            "recent_365d_count": sum(
+                row.get("activity_status") in {"ACTIVE", "RECENT_365D"}
+                for row in (dataset.get("top_teams") or [])
+            ),
+            "official_directory_active_count": len(dataset.get("official_opendota_teams") or []),
         }
         _write_json(model_path, report.get("model") or {})
         _write_json(report_path, report)
