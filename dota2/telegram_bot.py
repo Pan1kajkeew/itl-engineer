@@ -239,6 +239,10 @@ def _send_status(chat_id):
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
     q = data.get("data_quality", {})
+    calibration = data.get("calibration") or {}
+    calibration_counts = calibration.get("sample_counts") or {}
+    calibration_metrics = calibration.get("metrics") or {}
+    calibrated_holdout = calibration_metrics.get("calibrated_holdout") or {}
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
@@ -282,13 +286,19 @@ def _send_status(chat_id):
         f"Команды: {len(tracked_team_names())} уникальных · OpenDota Top 150: "
         f"{(data.get('team_universe') or {}).get('returned_count', 0)} "
         f"(активных: {(data.get('team_universe') or {}).get('active_count', 0)})\n"
-        f"Карт в истории: {q.get('tracked_history_maps', 0)} · Grade: {q.get('map_grade_counts', {})}\n"
+        f"Карт в истории tracked: {q.get('tracked_history_maps', 0)} · Grade: {q.get('map_grade_counts', {})}\n"
+        f"Историческая калибровка карт: {calibration.get('model_status', 'NOT_INITIALIZED')} · "
+        f"выборка: {calibration_counts.get('total', 0)} · новых с последнего fit: "
+        f"{calibration.get('new_maps_since_last_fit', 0)}\n"
+        f"Метрики holdout: Brier {calibrated_holdout.get('brier_score', 'n/a')} · "
+        f"LogLoss {calibrated_holdout.get('log_loss', 'n/a')} · ECE {calibrated_holdout.get('ece_10_bins', 'n/a')}\n"
         f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
         f"Снимок: {data.get('captured_at_utc')}\n"
         f"{series_line}\n"
         f"{map_line}\n"
         f"Основание: {reason_line or 'Недостаточно данных.'}\n"
-        "Модель NOT_CALIBRATED: численные вероятности и реальные BET-сигналы заблокированы. "
+        "Серия: NOT_CALIBRATED. Калибровка карт сама по себе не разрешает BET по серии; "
+        "численные вероятности и реальные BET-сигналы остаются заблокированы до отдельной проверки. "
         "Сравнение BetBoom/PARI — отдельный benchmark и пока не подключено."
     )
     send_message(chat_id, text)
