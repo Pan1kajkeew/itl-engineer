@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .identity import canonical_team, set_dynamic_teams
-from .providers.opendota import fetch_team_matches, fetch_teams
+from .providers.opendota import fetch_pro_matches_page, fetch_team_matches, fetch_teams
 from .quality import parse_time
 from .team_universe import normalize_top_teams
 
@@ -113,6 +113,10 @@ def normalize_pro_match(row):
         "radiant_team_id": str(row.get("radiant_team_id") or ""),
         "dire_team_id": str(row.get("dire_team_id") or ""),
         "radiant_win": radiant_win,
+        "series_id": str(row.get("series_id")) if row.get("series_id") not in (None, 0, "0") else None,
+        "series_type": row.get("series_type"),
+        "leagueid": row.get("leagueid"),
+        "league_name": row.get("league_name"),
         "source": "OpenDotaProMatches",
     }
 
@@ -133,6 +137,10 @@ def deduplicate_matches(rows):
             "radiant_team_id": str(row.get("radiant_team_id") or ""),
             "dire_team_id": str(row.get("dire_team_id") or ""),
             "radiant_win": _as_bool(row.get("radiant_win")),
+            "series_id": str(row.get("series_id")) if row.get("series_id") not in (None, 0, "0") else None,
+            "series_type": row.get("series_type"),
+            "leagueid": row.get("leagueid"),
+            "league_name": row.get("league_name"),
             "source": str(row.get("source") or "unknown"),
         }
         if (
@@ -151,6 +159,11 @@ def deduplicate_matches(rows):
         )
         if any(current.get(field) != normalized.get(field) for field in identity_fields):
             conflicts.add(key)
+        else:
+            # Merge optional metadata when one source has richer fields.
+            for field in ("series_id", "series_type", "leagueid", "league_name"):
+                if current.get(field) in (None, "") and normalized.get(field) not in (None, ""):
+                    current[field] = normalized[field]
     for key in conflicts:
         selected.pop(key, None)
     result = list(selected.values())
