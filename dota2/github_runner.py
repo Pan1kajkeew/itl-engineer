@@ -220,11 +220,27 @@ def restore_runtime_state() -> bool:
 
 
 def _restore_historical_calibration_artifact() -> bool:
-    """Restore the public Top-150 history artifact until it is folded into runtime state."""
-    if HISTORY_PATH.exists():
-        return True
+    """Refresh local calibration data when a newer historical artifact is available."""
     if not REPOSITORY or not GITHUB_TOKEN:
         return False
+
+    local_report = {}
+    local_trained_at = None
+    local_source_created_at = None
+    local_source_artifact_id = None
+    try:
+        if CALIBRATION_REPORT_PATH.is_file():
+            local_report = json.loads(CALIBRATION_REPORT_PATH.read_text(encoding="utf-8"))
+            local_trained_at = parse_time(local_report.get("trained_at_utc"))
+            local_source_created_at = parse_time(
+                local_report.get("source_artifact_created_at")
+            )
+            local_source_artifact_id = str(
+                local_report.get("source_artifact_id") or ""
+            )
+    except (OSError, ValueError, TypeError):
+        local_report = {}
+
     try:
         payload = json.loads(_github_request(
             f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts?per_page=100"
@@ -234,12 +250,35 @@ def _restore_historical_calibration_artifact() -> bool:
             if item.get("name") == "dota2-historical-calibration"
             and not item.get("expired")
         ]
-        for item in sorted(
-            artifacts, key=lambda row: row.get("created_at") or "", reverse=True
-        ):
+        artifacts.sort(
+            key=lambda row: row.get("created_at") or "",
+            reverse=True,
+        )
+        for item in artifacts:
             artifact_id = item.get("id")
             if not artifact_id:
                 continue
+            artifact_id_text = str(artifact_id)
+            artifact_created_at = parse_time(item.get("created_at"))
+
+            # Avoid repeatedly downloading the same artifact on every five-minute
+            # collector cycle. A runtime refit newer than the archived artifact
+            # must also remain authoritative.
+            if local_source_artifact_id == artifact_id_text:
+                return True
+            if (
+                artifact_created_at is not None
+                and local_source_created_at is not None
+                and artifact_created_at <= local_source_created_at
+            ):
+                return True
+            if (
+                artifact_created_at is not None
+                and local_trained_at is not None
+                and artifact_created_at <= local_trained_at
+            ):
+                return True
+
             archive_bytes = _github_request(
                 f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"
             )
@@ -255,22 +294,53 @@ def _restore_historical_calibration_artifact() -> bool:
                     matches = [name for name in members if name.endswith(relative)]
                     if len(matches) == 1:
                         found[relative] = (target, archive.read(matches[0]))
-                if HISTORY_FILENAME not in found:
-                    continue
-                for target, content in found.values():
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(content)
+
+            # A complete artifact is atomic: never combine a new history with an
+            # older model/report or replace the runtime model with partial files.
+            if set(found) != {HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME}:
+                continue
+
+            remote_report_bytes = found[REPORT_FILENAME][1]
+            try:
+                remote_report = json.loads(remote_report_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError, TypeError):
+                continue
+            remote_trained_at = parse_time(remote_report.get("trained_at_utc"))
+            if (
+                local_trained_at is not None
+                and remote_trained_at is not None
+                and remote_trained_at <= local_trained_at
+            ):
+                return True
+
+            remote_report["source_artifact_id"] = artifact_id_text
+            remote_report["source_artifact_created_at"] = item.get("created_at")
+            found[REPORT_FILENAME] = (
+                CALIBRATION_REPORT_PATH,
+                json.dumps(
+                    remote_report,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode("utf-8"),
+            )
+
+            for target, content in found.values():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+
             print(
-                "HISTORICAL CALIBRATION RESTORED:",
+                "HISTORICAL CALIBRATION REFRESHED:",
                 artifact_id,
                 "| created:",
                 item.get("created_at"),
+                "| trained:",
+                remote_report.get("trained_at_utc"),
             )
             return True
     except Exception as exc:
         # A missing optional calibration artifact must not break the core collector.
         print("HISTORICAL CALIBRATION RESTORE SKIPPED:", type(exc).__name__)
-    return False
+    return HISTORY_PATH.is_file()
 
 
 def save_runtime_state() -> Path:
