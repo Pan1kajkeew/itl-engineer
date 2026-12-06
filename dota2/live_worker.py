@@ -256,7 +256,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
             "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
-            "decision": "NO_PICK",
+            "decision": "NOT_APPLICABLE",
         }
         output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "maps"
         output.mkdir(parents=True, exist_ok=True)
