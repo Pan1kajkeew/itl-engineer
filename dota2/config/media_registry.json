@@ -795,7 +795,7 @@
       "players": [
         {
           "player_id": "player:kiritych",
-          "nickname": "Kiritych",
+          "nickname": "Kiritych~",
           "real_name": {
             "first_name": "Ilya",
             "last_name": "Ulyanov",
@@ -807,7 +807,11 @@
           "roster_status": "INACTIVE",
           "inactive_at": "2026-11-02",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://cdn.akamai.steamstatic.com/apps/dota2/players/172099728.png",
+            "source_url": "https://stratz.com/players/172099728-kiritych~",
+            "source_name": "STRATZ Dota 2 player profile / Valve player portrait",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
           }
         },
         {
@@ -997,7 +1001,11 @@
           "profile_url": "https://liquipedia.net/dota2/Daze",
           "roster_status": "ACTIVE",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://cdn.akamai.steamstatic.com/apps/dota2/players/919735867.png",
+            "source_url": "https://navi.gg/en/dota2/daze",
+            "source_name": "Valve Dota 2 player portrait / NAVI official profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
           }
         },
         {
