@@ -634,6 +634,11 @@ def _build_features_for_series(series, observation, player_history, roster_histo
     a = _team_summary(a_name, players_by_team[a_name], player_history, roster_history, cutoff)
     b = _team_summary(b_name, players_by_team[b_name], player_history, roster_history, cutoff)
     if min(a["history_coverage"], b["history_coverage"]) < 0.50:
+        # The earliest archive series naturally has no earlier player maps.
+        # Keep that warm-up period separate from a later series that is missing
+        # the minimum pre-match player history needed for a usable sample.
+        if max(a["history_depth"], b["history_depth"]) <= 0:
+            return None, "NO_PRIOR_PLAYER_HISTORY_WARMUP"
         return None, "INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY"
 
     pairs = (
