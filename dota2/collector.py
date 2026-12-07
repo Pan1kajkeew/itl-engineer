@@ -18,6 +18,7 @@ from .store import Store
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
+from .series_model import update_series_model_from_history
 from .map_forecast import build_confirmed_live_map_baselines
 
 
@@ -220,6 +221,23 @@ class SnapshotCollector:
             )
             if pro.get("status") == "OK" else []
         )
+        try:
+            series_calibration_report = update_series_model_from_history(
+                os.getenv("DATA_DIR", "data/runtime"),
+                existing_detail_payloads=detail_payloads,
+                detail_budget=int(os.getenv("SERIES_DETAIL_BUDGET_PER_CYCLE", "4")),
+                now=captured,
+            )
+        except Exception as series_exc:
+            series_calibration_report = {
+                "model_status": "COLLECTION_ERROR",
+                "numeric_probabilities_allowed": False,
+                "sample_counts": {},
+                "collection": {},
+                "blockers": [f"Series history cycle failed: {type(series_exc).__name__}"],
+                "bookmaker_data_used": False,
+            }
+
         details = []
         for record in detail_payloads:
             details.append({
@@ -247,6 +265,16 @@ class SnapshotCollector:
                 key: value for key, value in team_universe.items() if key != "teams"
             },
             "historical_top10_teams": historical_top10,
+            "series_calibration_model": {
+                "status": series_calibration_report.get("model_status", "NOT_INITIALIZED"),
+                "numeric_probabilities_allowed": series_calibration_report.get("numeric_probabilities_allowed", False),
+                "trained_at_utc": series_calibration_report.get("trained_at_utc"),
+                "sample_counts": series_calibration_report.get("sample_counts", {}),
+                "collection": series_calibration_report.get("collection", {}),
+                "blockers": series_calibration_report.get("blockers", []),
+                "model_type": "HISTORICAL_PLAYER_ROSTER_SERIES_WINNER",
+                "bookmaker_data_used": False,
+            },
             "calibration_model": {
                 "status": calibration_report.get("model_status", "NOT_INITIALIZED"),
                 "trained_at_utc": calibration_report.get("trained_at_utc"),
@@ -284,6 +312,12 @@ class SnapshotCollector:
                     "meta": pro.get("meta"),
                     "records_received": len(pro.get("matches", [])),
                 },
+                "HistoricalSeriesModel": {
+                    "status": series_calibration_report.get("model_status"),
+                    "sample_counts": series_calibration_report.get("sample_counts", {}),
+                    "collection": series_calibration_report.get("collection", {}),
+                    "blockers": series_calibration_report.get("blockers", []),
+                },
                 "HistoricalCalibration": {
                     "status": calibration_report.get("model_status"),
                     "new_maps_added_this_cycle": calibration_report.get("new_maps_added_this_cycle", 0),
@@ -319,7 +353,14 @@ class SnapshotCollector:
                     if calibration_report.get("model_status") == "CALIBRATED"
                     else "NOT_CALIBRATED"
                 ),
-                "series_model_status": "NOT_CALIBRATED",
+                "series_model_status": series_calibration_report.get("model_status", "NOT_INITIALIZED"),
+                "series_numeric_probabilities_allowed": series_calibration_report.get("numeric_probabilities_allowed", False),
+                "series_sample_counts": series_calibration_report.get("sample_counts", {}),
+                "series_forecast": (
+                    "WAIT_FOR_CONFIRMED_FIVE_PLAYER_ROSTERS"
+                    if series_calibration_report.get("numeric_probabilities_allowed") is True
+                    else "COLLECT_HISTORICAL_PLAYER_AND_ROSTER_EVIDENCE"
+                ),
                 "live_probability_model_status": "NOT_CALIBRATED",
                 "map_calibration_status": calibration_report.get("model_status", "NOT_INITIALIZED"),
                 "map_numeric_probabilities_allowed": calibration_report.get("numeric_probabilities_allowed", False),
@@ -338,7 +379,7 @@ class SnapshotCollector:
                 "reason": (
                     "The emitted map probability is a calibrated pre-match team-form baseline for an exact, fresh OpenDota live map ID. "
                     "It does not use draft, current kills, net worth or game clock, and must not be interpreted as a live in-game probability. "
-                    "The series and live-state models remain NOT_CALIBRATED; all betting decisions remain separately gated."
+                    "The series model is calibrated separately on completed BO3/BO5 series and player-roster evidence. A current series probability still requires a confirmed five-player roster for each team. The live-state model remains NOT_CALIBRATED; all betting decisions remain separately gated."
                 ),
             },
             "decision": {
