@@ -57,7 +57,29 @@ def _verified_photo_url(player: dict) -> str | None:
     if _text(photo.get("verification_status")).upper() != PHOTO_VERIFIED:
         return None
     url = _text(photo.get("url"))
-    return url if _is_https_url(url) else None
+    if not _is_https_url(url):
+        return None
+    if not _is_https_url(photo.get("source_url")) or not _text(photo.get("source_name")):
+        return None
+    try:
+        verified_at = datetime.fromisoformat(_text(photo.get("verified_at_utc")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if verified_at.tzinfo is None:
+        return None
+    return url
+
+
+def _perceptual_hash_match(left: str, right: str) -> bool:
+    """Treat exact pHash and very small Hamming distances as the same portrait."""
+    if left == right:
+        return True
+    if len(left) != len(right) or not left or any(ch not in "0123456789abcdef" for ch in left + right):
+        return False
+    try:
+        return (int(left, 16) ^ int(right, 16)).bit_count() <= 4
+    except ValueError:
+        return False
 
 
 def player_photo_url(
@@ -96,6 +118,7 @@ def validate_media_registry(payload: object) -> dict:
     seen_team_ids: set[str] = set()
     seen_player_ids: dict[str, str] = {}
     seen_photo_fingerprints: dict[tuple[str, str], str] = {}
+    seen_perceptual_hashes: list[tuple[str, str]] = []
 
     for team_index, team in enumerate(teams):
         team_path = f"$.teams[{team_index}]"
@@ -188,9 +211,11 @@ def validate_media_registry(payload: object) -> dict:
             if not _is_https_url(source_url) or not source_name:
                 issue(errors, "MISSING_PHOTO_SOURCE", f"{player_path}.photo", "Verified photo needs source_url and source_name.")
             try:
-                datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
+                parsed_verified_at = datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
+                if parsed_verified_at.tzinfo is None:
+                    raise ValueError("timezone is required")
             except (TypeError, ValueError):
-                issue(errors, "INVALID_PHOTO_VERIFIED_AT", f"{player_path}.photo.verified_at_utc", "Use an ISO-8601 verification timestamp.")
+                issue(errors, "INVALID_PHOTO_VERIFIED_AT", f"{player_path}.photo.verified_at_utc", "Use a timezone-aware ISO-8601 timestamp.")
 
             fingerprints: list[tuple[str, str]] = []
             canonical_url = canonical_media_url(image_url)
@@ -217,6 +242,25 @@ def validate_media_registry(payload: object) -> dict:
                     )
                 else:
                     seen_photo_fingerprints[fingerprint] = f"{player_path}.photo"
+
+            if perceptual_hash:
+                near_match = next(
+                    (
+                        previous_path
+                        for previous_hash, previous_path in seen_perceptual_hashes
+                        if _perceptual_hash_match(perceptual_hash, previous_hash)
+                    ),
+                    None,
+                )
+                if near_match and ("perceptual_hash", perceptual_hash) not in fingerprints:
+                    issue(
+                        errors,
+                        "DUPLICATE_PLAYER_PHOTO",
+                        f"{player_path}.photo",
+                        f"Portrait is visually near-identical to the photo recorded at {near_match} (perceptual hash match).",
+                    )
+                else:
+                    seen_perceptual_hashes.append((perceptual_hash, f"{player_path}.photo"))
 
     return {
         "valid": not errors,
