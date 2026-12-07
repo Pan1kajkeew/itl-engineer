@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from .historical_calibration import predict_map_probability
 
 
@@ -32,6 +34,9 @@ def build_confirmed_live_map_baselines(
             "model_role": "independent_pre_match_baseline",
             "market": "map_winner",
             "data_age_seconds": age,
+            "observed_at_utc": game.get("captured_at_utc"),
+            "source_updated_at": game.get("source_updated_at"),
+            "game_time_seconds": game.get("game_time_seconds"),
             "probability": None,
             "radiant_win_probability": None,
             "dire_win_probability": None,
@@ -121,3 +126,142 @@ def build_confirmed_live_map_baselines(
         rows.append(record)
 
     return rows
+
+
+def _team_key(value):
+    return " ".join(str(value or "").casefold().split())
+
+
+def audit_completed_map(map_record, forecast_record):
+    """Compare a completed map with its archived, pre-result map forecast."""
+    map_id = str((map_record or {}).get("map_id") or (map_record or {}).get("match_id") or "")
+    if not isinstance(forecast_record, dict):
+        return {
+            "status": "NO_ARCHIVED_FORECAST",
+            "map_id": map_id or None,
+            "reason": "No forecast record was found in the persistent archive for this exact map ID.",
+            "accuracy_scored": False,
+        }
+
+    forecast_status = str(forecast_record.get("status") or "UNKNOWN")
+    observed_at = forecast_record.get("observed_at_utc")
+    base = {
+        "map_id": map_id or None,
+        "forecast_status": forecast_status,
+        "forecast_observed_at_utc": observed_at,
+        "model_trained_at_utc": forecast_record.get("trained_at_utc"),
+        "forecast_type": forecast_record.get("forecast_type"),
+        "radiant_team": forecast_record.get("radiant_team"),
+        "dire_team": forecast_record.get("dire_team"),
+        "radiant_win_probability": forecast_record.get("radiant_win_probability"),
+        "dire_win_probability": forecast_record.get("dire_win_probability"),
+    }
+    if forecast_status != "CALIBRATED":
+        return {
+            **base,
+            "status": "FORECAST_WITHHELD",
+            "reason": "The system recorded a map observation, but the calibrated model did not issue a numeric probability.",
+            "accuracy_scored": False,
+        }
+
+    radiant_probability = forecast_record.get("radiant_win_probability")
+    dire_probability = forecast_record.get("dire_win_probability")
+    if (
+        isinstance(radiant_probability, bool)
+        or isinstance(dire_probability, bool)
+        or not isinstance(radiant_probability, (int, float))
+        or not isinstance(dire_probability, (int, float))
+        or not math.isfinite(float(radiant_probability))
+        or not math.isfinite(float(dire_probability))
+        or not 0.0 <= float(radiant_probability) <= 1.0
+        or not 0.0 <= float(dire_probability) <= 1.0
+    ):
+        return {
+            **base,
+            "status": "INVALID_ARCHIVED_FORECAST",
+            "reason": "Archived forecast does not contain a valid probability pair.",
+            "accuracy_scored": False,
+        }
+
+    radiant = (map_record or {}).get("radiant_team")
+    dire = (map_record or {}).get("dire_team")
+    if not radiant or not dire:
+        teams = (map_record or {}).get("teams") or []
+        radiant = radiant or (teams[0] if len(teams) > 0 else None)
+        dire = dire or (teams[1] if len(teams) > 1 else None)
+    if (
+        _team_key(radiant) != _team_key(forecast_record.get("radiant_team"))
+        or _team_key(dire) != _team_key(forecast_record.get("dire_team"))
+    ):
+        return {
+            **base,
+            "status": "FORECAST_IDENTITY_MISMATCH",
+            "result_radiant_team": radiant,
+            "result_dire_team": dire,
+            "reason": "Map ID exists, but team sides do not match the archived forecast; scoring is blocked.",
+            "accuracy_scored": False,
+        }
+
+    radiant_win = (map_record or {}).get("radiant_win")
+    if not isinstance(radiant_win, bool):
+        return {
+            **base,
+            "status": "RESULT_NOT_CONFIRMED",
+            "reason": "The map result does not contain a confirmed Radiant win/loss value.",
+            "accuracy_scored": False,
+        }
+
+    p_radiant = float(radiant_probability)
+    p_dire = float(dire_probability)
+    actual_winner = radiant if radiant_win else dire
+    if p_radiant > 0.5:
+        predicted_winner = radiant
+    elif p_radiant < 0.5:
+        predicted_winner = dire
+    else:
+        predicted_winner = None
+    actual_probability = p_radiant if radiant_win else p_dire
+    target = 1.0 if radiant_win else 0.0
+    return {
+        **base,
+        "status": "AUDITABLE",
+        "predicted_winner": predicted_winner,
+        "actual_winner": actual_winner,
+        "correct": (predicted_winner == actual_winner) if predicted_winner else None,
+        "actual_outcome_probability": round(actual_probability, 8),
+        "brier_score": round((p_radiant - target) ** 2, 8),
+        "log_loss": round(-math.log(max(1e-12, actual_probability)), 8),
+        "accuracy_scored": True,
+        "reason": "Scored against the first archived calibrated probability for this exact map ID.",
+    )
+
+
+def format_map_audit_caption(audit):
+    """Produce a truthful human-readable audit summary for a Telegram result."""
+    if not isinstance(audit, dict):
+        return "⚠️ Аудит не выполнен: статус аудита отсутствует."
+    status = audit.get("status")
+    if status == "AUDITABLE":
+        verdict = "✅ ПОПАДАНИЕ" if audit.get("correct") is True else (
+            "❌ ПРОМАХ" if audit.get("correct") is False else "➖ БЕЗ НАПРАВЛЕНИЯ"
+        )
+        return (
+            f"📊 Архивный прогноз: Radiant {float(audit['radiant_win_probability']):.1%} / "
+            f"Dire {float(audit['dire_win_probability']):.1%}\n"
+            f"🎯 Прогноз: {audit.get('predicted_winner') or 'без перевеса'} · "
+            f"факт: {audit.get('actual_winner')} · {verdict}\n"
+            f"📉 Brier: {audit.get('brier_score')} · LogLoss: {audit.get('log_loss')}"
+        )
+    if status == "FORECAST_WITHHELD":
+        return (
+            "⏸ Численный прогноз не выдавался: модель или входные данные не прошли контроль. "
+            f"Статус: {audit.get('forecast_status')}."
+        )
+    if status == "FORECAST_IDENTITY_MISMATCH":
+        return "⚠️ Прогноз по Map ID найден, но стороны команд не совпали. Оценка точности заблокирована."
+    if status == "NO_ARCHIVED_FORECAST":
+        return (
+            "⚠️ Архивного прогноза по этому Map ID нет. Нельзя подтвердить, что оценка была сохранена; "
+            "ретроспективный пересчёт не выдаётся за исходный прогноз."
+        )
+    return f"⚠️ Аудит не выполнен: {audit.get('reason') or status or 'UNKNOWN'}."
