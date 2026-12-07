@@ -25,7 +25,7 @@ MIN_TOTAL_SAMPLES = 800
 MIN_CALIBRATION_SAMPLES = 100
 MIN_TEST_SAMPLES = 100
 FEATURE_NAMES = ("elo_diff_400", "form_diff_20", "activity_diff_90_log")
-HISTORY_FILENAME = "historical/top150_map_history.json.gz"
+HISTORY_FILENAME = "historical/top10_map_history.json.gz"
 MODEL_FILENAME = "calibration/model.json"
 REPORT_FILENAME = "calibration/report.json"
 
