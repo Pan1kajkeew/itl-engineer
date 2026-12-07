@@ -103,7 +103,11 @@ class SeriesModelTests(unittest.TestCase):
             # Change these stats between observations. Only observations strictly
             # before the target series may influence its features.
             current_players = [
-                dict(player, gold_per_min=500 + sequence * 1000)
+                dict(
+                    player,
+                    gold_per_min=(600 + (int(player["account_id"]) - 1) if int(player["account_id"]) <= 5
+                                 else 300 + (int(player["account_id"]) - 6)) + sequence * 1000,
+                )
                 for player in players
             ]
             observations.append({
