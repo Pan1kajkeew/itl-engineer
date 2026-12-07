@@ -4,12 +4,13 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from dota2.team_universe import normalize_top_teams
-from dota2.identity import canonical_team, set_dynamic_teams, tracked_team_names, tracked_teams_by_tier
+from dota2.identity import canonical_team, set_dynamic_teams, set_model_top_teams, tracked_team_names, tracked_teams_by_tier
 
 
 class TeamUniverseTests(unittest.TestCase):
     def tearDown(self):
         set_dynamic_teams([])
+        set_model_top_teams([])
 
     def test_normalizes_and_sorts_top_150_by_opendota_rating(self):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)
@@ -86,6 +87,24 @@ class TeamUniverseTests(unittest.TestCase):
             ([], 0),
         )
 
+
+    def test_historical_top10_is_tracked_without_changing_live_top150(self):
+        set_dynamic_teams([
+            {"team_id": "1", "name": "Team Alpha", "tag": "ALP"},
+        ])
+        set_model_top_teams([
+            {"rank": 1, "team_id": "10", "name": "Team Yandex"},
+            {"rank": 2, "team_id": "11", "name": "TEAM VISION"},
+            {"rank": 3, "team_id": "12", "name": "Team Liquid"},
+        ])
+        self.assertEqual(
+            tracked_team_names("historical_top10"),
+            ["Team Yandex", "TEAM VISION", "Team Liquid"],
+        )
+        self.assertIn("TEAM VISION", tracked_team_names())
+        self.assertEqual(tracked_team_names("top150"), ["Team Alpha"])
+        self.assertEqual(canonical_team("TEAM VISION"), "TEAM VISION")
+        self.assertIn("TEAM VISION", tracked_teams_by_tier()["historical_top10"])
 
     def test_static_aliases_are_never_overridden_by_directory(self):
         set_dynamic_teams([{"team_id": "100", "name": "Liquid", "tag": "LIQ"}])
