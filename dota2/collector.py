@@ -126,6 +126,9 @@ class SnapshotCollector:
             calibration_report,
             stale_after=self.stale_after,
         )
+        # Archive every exact-ID map observation before completed results are
+        # processed. The first calibrated probability is immutable for auditing.
+        map_forecast_archive = self.store.save_map_forecasts(map_probability_forecasts)
         calibrated_map_forecasts = [
             row for row in map_probability_forecasts
             if row.get("status") == "CALIBRATED"
@@ -245,6 +248,7 @@ class SnapshotCollector:
             "checkpoint_policy_minutes": list(GAME_CHECKPOINT_MINUTES),
             "calibration": calibration_report,
             "map_probability_forecasts": map_probability_forecasts,
+            "map_forecast_archive": map_forecast_archive,
             "forecast": {
                 "model_status": (
                     "MAP_CALIBRATED_SERIES_AND_LIVE_NOT_CALIBRATED"
