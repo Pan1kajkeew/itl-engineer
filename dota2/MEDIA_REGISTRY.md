@@ -56,8 +56,9 @@ Pending, rejected, malformed, or source-less photos return `/assets/players/play
 ## Logos and banners
 
 - 10 sourced team logos are recorded.
-- 4 team banner/season-photo assets are recorded: PARIVISION official-site artwork, Aurora Gaming event-lineup artwork, NAVI official-site event-lineup artwork, and a historical BetBoom last-roster photo.
-- Other six team banner slots remain pending where a current or correctly labelled historical image could not be confirmed. A stale roster image is not presented as a current banner.
+- 9 team banner/season-photo assets are recorded: PARIVISION official-site artwork; Aurora and NAVI current-season/event lineup photos; Team Yandex editorial brand art; and explicitly historical images for Team Spirit, Team Liquid, Tundra, BetBoom and Team Falcons.
+- Xtreme Gaming's banner slot remains pending because a reliable team-specific cover image for its current lineup could not be confirmed. Older Xtreme images found during research feature a different roster and were not reused.
+- Historical or editorial assets carry an `asset_status` and note so the interface can label them accurately. They must not be presented as a current official team cover.
 - Team logos and banners have their own source metadata. A legacy roster photo or a logo must never be treated as a current team banner.
 
 ## Current collection status
@@ -68,7 +69,7 @@ As of 2026-12-08:
 - 47 individual portrait URLs with an identified source;
 - 0 player records currently use the placeholder;
 - 10 team logos;
-- 4 team banner/season-photo assets (one is explicitly historical).
+- 9 team banner/season-photo assets (historical/editorial assets are explicitly labelled); Xtreme Gaming remains pending.
 
 The URL-level duplicate audit finds 47 distinct canonical portrait URLs for 47 player records. This does not claim a pixel-level audit of every image because the source image files have not all been downloaded. When the bytes are available, SHA-256 and perceptual hashes should be stored and revalidated.
 
