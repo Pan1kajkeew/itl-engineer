@@ -381,6 +381,9 @@ def save_runtime_state() -> Path:
             (HISTORY_PATH, HISTORY_FILENAME),
             (CALIBRATION_MODEL_PATH, MODEL_FILENAME),
             (CALIBRATION_REPORT_PATH, REPORT_FILENAME),
+            (SERIES_PLAYER_HISTORY_PATH, SERIES_PLAYER_HISTORY_FILENAME),
+            (SERIES_MODEL_PATH, SERIES_MODEL_FILENAME),
+            (SERIES_REPORT_PATH, SERIES_REPORT_FILENAME),
         ):
             if path.is_file():
                 archive.write(path, archive_name)
