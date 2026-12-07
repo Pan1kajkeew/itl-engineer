@@ -13,16 +13,19 @@ Ranking source: https://www.e-rankings.com/dota-2/ranking/teams/
 The media catalog is separate from the model's tracked-team configuration. It does not change match collection, model training, or bookmaker-source policy.
 
 - `ACTIVE` — roster used in the latest available DreamLeague Season 30 / team roster records checked for this catalog.
-- `PAUSED` — BetBoom Team's Dota 2 division was placed on hiatus on 2026-11-02. Its five listed players are marked inactive.
+- `PAUSED` — BetBoom Team's Dota 2 division was placed on hiatus on 2026-11-02. Its five listed players are retained under `legacy_players` as the last BetBoom roster, not as an active BetBoom roster.
+- Kiritych~, MieRo, Save- and Kataomi later formed the independent `DO KONCA` stack with kiyotaka. The player records preserve the former BetBoom membership and also identify DO KONCA as their current team as of the check date. swedenstrong was replaced by kiyotaka; no subsequent team is asserted for swedenstrong.
 - `EXITED_DOTA` — Tundra Esports left the Dota 2 scene on 2026-06-01; its former five-player lineup moved to 1w Team. Team Falcons left the Dota 2 scene on 2026-09-06.
 - Tundra and Falcons are retained because they appear in this historical ranking snapshot. They are not represented as active competitive teams.
 - Falcons' former five-player roster links skiter, Malr1ne and ATF to the same player IDs used in Aurora Gaming, Team Liquid and Team Yandex. These people are not duplicated as separate identity records.
 - `players` stores the team roster rows; `legacy_players` stores retired, transferred or former-roster-only profiles; `former_roster_player_ids` references shared player identities without creating duplicate player IDs.
 
-Status sources:
+Status and roster sources:
 - Tundra: https://dotesports.com/dota-2/news/tundra-esports-exits-dota-2
 - Falcons: https://dotesports.com/dota-2/news/team-falcons-dota-2-exit
-- BetBoom: https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus
+- BetBoom hiatus: https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus
+- DO KONCA roster: https://liquipedia.net/dota2/DO_KONCA and https://www.gosugamers.net/dota2/news/79066-dota-2-post-the-international-2026-roster-shuffle-tracker
+- DreamLeague Season 30 rosters: https://dotesports.com/dota-2/news/dreamleague-season-30-schedule-results-standings-teams-and-how-to-watch
 
 ## Identity rules
 
@@ -46,25 +49,28 @@ The validator checks portrait collisions across all current and legacy roster re
 - identical SHA-256 content hash, when the image bytes are available;
 - identical or near-identical perceptual hash (Hamming distance up to 4 bits for equal-length hexadecimal hashes), when a perceptual hash is supplied.
 
-A duplicate is a validation error. Do not silently assign the same portrait to two players. The renderer must use `player_photo_urls(payload)` for the active roster so that later colliding portraits are replaced with a placeholder.
+A duplicate is a validation error. Do not silently assign the same portrait to two players. The renderer must use `player_photo_urls(payload)` for the whole catalog so that later colliding portraits are replaced with a placeholder.
 
-Pending, rejected, malformed, or source-less photos return `/assets/players/player-placeholder.svg`. Missing photos are intentional when a reliable portrait has not been confirmed.
+Pending, rejected, malformed, or source-less photos return `/assets/players/player-placeholder.svg`. The current catalog has a sourced portrait URL for every player record. SHA-256 and perceptual hashes have not been fabricated: they can be added only after the actual image bytes are downloaded and checked.
 
 ## Logos and banners
 
-Team logos and banners have their own source metadata. The catalog currently has ten sourced logos and one sourced official banner; other team banners remain pending. A legacy roster photo or a logo must never be treated as a current team banner.
+- 10 sourced team logos are recorded.
+- 4 team banner/season-photo assets are recorded: PARIVISION official-site artwork, Aurora Gaming event-lineup artwork, NAVI official-site event-lineup artwork, and a historical BetBoom last-roster photo.
+- Other six team banner slots remain pending where a current or correctly labelled historical image could not be confirmed. A stale roster image is not presented as a current banner.
+- Team logos and banners have their own source metadata. A legacy roster photo or a logo must never be treated as a current team banner.
 
 ## Current collection status
 
 As of 2026-12-08:
 - 10 team ranking entries;
 - 47 unique player records, including legacy roster records;
-- 34 player portraits with a recorded individual source;
-- 13 player records use the placeholder because no reliable image was confirmed;
+- 47 individual portrait URLs with an identified source;
+- 0 player records currently use the placeholder;
 - 10 team logos;
-- 1 official banner.
+- 4 team banner/season-photo assets (one is explicitly historical).
 
-The counts describe the registry data; they do not mean that every asset has been visually audited at the byte level. The current duplicate check can detect URL collisions and can use SHA-256/perceptual hashes when those fingerprints are available. Hashes have not been fabricated for images that were not downloaded.
+The URL-level duplicate audit finds 47 distinct canonical portrait URLs for 47 player records. This does not claim a pixel-level audit of every image because the source image files have not all been downloaded. When the bytes are available, SHA-256 and perceptual hashes should be stored and revalidated.
 
 ## Validation
 
