@@ -60,7 +60,7 @@ def _live_game(**overrides):
 
 
 class MapForecastTests(unittest.TestCase):
-    def test_exact_fresh_live_map_gets_prematch_baseline_only(self):
+    def test_exact_fresh_live_map_gets_historical_team_form_baseline(self):
         rows = build_confirmed_live_map_baselines(
             [_live_game()],
             _model_report(),
@@ -130,7 +130,7 @@ class MapForecastTests(unittest.TestCase):
             "status": "CALIBRATED",
             "observed_at_utc": "2026-12-07T10:00:00+00:00",
             "trained_at_utc": "2026-12-06T23:07:19+00:00",
-            "forecast_type": "PREMATCH_TEAM_FORM_BASELINE_FOR_CONFIRMED_LIVE_MAP",
+            "forecast_type": "LIVE_MAP_TEAM_FORM_BASELINE",
             "radiant_team": "Team Yandex",
             "dire_team": "Team Liquid",
             "radiant_win_probability": 0.7,
