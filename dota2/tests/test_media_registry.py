@@ -163,7 +163,7 @@ class MediaRegistryTests(unittest.TestCase):
 
     def test_duplicate_photo_between_current_and_legacy_rosters_is_rejected(self):
         current = verified_photo("https://cdn.example/current.jpg", "a" * 64, "11112222")
-        legacy = verified_photo("https://cdn.example/legacy.jpg", "b" * 64, "33347444")
+        legacy = verified_photo("https://cdn.example/legacy.jpg", "b" * 64, "33334444")
         # Same binary content, different URLs, different roster collections.
         legacy["sha256"] = current["sha256"]
         payload = {"teams": [
