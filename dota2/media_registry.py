@@ -92,6 +92,45 @@ def player_photo_url(
     return _verified_photo_url(player) or placeholder_url
 
 
+def player_photo_urls(payload: object, placeholder_url: str = PLAYER_PLACEHOLDER) -> dict[str, str]:
+    """
+    Return a safe player_id -> photo URL map for a complete registry.
+
+    A portrait collision is assigned to the first occurrence only. Later
+    colliding portraits are replaced with a placeholder so the UI cannot render
+    the same/near-identical image for multiple players.
+    """
+    if not isinstance(payload, dict) or not isinstance(payload.get("teams"), list):
+        return {}
+
+    validation = validate_media_registry(payload)
+    duplicate_paths = {
+        item.get("path")
+        for item in validation.get("errors", [])
+        if item.get("code") == "DUPLICATE_PLAYER_PHOTO"
+    }
+
+    result: dict[str, str] = {}
+    for team_index, team in enumerate(payload["teams"]):
+        if not isinstance(team, dict):
+            continue
+        players = team.get("players", [])
+        if not isinstance(players, list):
+            continue
+        for player_index, player in enumerate(players):
+            if not isinstance(player, dict):
+                continue
+            player_id = _text(player.get("player_id"))
+            if not player_id or player_id in result:
+                continue
+            photo_path = f"$.teams[{team_index}].players[{player_index}].photo"
+            if photo_path in duplicate_paths:
+                result[player_id] = placeholder_url
+                continue
+            result[player_id] = _verified_photo_url(player) or placeholder_url
+    return result
+
+
 def validate_media_registry(payload: object) -> dict:
     """
     Validate the team/player media catalog.
