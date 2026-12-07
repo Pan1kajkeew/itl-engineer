@@ -6,11 +6,6 @@ on:
     - cron: "2-59/5 * * * *"
   workflow_dispatch:
     inputs:
-      full_history_backfill:
-        description: "Выполнить первичную загрузку Top-150 за 365 дней + 180 дней прогрева"
-        required: false
-        type: boolean
-        default: false
   # Keep this bootstrap trigger scoped to this workflow file; normal polling remains on the five-minute schedule.
   push:
     branches: [ main ]
@@ -90,10 +85,6 @@ jobs:
           CHATGPT_BRIDGE_ENABLED: "true"
           CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
           DOTA2_RULE_ENGINE_ENABLED: "true"
-          DOTA2_FULL_HISTORY_BACKFILL: ${{ inputs.full_history_backfill || 'false' }}
-          DOTA2_CALIBRATION_LOOKBACK_DAYS: "365"
-          DOTA2_CALIBRATION_WARMUP_DAYS: "180"
-          DOTA2_CALIBRATION_MAX_PAGES: "400"
 # Use Render as the single Telegram getUpdates owner only after its persistent worker is live.
           TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
         run: python -m dota2.github_runner
