@@ -10,7 +10,7 @@ from uuid import uuid4
 from .analysis import analyze_fixtures
 from .checkpoints import GAME_CHECKPOINT_MINUTES
 from .fixtures import upcoming_fixtures
-from .identity import canonical_team, tracked_team_names
+from .identity import canonical_team, set_model_top_teams, tracked_team_names
 from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
@@ -33,6 +33,52 @@ def _team_history(matches):
         if canonical_team(radiant) or canonical_team(dire):
             result.append(match)
     return result
+
+
+def _historical_top10_rows(calibration_report):
+    """Return compact, auditable diagnostics for the calibrated historical Top-10."""
+    coverage = (
+        calibration_report.get("team_coverage")
+        if isinstance(calibration_report, dict) else None
+    )
+    source_rows = coverage.get("teams") if isinstance(coverage, dict) else []
+    result = []
+    for row in source_rows if isinstance(source_rows, list) else []:
+        if not isinstance(row, dict) or not str(row.get("name") or "").strip():
+            continue
+        metrics = row.get("holdout_metrics") or {}
+        result.append({
+            "rank": row.get("rank"),
+            "team_id": str(row.get("team_id")) if row.get("team_id") is not None else None,
+            "name": str(row.get("name")).strip(),
+            "activity_status": row.get("activity_status"),
+            "history_maps_lookback": row.get("history_maps_lookback"),
+            "holdout_maps": row.get("holdout_maps"),
+            "diagnostic_status": row.get("status"),
+            "individual_calibrator_trained": bool(row.get("individual_calibrator_trained", False)),
+            "holdout_metrics": {
+                key: metrics.get(key)
+                for key in ("accuracy_at_50pct", "brier_score", "log_loss", "ece_5_bins")
+                if metrics.get(key) is not None
+            },
+        })
+    return result
+
+
+def _load_saved_historical_top10(data_dir=None):
+    """Restore the previous calibrated Top-10 aliases before live-map matching."""
+    root = Path(data_dir or os.getenv("DATA_DIR", "data/runtime"))
+    report_path = root / "calibration" / "report.json"
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return []
+    if (
+        report.get("model_status") != "CALIBRATED"
+        or report.get("numeric_probabilities_allowed") is not True
+    ):
+        return []
+    return _historical_top10_rows(report)
 
 
 def _compact_match_detail(payload):
@@ -81,6 +127,13 @@ class SnapshotCollector:
         # The cached directory avoids calling /teams on every five-minute snapshot.
         team_universe = refresh_top_teams(self.store)
         top_teams = team_universe.get("teams") or []
+        # Restore the historical Top-10 aliases from the calibrated report. This
+        # roster is separate from the current OpenDota Top-150 directory.
+        stored_historical_top10 = _load_saved_historical_top10(
+            os.getenv("DATA_DIR", "data/runtime")
+        )
+        if stored_historical_top10:
+            set_model_top_teams(stored_historical_top10)
         pro = fetch_pro_matches(limit=1000)
         live_source = fetch_live()
         # Capture the wall-clock timestamp after the live response has arrived.
@@ -104,13 +157,8 @@ class SnapshotCollector:
                     team_id_to_name[str(team_id)] = team_name
         if team_id_to_name:
             self.store.set_state("opendota_team_id_to_name", team_id_to_name)
-        live_games = tracked_live_games(
-            live_source, captured, self.stale_after, team_id_to_name
-        )
         schedule_sync = sync_pandascore_fixtures()
         fixtures = upcoming_fixtures(hours=72)
-        live_links = build_live_map_links(live_games, maps)
-        fixture_candidates = build_fixture_map_candidates(fixtures, maps)
         # Elo/form are computed from the full /proMatches sample so untracked
         # opponents are rated from their other games too. Map reconciliation
         # remains restricted to matches involving a tracked team.
@@ -121,6 +169,16 @@ class SnapshotCollector:
             store=self.store,
             now=captured,
         )
+        historical_top10 = _historical_top10_rows(calibration_report)
+        if historical_top10:
+            set_model_top_teams(historical_top10)
+        elif stored_historical_top10:
+            historical_top10 = stored_historical_top10
+        live_games = tracked_live_games(
+            live_source, captured, self.stale_after, team_id_to_name
+        )
+        live_links = build_live_map_links(live_games, maps)
+        fixture_candidates = build_fixture_map_candidates(fixtures, maps)
         map_probability_forecasts = build_confirmed_live_map_baselines(
             live_games,
             calibration_report,
@@ -188,18 +246,28 @@ class SnapshotCollector:
             "team_universe": {
                 key: value for key, value in team_universe.items() if key != "teams"
             },
+            "historical_top10_teams": historical_top10,
+            "calibration_model": {
+                "status": calibration_report.get("model_status", "NOT_INITIALIZED"),
+                "trained_at_utc": calibration_report.get("trained_at_utc"),
+                "numeric_probabilities_allowed": calibration_report.get("numeric_probabilities_allowed", False),
+                "history_complete": calibration_report.get("history_complete", False),
+                "team_scope_count": len(historical_top10),
+                "team_scope": "ONE_SHARED_GLOBAL_MAP_MODEL_WITH_TOP_10_HOLDOUT_DIAGNOSTICS",
+                "individual_team_models": 0,
+            },
             "bookmaker_data_used": False,
             "market_benchmark": {
                 "enabled": False,
-                "providers": ["BetBoom", "PARI"],
-                "role": "EXTERNAL_BENCHMARK_ONLY",
+                "providers": [],
+                "role": "DISABLED_BY_POLICY",
                 "used_by_model": False,
-                "reason": "No authorized odds provider or exact market mapping is configured yet.",
+                "reason": "Bookmaker sources, odds and market probabilities are excluded from Dota2ty.",
             },
             "source_policy": {
-                "bookmaker_sources_allowed": True,
+                "bookmaker_sources_allowed": False,
                 "bookmaker_model_inputs_allowed": False,
-                "bookmaker_benchmark_allowed": True,
+                "bookmaker_benchmark_allowed": False,
                 "sources": ["OpenDotaProMatches", "OpenDotaLive", "OpenDotaMatchDetails", "PandaScoreFixturesOnly"],
                 "future_schedule_policy": "PandaScore fixtures and user-supplied UTC fixtures; PandaScore is not a map-statistics or prediction source.",
             },
@@ -258,6 +326,9 @@ class SnapshotCollector:
                 "numeric_probabilities_emitted": bool(calibrated_map_forecasts),
                 "map_probability_forecast_count": len(calibrated_map_forecasts),
                 "map_forecast_record_count": len(map_probability_forecasts),
+                "historical_top10_team_count": len(historical_top10),
+                "historical_top10_team_names": [row["name"] for row in historical_top10],
+                "map_model_scope": "ONE_SHARED_GLOBAL_MAP_MODEL_WITH_TOP_10_HOLDOUT_DIAGNOSTICS",
                 "series_forecast": "DIRECTIONAL_SCREEN_ONLY",
                 "map_forecast": (
                     "PREMATCH_BASELINE_AVAILABLE_FOR_CONFIRMED_LIVE_MAPS"
