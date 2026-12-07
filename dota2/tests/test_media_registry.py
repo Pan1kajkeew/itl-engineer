@@ -207,6 +207,21 @@ class MediaRegistryTests(unittest.TestCase):
         self.assertEqual(betboom["related_current_stack"]["name"], "DO KONCA")
         self.assertEqual(sum(bool(team.get("banner")) for team in payload["teams"]), 9)
 
+
+    def test_active_top10_rosters_have_five_players_and_paused_teams_are_not_active(self):
+        registry_path = Path(__file__).parents[1] / "config" / "media_registry.json"
+        payload = json.loads(registry_path.read_text(encoding="utf-8"))
+
+        active = [team for team in payload["teams"] if team["team_status"] == "ACTIVE"]
+        paused_or_exited = [
+            team for team in payload["teams"]
+            if team["team_status"] in {"PAUSED", "EXITED_DOTA"}
+        ]
+        self.assertEqual(len(active), 7)
+        self.assertTrue(all(len(team["players"]) == 5 for team in active))
+        self.assertTrue(all(team["players"] == [] for team in paused_or_exited))
+        self.assertTrue(all(team.get("legacy_players") for team in paused_or_exited))
+
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
             team("team-a", "Team A", [player("steam:100", "player_a", None)]),
