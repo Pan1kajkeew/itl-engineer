@@ -3,6 +3,7 @@ import unittest
 from dota2.media_registry import (
     PLAYER_PLACEHOLDER,
     player_photo_url,
+    player_photo_urls,
     validate_media_registry,
 )
 
@@ -142,6 +143,20 @@ class MediaRegistryTests(unittest.TestCase):
         })
 
         self.assertEqual(player_photo_url(item), PLAYER_PLACEHOLDER)
+
+
+    def test_duplicate_photo_is_placeholder_for_later_player_in_render_map(self):
+        first = verified_photo("https://cdn.example/shared.jpg", "a" * 64, "aaaaaaaa")
+        second = verified_photo("https://cdn.example/shared.jpg?utm_source=duplicate", "b" * 64, "bbbbbbbb")
+        payload = {"teams": [team("team-a", "Team A", [
+            player("steam:100", "player_a", first),
+            player("steam:200", "player_b", second),
+        ])]}
+
+        rendered = player_photo_urls(payload)
+
+        self.assertEqual(rendered["steam:100"], "https://cdn.example/shared.jpg")
+        self.assertEqual(rendered["steam:200"], PLAYER_PLACEHOLDER)
 
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
