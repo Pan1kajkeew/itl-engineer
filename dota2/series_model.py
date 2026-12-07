@@ -346,6 +346,9 @@ def _player_summary(history, current_team, cutoff):
             "history_count": 0, "gpm": None, "xpm": None, "kda": None,
             "win_rate": None, "rank_tier": None, "mmr": None,
             "primary_position": None, "primary_position_source": "UNKNOWN",
+            "role_gpm": None, "role_xpm": None, "role_kda": None,
+            "role_win_rate": None, "post_transfer_games": 0,
+            "post_transfer_gpm_delta": None,
             "role_switches_90d": 0,
             "team_changes_180d": 0, "tenure_days": None, "history_rows": 0,
         }
@@ -937,7 +940,11 @@ def update_series_model(
     report["collection"] = {
         "completed_series_in_window": len(targets),
         "first_map_details_collected": first_map_count,
-        "all_map_details_collected": len(observations),
+        "all_map_details_collected": sum(
+            1 for row in targets
+            for map_row in (row.get("map_rows") or [])
+            if str(map_row.get("match_id") or "") in observed_ids
+        ),
         "map_details_available_in_window": expected_maps,
         "maps_waiting_for_details": max(0, expected_maps - len(observations)),
         "detail_fetches_this_cycle": fetched,
@@ -947,7 +954,9 @@ def update_series_model(
         "skipped_examples": skipped,
         "detail_budget_per_cycle": budget,
         "lookback_days": SERIES_LOOKBACK_DAYS,
-        "first_map_only": True,
+        "one_training_example_per_series": True,
+        "first_map_lineup_identifies_the_series_roster": True,
+        "all_collected_series_maps_update_future_player_history": True,
         "no_series_id_inference": True,
     }
     report["data_sources"] = [
@@ -986,25 +995,25 @@ def predict_series_probability(report, team_a_roster, team_b_roster, player_obse
     observations = player_observations if isinstance(player_observations, list) else []
     # The forecast path deliberately requires current rosters to be represented
     # in an evidence observation; it does not guess player/team assignments.
-    current_observation = {
-        "players": [
-            {"account_id": str(account_id), "team_name": team_a}
-            for account_id in team_a_roster
-        ] + [
-            {"account_id": str(account_id), "team_name": team_b}
-            for account_id in team_b_roster
-        ]
-    }
     player_history = defaultdict(list)
+    roster_history = defaultdict(list)
     for row in observations:
         if int(row.get("start_time") or 0) >= int(start_time):
             continue
+        by_team = defaultdict(list)
         for player in row.get("players") or []:
             account_id = player.get("account_id")
-            if account_id:
+            team_name = player.get("team_name")
+            if account_id and team_name:
                 player_history[str(account_id)].append({
                     **player, "start_time": int(row["start_time"]),
                 })
+                by_team[team_name].append(str(account_id))
+        for team_name, account_ids in by_team.items():
+            roster_history[team_name.casefold()].append({
+                "start_time": int(row["start_time"]),
+                "account_ids": sorted(set(account_ids)),
+            })
     dummy_series = {
         "start_time": int(start_time), "radiant_name": team_a,
         "dire_name": team_b, "winner_team": team_a,
@@ -1014,7 +1023,7 @@ def predict_series_probability(report, team_a_roster, team_b_roster, player_obse
     b_players = [{"account_id": str(x), "team_name": team_b} for x in team_b_roster]
     fake_observation = {"players": a_players + b_players}
     features, reason = _build_features_for_series(
-        dummy_series, fake_observation, player_history, defaultdict(list)
+        dummy_series, fake_observation, player_history, roster_history
     )
     if reason:
         return {"status": "WAIT_PLAYER_HISTORY", "probability": None, "reason": reason}
@@ -1027,8 +1036,8 @@ def predict_series_probability(report, team_a_roster, team_b_roster, player_obse
     probability = _sigmoid(_dot(platt, [1.0, raw_logit]))
     return {
         "status": "CALIBRATED",
-        "team_a": team_a,
-        "team_b": team_b,
+        "team_a": features["team_a"],
+        "team_b": features["team_b"],
         "team_a_win_probability": round(probability, 6),
         "team_b_win_probability": round(1.0 - probability, 6),
         "feature_values": dict(zip(FEATURE_NAMES, features["features"])),
