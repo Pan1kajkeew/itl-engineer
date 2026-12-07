@@ -246,19 +246,22 @@ def validate_media_registry(payload: object) -> dict:
             if perceptual_hash:
                 near_match = next(
                     (
-                        previous_path
+                        (previous_hash, previous_path)
                         for previous_hash, previous_path in seen_perceptual_hashes
                         if _perceptual_hash_match(perceptual_hash, previous_hash)
                     ),
                     None,
                 )
-                if near_match and ("perceptual_hash", perceptual_hash) not in fingerprints:
-                    issue(
-                        errors,
-                        "DUPLICATE_PLAYER_PHOTO",
-                        f"{player_path}.photo",
-                        f"Portrait is visually near-identical to the photo recorded at {near_match} (perceptual hash match).",
-                    )
+                if near_match:
+                    previous_hash, previous_path = near_match
+                    if perceptual_hash != previous_hash:
+                        issue(
+                            errors,
+                            "DUPLICATE_PLAYER_PHOTO",
+                            f"{player_path}.photo",
+                            f"Portrait is visually near-identical to the photo recorded at {previous_path} (perceptual hash match).",
+                        )
+                    # Exact pHash equality is already reported by the fingerprint check above.
                 else:
                     seen_perceptual_hashes.append((perceptual_hash, f"{player_path}.photo"))
 
