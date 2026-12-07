@@ -62,12 +62,13 @@ class RosterQualityTests(unittest.TestCase):
         partial_lineup = [
             _player("21", "Team Alpha", position=1, position_source="INFERRED_LANE_GPM", rank_tier=75),
             _player("21", "Team Alpha", position=None, position_source="UNKNOWN", rank_tier=75),
-            _player("22", "Team Alpha"),
+            _player("22", "Team Alpha", position=None, position_source="UNKNOWN", rank_tier=75),
             _player("23", "Team Alpha"),
-            _player("24", "Team Beta", position=5, position_source="DIRECT", rank_tier=70),
-            _player("25", "Team Beta"),
+            _player("24", "Team Alpha"),
+            _player("25", "Team Beta", position=5, position_source="DIRECT", rank_tier=70),
             _player("26", "Team Beta"),
             _player("27", "Team Beta"),
+            _player("28", "Team Beta"),
         ]
         observations = [
             {
@@ -108,11 +109,11 @@ class RosterQualityTests(unittest.TestCase):
         self.assertEqual(report["lineup_identity"]["first_map_rosters_expected"], 3)
         self.assertEqual(report["lineup_identity"]["first_map_full_10_identity_lineups"], 1)
         self.assertEqual(report["rating_evidence"]["exact_numeric_mmr_rows"], 1)
-        self.assertEqual(report["rating_evidence"]["rank_tier_rows"], 15)
+        self.assertEqual(report["rating_evidence"]["rank_tier_rows"], 14)
         self.assertTrue(report["rating_evidence"]["mmr_and_rank_tier_are_separate_fields"])
         self.assertEqual(report["role_evidence"]["direct_position_rows"], 11)
         self.assertEqual(report["role_evidence"]["inferred_position_rows"], 1)
-        self.assertEqual(report["role_evidence"]["unknown_position_rows"], 6)
+        self.assertEqual(report["role_evidence"]["unknown_position_rows"], 7)
         self.assertEqual(
             report["field_provenance"]["mmr"]["source_counts"],
             {"OpenDotaMatchDetails.players.computed_mmr": 1},
