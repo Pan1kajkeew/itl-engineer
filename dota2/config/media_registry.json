@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "catalog": {
+    "title": "Dota 2 Top 10 Team and Player Media",
+    "ranking_source": "E-Rankings Dota 2 Team World Ranking",
+    "ranking_source_url": "https://www.e-rankings.com/dota-2/ranking/teams/",
+    "ranking_snapshot_date": "2026-12-01",
+    "ranking_method": "Rolling 12-month tournament results; monthly snapshot",
+    "media_collection_status": "PENDING",
+    "important_note": "Ranking entries are seeded. Player identities, photos, logos and banners must be independently verified before display."
+  },
+  "teams": [
+    {
+      "team_id": "team-yandex",
+      "rank": 1,
+      "name": "Team Yandex",
+      "ranking_points": 62319,
+      "aliases": ["Yandex"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "parivision",
+      "rank": 2,
+      "name": "PARIVISION",
+      "ranking_points": 40703,
+      "aliases": ["PARI", "Parivision"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "team-spirit",
+      "rank": 3,
+      "name": "Team Spirit",
+      "ranking_points": 34983,
+      "aliases": ["Spirit"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "team-liquid",
+      "rank": 4,
+      "name": "Team Liquid",
+      "ranking_points": 33990,
+      "aliases": ["Liquid"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "aurora-gaming",
+      "rank": 5,
+      "name": "Aurora Gaming",
+      "ranking_points": 29980,
+      "aliases": ["Aurora"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "tundra-esports",
+      "rank": 6,
+      "name": "Tundra Esports",
+      "ranking_points": 28370,
+      "aliases": ["Tundra"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "betboom-team",
+      "rank": 7,
+      "name": "BetBoom Team",
+      "ranking_points": 24229,
+      "aliases": ["BetBoom", "BB Team"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "natus-vincere",
+      "rank": 8,
+      "name": "Natus Vincere",
+      "ranking_points": 21907,
+      "aliases": ["NAVI", "Na'Vi"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "xtreme-gaming",
+      "rank": 9,
+      "name": "Xtreme Gaming",
+      "ranking_points": 18336,
+      "aliases": ["XG"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    },
+    {
+      "team_id": "team-falcons",
+      "rank": 10,
+      "name": "Team Falcons",
+      "ranking_points": 17338,
+      "aliases": ["Falcons"],
+      "opendota_team_id": null,
+      "logo": null,
+      "banner": null,
+      "players": []
+    }
+  ]
+}
