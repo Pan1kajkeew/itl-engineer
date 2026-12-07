@@ -1355,7 +1355,7 @@ def run_initial_backfill(
         "source": "OpenDota /proMatches with less_than_match_id pagination",
         "created_at_utc": now_dt.isoformat(),
         "training_start_utc": training_start.isoformat(),
-        "warmup_start_utc": warmup_start.isoformat(),
+        "warmup_start_utc": datetime.fromtimestamp(warmup_start_ts, timezone.utc).isoformat(),
         "training_end_utc": now_dt.isoformat(),
         "lookback_days": lookback_days,
         "warmup_days": warmup_days,
@@ -1421,20 +1421,10 @@ def update_from_recent_pro_matches(
 
     existing = dataset.get("matches") or []
     existing_ids = {str(row.get("match_id")) for row in existing}
-    top_team_names = {
-        str(_team_name(item.get("name")) or "").casefold()
-        for item in (dataset.get("top_teams") or [])
-        if isinstance(item, dict) and item.get("name")
-    }
     additions = []
     for raw in pro_matches if isinstance(pro_matches, list) else []:
         row = normalize_pro_match(raw)
         if not row or row["match_id"] in existing_ids:
-            continue
-        if top_team_names and not (
-            row["radiant_name"].casefold() in top_team_names
-            or row["dire_name"].casefold() in top_team_names
-        ):
             continue
         if warmup_start_ts <= row["start_time"] <= training_end:
             additions.append(row)
