@@ -10,13 +10,13 @@ The pipeline reads the existing historical OpenDota `/proMatches` archive. It se
 
 Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features.
 
-The encrypted Actions runtime artifact persists:
+All three series-model runtime files are included in the encrypted Actions state archive and restored on the next run. The encrypted Actions runtime artifact persists:
 
 - `historical/player_series_observations.json.gz` — time-stamped map and player observations;
 - `calibration/series_model.json` — fitted model weights;
 - `calibration/series_report.json` — sample coverage, skipped rows, quality gates and holdout diagnostics.
 
-The same files are restored on the next scheduled cycle. They are not published to the public bridge branch.
+These files are not published to the public bridge branch.
 
 ## Player and roster features
 
@@ -29,7 +29,7 @@ For each candidate series, only observations with timestamps earlier than its st
 - player movements between teams as observed in historical lineups;
 - observed role/position history, role switches over 90 days and unique role coverage;
 - performance specifically on the player's most common historical role: GPM, XPM, KDA and win rate;
-- change in GPM after a player appears for a new team, plus number of maps observed since joining;
+- change in GPM, XPM, KDA and win rate after a player appears for a new team, plus number of maps observed since joining;
 - direct-versus-inferred role coverage, so weak lane/farm-based role evidence cannot silently look like confirmed position data.
 
 This lets the model compare, for example, a player who historically performed as position 1 but has recently been fielded in position 5, while also measuring whether that role transition coincided with changes in personal output and team results.
