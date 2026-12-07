@@ -114,195 +114,128 @@ def player_photo_urls(payload: object, placeholder_url: str = PLAYER_PLACEHOLDER
     for team_index, team in enumerate(payload["teams"]):
         if not isinstance(team, dict):
             continue
-        players = team.get("players", [])
-        if not isinstance(players, list):
-            continue
-        for player_index, player in enumerate(players):
-            if not isinstance(player, dict):
-                continue
-            player_id = _text(player.get("player_id"))
-            if not player_id or player_id in result:
-                continue
-            photo_path = f"$.teams[{team_index}].players[{player_index}].photo"
-            if photo_path in duplicate_paths:
-                result[player_id] = placeholder_url
-                continue
-            result[player_id] = _verified_photo_url(player) or placeholder_url
-    return result
-
-
-def validate_media_registry(payload: object) -> dict:
-    """
-    Validate the team/player media catalog.
-
-    Player portraits must be unique across the full catalog by canonical URL,
-    binary SHA-256, or perceptual hash. An unverified portrait is never eligible
-    for display; it remains a pending/rejected record and resolves to a placeholder.
-    """
-    errors: list[dict] = []
-    warnings: list[dict] = []
-
-    def issue(target: list[dict], code: str, path: str, message: str) -> None:
-        target.append({"code": code, "path": path, "message": message})
-
-    if not isinstance(payload, dict):
-        issue(errors, "INVALID_ROOT", "$", "Registry root must be an object.")
-        return {"valid": False, "errors": errors, "warnings": warnings}
-
-    teams = payload.get("teams")
-    if not isinstance(teams, list):
-        issue(errors, "INVALID_TEAMS", "$.teams", "teams must be an array.")
-        return {"valid": False, "errors": errors, "warnings": warnings}
-
-    seen_team_ids: set[str] = set()
-    seen_player_ids: dict[str, str] = {}
-    seen_photo_fingerprints: dict[tuple[str, str], str] = {}
-    seen_perceptual_hashes: list[tuple[str, str]] = []
-
-    for team_index, team in enumerate(teams):
-        team_path = f"$.teams[{team_index}]"
-        if not isinstance(team, dict):
-            issue(errors, "INVALID_TEAM", team_path, "Team entry must be an object.")
-            continue
-
-        team_id = _text(team.get("team_id"))
-        team_name = _text(team.get("name"))
-        if not team_id:
-            issue(errors, "MISSING_TEAM_ID", team_path, "team_id is required.")
-        elif team_id in seen_team_ids:
-            issue(errors, "DUPLICATE_TEAM_ID", f"{team_path}.team_id", f"Duplicate team_id: {team_id}.")
-        else:
-            seen_team_ids.add(team_id)
-
-        if not team_name:
-            issue(errors, "MISSING_TEAM_NAME", team_path, "Team name is required.")
-
-        for asset_name in ("logo", "banner"):
-            asset = team.get(asset_name)
-            asset_path = f"{team_path}.{asset_name}"
-            if not isinstance(asset, dict) or not _text(asset.get("url")):
-                issue(warnings, "TEAM_ASSET_PENDING", asset_path, f"{asset_name} is not collected yet.")
-            elif _text(asset.get("verification_status")).upper() != PHOTO_VERIFIED:
-                issue(warnings, "TEAM_ASSET_UNVERIFIED", asset_path, f"{asset_name} is not verified.")
-
-        players = team.get("players", [])
-        if not isinstance(players, list):
-            issue(errors, "INVALID_PLAYERS", f"{team_path}.players", "players must be an array.")
-            continue
-
-        for player_index, player in enumerate(players):
-            player_path = f"{team_path}.players[{player_index}]"
-            if not isinstance(player, dict):
-                issue(errors, "INVALID_PLAYER", player_path, "Player entry must be an object.")
+        player_groups = [
+            ("players", team.get("players", [])),
+            ("legacy_players", team.get("legacy_players", [])),
+        ]
+        for collection_name, players in player_groups:
+            collection_path = f"{team_path}.{collection_name}"
+            if not isinstance(players, list):
+                issue(errors, "INVALID_PLAYERS", collection_path, "Player collection must be an array.")
                 continue
 
-            player_id = _text(player.get("player_id"))
-            nickname = _text(player.get("nickname"))
-            if not player_id:
-                issue(errors, "MISSING_PLAYER_ID", player_path, "Stable player_id is required.")
-            elif player_id in seen_player_ids:
-                issue(
-                    errors,
-                    "DUPLICATE_PLAYER_ID",
-                    f"{player_path}.player_id",
-                    f"player_id already exists at {seen_player_ids[player_id]}.",
-                )
-            else:
-                seen_player_ids[player_id] = player_path
+            for player_index, player in enumerate(players):
+                player_path = f"{collection_path}[{player_index}]"
+                if not isinstance(player, dict):
+                    issue(errors, "INVALID_PLAYER", player_path, "Player entry must be an object.")
+                    continue
 
-            if not nickname:
-                issue(errors, "MISSING_NICKNAME", player_path, "In-game nickname is required.")
-
-            real_name = player.get("real_name")
-            if not isinstance(real_name, dict) or not (
-                _text(real_name.get("first_name")) and _text(real_name.get("last_name"))
-            ):
-                issue(
-                    warnings,
-                    "REAL_NAME_PENDING",
-                    f"{player_path}.real_name",
-                    "Real first/last name has not been confirmed.",
-                )
-
-            photo = player.get("photo")
-            if not isinstance(photo, dict):
-                issue(warnings, "PLAYER_PHOTO_PENDING", f"{player_path}.photo", "No verified portrait.")
-                continue
-
-            status = _text(photo.get("verification_status")).upper()
-            if status != PHOTO_VERIFIED:
-                issue(
-                    warnings,
-                    "PLAYER_PHOTO_NOT_VERIFIED",
-                    f"{player_path}.photo",
-                    "Unverified/rejected portraits are replaced with the placeholder.",
-                )
-                continue
-
-            image_url = _text(photo.get("url"))
-            source_url = _text(photo.get("source_url"))
-            source_name = _text(photo.get("source_name"))
-            verified_at = _text(photo.get("verified_at_utc"))
-
-            if not _is_https_url(image_url):
-                issue(errors, "INVALID_PLAYER_PHOTO_URL", f"{player_path}.photo.url", "Verified photo needs an HTTPS URL.")
-                continue
-            if not _is_https_url(source_url) or not source_name:
-                issue(errors, "MISSING_PHOTO_SOURCE", f"{player_path}.photo", "Verified photo needs source_url and source_name.")
-            try:
-                parsed_verified_at = datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
-                if parsed_verified_at.tzinfo is None:
-                    raise ValueError("timezone is required")
-            except (TypeError, ValueError):
-                issue(errors, "INVALID_PHOTO_VERIFIED_AT", f"{player_path}.photo.verified_at_utc", "Use a timezone-aware ISO-8601 timestamp.")
-
-            fingerprints: list[tuple[str, str]] = []
-            canonical_url = canonical_media_url(image_url)
-            if canonical_url:
-                fingerprints.append(("url", canonical_url))
-            sha256 = _text(photo.get("sha256")).lower()
-            if sha256:
-                fingerprints.append(("sha256", sha256))
-            perceptual_hash = _text(photo.get("perceptual_hash")).lower().replace(" ", "")
-            if perceptual_hash:
-                fingerprints.append(("perceptual_hash", perceptual_hash))
-
-            if not fingerprints:
-                issue(errors, "MISSING_PHOTO_FINGERPRINT", f"{player_path}.photo", "Add URL, SHA-256, or perceptual hash fingerprint.")
-
-            for fingerprint in fingerprints:
-                previous_path = seen_photo_fingerprints.get(fingerprint)
-                if previous_path:
+                player_id = _text(player.get("player_id"))
+                nickname = _text(player.get("nickname"))
+                if not player_id:
+                    issue(errors, "MISSING_PLAYER_ID", player_path, "Stable player_id is required.")
+                elif player_id in seen_player_ids:
                     issue(
                         errors,
-                        "DUPLICATE_PLAYER_PHOTO",
-                        f"{player_path}.photo",
-                        f"Portrait duplicates the photo recorded at {previous_path} ({fingerprint[0]} match).",
+                        "DUPLICATE_PLAYER_ID",
+                        f"{player_path}.player_id",
+                        f"player_id already exists at {seen_player_ids[player_id]}.",
                     )
                 else:
-                    seen_photo_fingerprints[fingerprint] = f"{player_path}.photo"
+                    seen_player_ids[player_id] = player_path
 
-            if perceptual_hash:
-                near_match = next(
-                    (
-                        (previous_hash, previous_path)
-                        for previous_hash, previous_path in seen_perceptual_hashes
-                        if _perceptual_hash_match(perceptual_hash, previous_hash)
-                    ),
-                    None,
-                )
-                if near_match:
-                    previous_hash, previous_path = near_match
-                    if perceptual_hash != previous_hash:
+                if not nickname:
+                    issue(errors, "MISSING_NICKNAME", player_path, "In-game nickname is required.")
+
+                real_name = player.get("real_name")
+                if not isinstance(real_name, dict) or not (
+                    _text(real_name.get("first_name")) and _text(real_name.get("last_name"))
+                ):
+                    issue(
+                        warnings,
+                        "REAL_NAME_PENDING",
+                        f"{player_path}.real_name",
+                        "Real first/last name has not been confirmed.",
+                    )
+
+                photo = player.get("photo")
+                if not isinstance(photo, dict):
+                    issue(warnings, "PLAYER_PHOTO_PENDING", f"{player_path}.photo", "No verified portrait.")
+                    continue
+
+                status = _text(photo.get("verification_status")).upper()
+                if status != PHOTO_VERIFIED:
+                    issue(
+                        warnings,
+                        "PLAYER_PHOTO_NOT_VERIFIED",
+                        f"{player_path}.photo",
+                        "Unverified/rejected portraits are replaced with the placeholder.",
+                    )
+                    continue
+
+                image_url = _text(photo.get("url"))
+                source_url = _text(photo.get("source_url"))
+                source_name = _text(photo.get("source_name"))
+                verified_at = _text(photo.get("verified_at_utc"))
+
+                if not _is_https_url(image_url):
+                    issue(errors, "INVALID_PLAYER_PHOTO_URL", f"{player_path}.photo.url", "Verified photo needs an HTTPS URL.")
+                    continue
+                if not _is_https_url(source_url) or not source_name:
+                    issue(errors, "MISSING_PHOTO_SOURCE", f"{player_path}.photo", "Verified photo needs source_url and source_name.")
+                try:
+                    parsed_verified_at = datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
+                    if parsed_verified_at.tzinfo is None:
+                        raise ValueError("timezone is required")
+                except (TypeError, ValueError):
+                    issue(errors, "INVALID_PHOTO_VERIFIED_AT", f"{player_path}.photo.verified_at_utc", "Use a timezone-aware ISO-8601 timestamp.")
+
+                fingerprints: list[tuple[str, str]] = []
+                canonical_url = canonical_media_url(image_url)
+                if canonical_url:
+                    fingerprints.append(("url", canonical_url))
+                sha256 = _text(photo.get("sha256")).lower()
+                if sha256:
+                    fingerprints.append(("sha256", sha256))
+                perceptual_hash = _text(photo.get("perceptual_hash")).lower().replace(" ", "")
+                if perceptual_hash:
+                    fingerprints.append(("perceptual_hash", perceptual_hash))
+
+                if not fingerprints:
+                    issue(errors, "MISSING_PHOTO_FINGERPRINT", f"{player_path}.photo", "Add URL, SHA-256, or perceptual hash fingerprint.")
+
+                for fingerprint in fingerprints:
+                    previous_path = seen_photo_fingerprints.get(fingerprint)
+                    if previous_path:
                         issue(
                             errors,
                             "DUPLICATE_PLAYER_PHOTO",
                             f"{player_path}.photo",
-                            f"Portrait is visually near-identical to the photo recorded at {previous_path} (perceptual hash match).",
+                            f"Portrait duplicates the photo recorded at {previous_path} ({fingerprint[0]} match).",
                         )
-                    # Exact pHash equality is already reported by the fingerprint check above.
-                else:
-                    seen_perceptual_hashes.append((perceptual_hash, f"{player_path}.photo"))
+                    else:
+                        seen_photo_fingerprints[fingerprint] = f"{player_path}.photo"
+
+                if perceptual_hash:
+                    near_match = next(
+                        (
+                            (previous_hash, previous_path)
+                            for previous_hash, previous_path in seen_perceptual_hashes
+                            if _perceptual_hash_match(perceptual_hash, previous_hash)
+                        ),
+                        None,
+                    )
+                    if near_match:
+                        previous_hash, previous_path = near_match
+                        if perceptual_hash != previous_hash:
+                            issue(
+                                errors,
+                                "DUPLICATE_PLAYER_PHOTO",
+                                f"{player_path}.photo",
+                                f"Portrait is visually near-identical to the photo recorded at {previous_path} (perceptual hash match).",
+                            )
+                    else:
+                        seen_perceptual_hashes.append((perceptual_hash, f"{player_path}.photo"))
 
     return {
         "valid": not errors,
@@ -314,7 +247,7 @@ def validate_media_registry(payload: object) -> dict:
             1
             for team in teams
             if isinstance(team, dict)
-            for player in (team.get("players") or [])
+            for player in ((team.get("players") or []) + (team.get("legacy_players") or []))
             if isinstance(player, dict) and _verified_photo_url(player)
         ),
     }
