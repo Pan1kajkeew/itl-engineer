@@ -41,6 +41,8 @@ FEATURE_NAMES = (
     "role_fit_diff",
     "teammate_synergy_diff",
     "new_players_diff",
+    "direct_role_coverage_diff",
+    "inferred_role_coverage_diff",
 )
 
 
@@ -249,16 +251,20 @@ def _normalize_players(match, map_row):
                 assigned.add(position)
         remaining = [p for p in team_players if p["position"] is None]
         remaining.sort(key=lambda p: p.get("gold_per_min") or 0, reverse=True)
-        for position in (4, 5):
-            if position in assigned:
-                continue
-            if not remaining:
-                break
-            # The higher-farm of the two remaining players is provisionally pos 4.
-            chosen = remaining.pop(0)
-            chosen["position"] = position
-            chosen["position_source"] = "INFERRED_TEAM_FARM_ORDER"
-            assigned.add(position)
+        missing_support_positions = [position for position in (4, 5) if position not in assigned]
+        if len(remaining) == 2 and len(missing_support_positions) == 2:
+            # Farm order separates pos 4/5 only as a low-confidence inference.
+            for chosen, position in zip(remaining, missing_support_positions):
+                chosen["position"] = position
+                chosen["position_source"] = "INFERRED_TEAM_FARM_ORDER"
+        elif len(remaining) == 1 and len(missing_support_positions) == 2:
+            roaming = remaining[0].get("is_roaming")
+            if roaming is True:
+                remaining[0]["position"] = 4
+                remaining[0]["position_source"] = "INFERRED_ROAMING_FLAG"
+            elif roaming is False:
+                remaining[0]["position"] = 5
+                remaining[0]["position_source"] = "INFERRED_ROAMING_FLAG"
 
     # De-duplicate account IDs inside the same map.
     unique = {}
@@ -321,7 +327,8 @@ def _player_summary(history, current_team, cutoff):
         return {
             "history_count": 0, "gpm": None, "xpm": None, "kda": None,
             "win_rate": None, "rank_tier": None, "mmr": None,
-            "primary_position": None, "role_switches_90d": 0,
+            "primary_position": None, "primary_position_source": "UNKNOWN",
+            "role_switches_90d": 0,
             "team_changes_180d": 0, "tenure_days": None, "history_rows": 0,
         }
     recent_90d = [
@@ -334,6 +341,14 @@ def _player_summary(history, current_team, cutoff):
     ]
     positions = [row.get("position") for row in recent if row.get("position") in (1, 2, 3, 4, 5)]
     primary_position = Counter(positions).most_common(1)[0][0] if positions else None
+    primary_sources = [
+        row.get("position_source") for row in recent
+        if row.get("position") == primary_position and row.get("position_source")
+    ] if primary_position is not None else []
+    primary_position_source = (
+        "DIRECT" if primary_sources and primary_sources.count("DIRECT") >= len(primary_sources) / 2
+        else "INFERRED" if primary_sources else "UNKNOWN"
+    )
     ordered_positions = [
         row.get("position") for row in recent_90d
         if row.get("position") in (1, 2, 3, 4, 5)
@@ -374,6 +389,7 @@ def _player_summary(history, current_team, cutoff):
         "rank_tier": _mean(rank_values, None),
         "mmr": _mean(mmr_values, None),
         "primary_position": primary_position,
+        "primary_position_source": primary_position_source,
         "role_switches_90d": role_switches,
         "team_changes_180d": team_changes + int(bool(last_team and last_team.casefold() != current_team.casefold())),
         "tenure_days": tenure_days if same_team_rows else 0.0,
@@ -393,6 +409,12 @@ def _team_summary(team_name, roster, player_history, roster_history, cutoff):
         if item.get("primary_position") in (1, 2, 3, 4, 5)
     ]
     roles = set(role_values)
+    direct_role_players = sum(
+        item.get("primary_position_source") == "DIRECT" for item in summaries
+    )
+    inferred_role_players = sum(
+        item.get("primary_position_source") == "INFERRED" for item in summaries
+    )
     ids = {player["account_id"] for player in roster}
     prior_lineups = [
         row for row in roster_history.get(team_name.casefold(), [])
@@ -428,6 +450,8 @@ def _team_summary(team_name, roster, player_history, roster_history, cutoff):
         "team_changes": _mean([item["team_changes_180d"] for item in summaries]),
         "role_switches": _mean([item["role_switches_90d"] for item in summaries]),
         "role_coverage": len(roles) / 5.0,
+        "direct_role_coverage": direct_role_players / 5.0,
+        "inferred_role_coverage": inferred_role_players / 5.0,
         "role_fit": len(roles) / 5.0,
         "synergy": _mean(pair_counts),
         "new_players": sum(value == 0 for value in history_values),
@@ -469,6 +493,8 @@ def _build_features_for_series(series, observation, player_history, roster_histo
         ("role_fit", 1.0),
         ("synergy", 30.0),
         ("new_players", 5.0),
+        ("direct_role_coverage", 1.0),
+        ("inferred_role_coverage", 1.0),
     )
     features = [
         round((float(a.get(name) or 0.0) - float(b.get(name) or 0.0)) / divisor, 8)
