@@ -310,7 +310,7 @@ def normalize_series_match_detail(match, series_row):
 
 def _mean(values, default=0.0):
     clean = [float(value) for value in values if value is not None and math.isfinite(float(value))]
-    return statistics.fmean(clean) if clean else float(default)
+    return statistics.fmean(clean) if clean else default
 
 
 def _player_summary(history, current_team, cutoff):
