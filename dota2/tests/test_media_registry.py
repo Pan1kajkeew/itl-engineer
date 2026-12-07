@@ -158,6 +158,25 @@ class MediaRegistryTests(unittest.TestCase):
         self.assertEqual(rendered["steam:100"], "https://cdn.example/shared.jpg")
         self.assertEqual(rendered["steam:200"], PLAYER_PLACEHOLDER)
 
+
+    def test_duplicate_photo_between_current_and_legacy_rosters_is_rejected(self):
+        current = verified_photo("https://cdn.example/current.jpg", "a" * 64, "11112222")
+        legacy = verified_photo("https://cdn.example/legacy.jpg", "b" * 64, "33334444")
+        # Same binary content, different URLs, different roster collections.
+        legacy["sha256"] = current["sha256"]
+        payload = {"teams": [
+            team("team-a", "Team A", [player("steam:100", "current_player", current)]),
+            {
+                **team("team-b", "Team B", []),
+                "legacy_players": [player("steam:200", "legacy_player", legacy)],
+            },
+        ]}
+
+        result = validate_media_registry(payload)
+
+        self.assertIn("DUPLICATE_PLAYER_PHOTO", {item["code"] for item in result["errors"]})
+        self.assertEqual(result["player_count"], 2)
+
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
             team("team-a", "Team A", [player("steam:100", "player_a", None)]),
