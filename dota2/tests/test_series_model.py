@@ -23,7 +23,7 @@ class SeriesModelTests(unittest.TestCase):
              "radiant_win": False},
             {"match_id": "103", "series_id": "77", "series_type": 1, "leagueid": 9,
              "start_time": 120, "radiant_name": "Team Alpha", "dire_name": "Team Beta",
-             "radiant_win": True},
+             "radiant_win": False},
         ]
 
     def _observation(self, match_id, series_key, start, alpha_gpm=600, beta_gpm=300):
