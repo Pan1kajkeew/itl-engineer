@@ -143,18 +143,36 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
         if not best_of and len(games) > 5:
             continue
 
+        radiant_identity = _team(first.get("radiant_name"))
+        dire_identity = _team(first.get("dire_name"))
+        if not radiant_identity or not dire_identity:
+            continue
         wins = Counter()
+        invalid_map = False
         for game in games:
             radiant = _team(game.get("radiant_name"))
             dire = _team(game.get("dire_name"))
             result = game.get("radiant_win")
-            if radiant and dire and isinstance(result, bool):
-                wins[radiant if result else dire] += 1
-        if not wins:
+            if not radiant or not dire or not isinstance(result, bool):
+                invalid_map = True
+                break
+            if {radiant.casefold(), dire.casefold()} != {
+                radiant_identity.casefold(), dire_identity.casefold()
+            }:
+                invalid_map = True
+                break
+            winner_identity = (
+                radiant_identity if result and radiant.casefold() == radiant_identity.casefold()
+                else dire_identity if result
+                else dire_identity if radiant.casefold() == radiant_identity.casefold()
+                else radiant_identity
+            )
+            wins[winner_identity] += 1
+        if invalid_map or not wins:
             continue
         winner, winner_maps = wins.most_common(1)[0]
         loser_maps = sum(value for team_name, value in wins.items() if team_name != winner)
-        required = (best_of // 2 + 1) if best_of else (len(games) // 2 + 1)
+        required = best_of // 2 + 1
         if winner_maps != required or winner_maps <= loser_maps:
             # A BO3 cannot continue after either side reaches two map wins;
             # a BO5 cannot continue after either side reaches three.
