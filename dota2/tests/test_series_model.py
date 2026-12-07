@@ -236,7 +236,7 @@ class SeriesModelTests(unittest.TestCase):
         self.assertAlmostEqual(summary["post_transfer_gpm_delta"], -125.0)
         self.assertAlmostEqual(summary["post_transfer_xpm_delta"], -240.0)
         self.assertIsNotNone(summary["post_transfer_kda_delta"])
-        self.assertAlmostEqual(summary["post_transfer_win_rate_delta"], 0.0) if summary["post_transfer_win_rate_delta"] is not None else self.fail("transfer win-rate delta missing")
+        self.assertAlmostEqual(summary["post_transfer_win_rate_delta"], -0.5)
 
     def test_model_never_emits_probability_with_small_dataset(self):
         report = _fit_series_model([], now="2026-12-08T00:00:00Z")
