@@ -114,7 +114,7 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
             stamp = int(row.get("start_time"))
         except (TypeError, ValueError):
             continue
-        if key and stamp >= cutoff:
+        if key and row.get("match_id") is not None and stamp >= cutoff:
             grouped[key].append(row)
 
     selected = []
@@ -125,6 +125,16 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
         first = games[0]
         best_of = _best_of(first.get("series_type"))
         if not best_of:
+            continue
+        if any(
+            _best_of(game.get("series_type")) != best_of
+            or not isinstance(game.get("radiant_win"), bool)
+            or game.get("match_id") is None
+            for game in games
+        ):
+            continue
+        match_ids = [str(game.get("match_id")) for game in games]
+        if len(set(match_ids)) != len(match_ids):
             continue
         if best_of and len(games) > best_of:
             continue
