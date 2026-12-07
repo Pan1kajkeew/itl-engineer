@@ -41,6 +41,8 @@ A portrait may be shown only when its `photo.verification_status` is `VERIFIED` 
 
 The renderer must call `player_photo_url(player)`. Pending, rejected, malformed, or source-less photos return `/assets/players/player-placeholder.svg`.
 
+The renderer must use `player_photo_urls(payload)` for the whole catalog rather than resolve portraits independently. It validates the complete catalog and returns a `player_id -> photo URL` map; when a collision is found, the later colliding portrait is replaced with the placeholder.
+
 The validator checks portrait collisions across the complete registry, not merely inside one team:
 - canonical image URL (scheme/host normalized; tracking parameters removed);
 - identical SHA-256 content hash;
