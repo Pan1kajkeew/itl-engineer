@@ -1256,7 +1256,9 @@ def run_initial_backfill(
     end_ts = int(now_dt.timestamp())
     training_start = now_dt - timedelta(days=lookback_days)
     warmup_start = training_start - timedelta(days=warmup_days)
-    warmup_start_ts = max(0, int(warmup_start.timestamp()))
+    # Start cursor pagination at the Unix epoch so the provider's entire
+    # available pro-match history can be exhausted, not merely a recent window.
+    warmup_start_ts = 0
 
     # Keep /teams as a secondary current-rating/identity source, but never let
     # its short directory response limit the historical match universe.
@@ -1332,6 +1334,7 @@ def run_initial_backfill(
         "history_complete": bool(collected.get("history_complete")),
         "history_stop_reason": collected.get("stop_reason"),
         "history_mode": "PROVIDER_EXHAUSTION" if warmup_start_ts == 0 else "BOUNDED_DATE_WINDOW",
+        "provider_history_start_utc": datetime.fromtimestamp(warmup_start_ts, timezone.utc).isoformat(),
         "earliest_match_utc": (
             datetime.fromtimestamp(collected["matches"][0]["start_time"], timezone.utc).isoformat()
             if collected.get("matches") else None
