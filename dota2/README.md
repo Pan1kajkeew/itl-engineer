@@ -66,8 +66,8 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 - The ChatGPT scheduled monitor remains hourly on the current ChatGPT Go setup. It provides deeper contextual analysis, but the plan does not support event-triggered GitHub tasks. The five-minute rule engine is not a five-minute GPT analysis loop.
 - External Dota data feeds (OpenDota and the existing PandaScore fixtures integration) are still used to obtain game data. This removes the paid OpenAI model/API dependency; it does not mean that no HTTP APIs are used at all.
 - The repository is public. Both bridge branches and their match-analysis payloads are therefore public. Never put bot tokens, phone numbers, Telegram chat IDs, private user data, or other secrets in either branch.
-- Bookmaker sources are disabled and prohibited across collection, reporting, benchmarking, training and calibration. The legacy odds-comparison helper is not part of the Dota2ty analysis workflow and must not be extended or connected to external quote sources.
-- Numeric win probabilities and actionable BET decisions remain disabled until a team/series model is trained and validated on a time-separated dataset.
+- Bookmaker sources are disabled and prohibited across collection, reporting, benchmarking, training and calibration. Dota2ty has no bookmaker integration or odds-comparison helper. Bookmaker lines, decimal odds, market probabilities and derived pricing metrics are excluded from collection, analysis, training and reports.
+- Numeric win probabilities for BO3/BO5 series and live in-game state remain disabled until each corresponding model is trained and validated on a time-separated dataset. The pooled single-map pre-match baseline is calibrated separately and does not certify series, draft, live or individual-team models.
 - Telegram Serverless is not required for this first report-delivery bridge. GitHub Actions sends the approved reports via the existing Telegram Bot API integration. Serverless can be added later for cloud-hosted command handling after Telegram grants access.
 
 ### Current bridge files
@@ -204,11 +204,11 @@ Form_A = (Σ w_i·y_i + α·μ) / (Σ w_i + α), где w_i = exp(-ln(2)·age_i/
 
 **Проверка модели:** chronological split с группировкой по серии; на каждой дате признаки строятся строго из прошлого. Обязательные метрики — log loss, Brier score, calibration curve/slope; ROC-AUC и accuracy вторичны. Последний временной отрезок остаётся нетронутым test set. Никакой случайный split, который допускает будущие карты в train относительно тестовых матчей, не считается достаточным.
 
-**Текущий статус:** модель NOT_CALIBRATED. Эвристические признаки могут вывести candidate_team, но pre-match и live action остаются WAIT; recommended_team пуст, bet_allowed=false. Это сознательный барьер до достоверной оценки вероятностей.
+**Проверенный статус (2026-12-07):** pooled global single-map pre-match baseline имеет статус `CALIBRATED` после chronological 70/15/15 split (201 165 примеров; holdout 30 186; Brier 0.241840; Log Loss 0.676365; ECE 0.015161). Это одна общая модель карты с диагностикой Top-10, а не индивидуальные team calibrators. Series BO3/BO5 model остаётся `COLLECTING_PLAYER_HISTORY` (0 пригодных примеров на последнем snapshot), live-state model — `NOT_CALIBRATED`. Численные вероятности серии и live остаются заблокированы; map baseline разрешён только как предматчевая оценка exact/fresh map ID с подтверждёнными сторонами и достаточной историей, а не как live win probability. Решение BET/WAIT/SKIP проходит отдельные gates.
 
 ## Запрет букмекерских данных
 
-Dota2ty не собирает, не запрашивает, не принимает вручную и не отображает букмекерские линии, коэффициенты или рыночные вероятности. Не рассчитываются implied/no-vig probability, overround, edge, EV, CLV или ROI. Эти сведения не используются для формирования игрового вывода, обучения, калибровки или отчётности. Исторический модуль `dota2/odds_comparison.py` не является частью действующего аналитического контура и не должен подключаться к источникам котировок.
+Dota2ty не собирает, не запрашивает, не принимает вручную и не отображает букмекерские линии, коэффициенты или рыночные вероятности. Не рассчитываются implied/no-vig probability, overround, edge, EV, CLV или ROI. Эти сведения не используются для формирования игрового вывода, обучения, калибровки или отчётности. В проекте отсутствует поддерживаемый модуль сравнения букмекерских коэффициентов. Букмекерские источники и расчёты рыночных вероятностей исключены из Dota2ty.
 
 
 ## Calibration audit and per-team coverage
