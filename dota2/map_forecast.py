@@ -16,6 +16,7 @@ def build_confirmed_live_map_baselines(
     This is captured after the map appears in the live feed, not before map
     start. It excludes in-game state (clock, kills, net worth and draft) and
     never authorizes a BET decision.
+    """
     rows = []
     for game in live_games if isinstance(live_games, list) else []:
         if not isinstance(game, dict):
