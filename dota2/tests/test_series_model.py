@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
 from dota2.series_model import (
     _mean,
     _normalize_players,
+    _player_summary,
     build_series_examples,
-    normalize_series_match_detail,
     select_completed_series,
     _fit_series_model,
 )
@@ -21,20 +19,48 @@ class SeriesModelTests(unittest.TestCase):
              "start_time": 100, "radiant_name": "Team Alpha", "dire_name": "Team Beta",
              "radiant_win": True},
             {"match_id": "102", "series_id": "77", "series_type": 1, "leagueid": 9,
-             "start_time": 110, "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+             "start_time": 110, "radiant_name": "Team Beta", "dire_name": "Team Alpha",
              "radiant_win": False},
             {"match_id": "103", "series_id": "77", "series_type": 1, "leagueid": 9,
              "start_time": 120, "radiant_name": "Team Alpha", "dire_name": "Team Beta",
              "radiant_win": True},
         ]
 
-    def test_selects_completed_bo3_as_one_series(self):
+    def _observation(self, match_id, series_key, start, alpha_gpm=600, beta_gpm=300):
+        players = []
+        for account_id in range(1, 11):
+            is_alpha = account_id <= 5
+            players.append({
+                "account_id": str(account_id),
+                "team_name": "Team Alpha" if is_alpha else "Team Beta",
+                "position": ((account_id - 1) % 5) + 1,
+                "position_source": "DIRECT",
+                "rank_tier": 75,
+                "mmr": None,
+                "gold_per_min": alpha_gpm if is_alpha else beta_gpm,
+                "xp_per_min": 600 if is_alpha else 400,
+                "kills": 4,
+                "deaths": 2,
+                "assists": 8,
+                "won_map": is_alpha,
+            })
+        return {
+            "match_id": str(match_id),
+            "series_key": series_key,
+            "start_time": start,
+            "players": players,
+        }
+
+    def test_selects_completed_bo3_as_one_series_and_preserves_every_map(self):
         rows = select_completed_series(self._series_maps(), now=200, lookback_days=365)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["first_match_id"], "101")
         self.assertEqual(rows[0]["winner_team"], "Team Alpha")
         self.assertEqual(rows[0]["map_count"], 3)
-        self.assertEqual([row["match_id"] for row in rows[0]["map_rows"]], ["101", "102", "103"])
+        self.assertEqual(
+            [row["match_id"] for row in rows[0]["map_rows"]],
+            ["101", "102", "103"],
+        )
 
     def test_never_infers_missing_series_identity(self):
         rows = self._series_maps()
@@ -63,7 +89,7 @@ class SeriesModelTests(unittest.TestCase):
             {"players": players},
             {"radiant_name": "Team Alpha", "dire_name": "Team Beta"},
         )
-        self.assertTrue(parsed)
+        self.assertEqual(len(parsed), 10)
         self.assertTrue(all(row["mmr"] is None for row in parsed))
         self.assertTrue(all(row["rank_tier"] == 75 for row in parsed))
 
@@ -71,26 +97,9 @@ class SeriesModelTests(unittest.TestCase):
         self.assertIsNone(_mean([None, None], None))
         self.assertEqual(_mean([None, 10], None), 10.0)
 
-    def test_series_feature_builder_does_not_read_current_map_performance(self):
-        teams = ["Team Alpha"] * 5 + ["Team Beta"] * 5
-        players = []
-        for index, team in enumerate(teams):
-            players.append({
-                "account_id": str(index + 1),
-                "team_name": team,
-                "position": (index % 5) + 1,
-                "position_source": "DIRECT",
-                "rank_tier": 75,
-                "mmr": None,
-                "gold_per_min": 500,
-                "xp_per_min": 600,
-                "kills": 4,
-                "deaths": 2,
-                "assists": 8,
-                "won_map": index < 5,
-            })
-        observations = []
+    def test_series_features_do_not_leak_current_series_map_performance(self):
         series_rows = []
+        observations = []
         for sequence in range(3):
             start = 100 + sequence * 100
             key = f"1:{sequence + 1}:team alpha:team beta"
@@ -101,28 +110,70 @@ class SeriesModelTests(unittest.TestCase):
                 "dire_name": "Team Beta", "first_match_id": match_id,
                 "winner_team": "Team Alpha",
             })
-            # Change these stats between observations. Only observations strictly
-            # before the target series may influence its features.
-            current_players = [
-                dict(
-                    player,
-                    gold_per_min=(600 + (int(player["account_id"]) - 1) if int(player["account_id"]) <= 5
-                                 else 300 + (int(player["account_id"]) - 6)) + sequence * 1000,
-                )
-                for player in players
-            ]
-            observations.append({
-                "match_id": match_id, "series_key": key,
-                "start_time": start, "players": current_players,
-            })
+            if sequence == 2:
+                alpha_gpm, beta_gpm = 10000, 10
+            else:
+                alpha_gpm, beta_gpm = 600 + sequence * 1000, 300 + sequence * 1000
+            observations.append(
+                self._observation(match_id, key, start, alpha_gpm, beta_gpm)
+            )
+
         examples, skipped = build_series_examples(series_rows, observations)
         self.assertEqual(len(examples), 1)
-        self.assertGreater(examples[0]["start_time"], 200)
-        # With one earlier observation per player at the second series, the
-        # minimum history gate still blocks it; the third series is the first
-        # eligible sample and uses only the first two histories.
+        self.assertEqual(examples[0]["series_id"], "3")
         self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
         self.assertIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
+
+    def test_all_maps_in_prior_series_contribute_to_future_player_history(self):
+        first_key = "1:77:team alpha:team beta"
+        next_key = "1:78:team alpha:team beta"
+        series_rows = [
+            {
+                "series_key": first_key, "series_id": "77",
+                "start_time": 100, "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta", "first_match_id": "101",
+                "winner_team": "Team Alpha",
+            },
+            {
+                "series_key": next_key, "series_id": "78",
+                "start_time": 200, "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta", "first_match_id": "201",
+                "winner_team": "Team Beta",
+            },
+        ]
+        observations = [
+            self._observation("101", first_key, 100),
+            self._observation("102", first_key, 110),
+            self._observation("201", next_key, 200, 9900, 10),
+        ]
+        examples, skipped = build_series_examples(series_rows, observations)
+        self.assertEqual(len(examples), 1)
+        self.assertEqual(examples[0]["series_id"], "78")
+        self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
+        self.assertNotIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
+
+    def test_player_role_change_and_team_transfer_effects_are_separate(self):
+        history = [
+            {"start_time": 100, "team_name": "Old Team", "position": 1,
+             "position_source": "DIRECT", "gold_per_min": 600, "xp_per_min": 650,
+             "kills": 5, "deaths": 2, "assists": 8, "won_map": True},
+            {"start_time": 200, "team_name": "Old Team", "position": 1,
+             "position_source": "DIRECT", "gold_per_min": 600, "xp_per_min": 650,
+             "kills": 5, "deaths": 2, "assists": 8, "won_map": True},
+            {"start_time": 300, "team_name": "New Team", "position": 5,
+             "position_source": "DIRECT", "gold_per_min": 450, "xp_per_min": 400,
+             "kills": 1, "deaths": 3, "assists": 12, "won_map": False},
+            {"start_time": 400, "team_name": "New Team", "position": 5,
+             "position_source": "DIRECT", "gold_per_min": 500, "xp_per_min": 420,
+             "kills": 1, "deaths": 2, "assists": 14, "won_map": True},
+        ]
+        summary = _player_summary(history, "New Team", cutoff=500)
+        self.assertEqual(summary["primary_position"], 5)
+        self.assertEqual(summary["role_switches_90d"], 1)
+        self.assertEqual(summary["team_changes_180d"], 1)
+        self.assertEqual(summary["post_transfer_games"], 2)
+        self.assertAlmostEqual(summary["role_gpm"], 475.0)
+        self.assertAlmostEqual(summary["post_transfer_gpm_delta"], -125.0)
 
     def test_model_never_emits_probability_with_small_dataset(self):
         report = _fit_series_model([], now="2026-12-08T00:00:00Z")
