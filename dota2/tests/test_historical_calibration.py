@@ -244,23 +244,16 @@ class HistoricalCalibrationTests(unittest.TestCase):
                 }
                 for i in range(9)
             ]
-            nine.append({
-                "match_id": "external-only",
-                "start_time": int((now - timedelta(minutes=2)).timestamp()),
-                "radiant_win": True,
-                "radiant_name": "Team C",
-                "dire_name": "Team D",
-            })
             first = update_from_recent_pro_matches(tmp, nine, store=store, now=now)
             self.assertFalse(first["refit_triggered"])
             self.assertEqual(first["new_maps_since_last_fit"], 9)
 
             tenth = [{
-                "match_id": "10",
+                "match_id": "external-only",
                 "start_time": int((now - timedelta(minutes=20)).timestamp()),
                 "radiant_win": True,
-                "radiant_name": "Team A",
-                "dire_name": "Team B",
+                "radiant_name": "Team C",
+                "dire_name": "Team D",
             }]
             second = update_from_recent_pro_matches(tmp, tenth, store=store, now=now)
             self.assertTrue(second["refit_triggered"])
