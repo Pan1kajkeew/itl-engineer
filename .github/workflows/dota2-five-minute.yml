@@ -12,6 +12,9 @@ on:
     paths:
       - '.github/workflows/dota2-five-minute.yml'
       - 'dota2/github_runner.py'
+      - 'dota2/collector.py'
+      - 'dota2/series_model.py'
+      - 'dota2/tests/test_series_model.py'
 
 permissions:
   contents: write
@@ -81,6 +84,7 @@ jobs:
           FIXTURES_PATH: data/runtime/fixtures.json
           SOURCE_STALE_SECONDS: "60"
           POSTMATCH_DETAIL_LIMIT: "8"
+          SERIES_DETAIL_BUDGET_PER_CYCLE: "4"
           PANDASCORE_MAX_PAGES: "2"
           CHATGPT_BRIDGE_ENABLED: "true"
           CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
