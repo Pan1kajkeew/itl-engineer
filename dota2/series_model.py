@@ -1,0 +1,862 @@
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import statistics
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .historical_calibration import (
+    _dot, _metrics, _select_platt_regularization, _sigmoid,
+    fit_logistic, split_by_timestamp,
+)
+from .quality import parse_time
+
+
+HISTORY_FILENAME = "historical/player_series_observations.json.gz"
+MODEL_FILENAME = "calibration/series_model.json"
+REPORT_FILENAME = "calibration/series_report.json"
+SERIES_LOOKBACK_DAYS = 1095
+SERIES_DETAIL_BUDGET_PER_CYCLE = 4
+MIN_SERIES_SAMPLES = 600
+MIN_CALIBRATION_SAMPLES = 90
+MIN_TEST_SAMPLES = 90
+FEATURE_NAMES = (
+    "history_coverage_diff",
+    "player_history_depth_diff",
+    "gpm_diff_1000",
+    "xpm_diff_1000",
+    "kda_diff_10",
+    "player_win_rate_diff",
+    "rank_tier_diff_80",
+    "exact_mmr_diff_10000",
+    "exact_mmr_coverage_diff",
+    "roster_continuity_diff",
+    "team_tenure_log_diff",
+    "observed_team_changes_diff",
+    "role_switches_90d_diff",
+    "role_coverage_diff",
+    "role_fit_diff",
+    "teammate_synergy_diff",
+    "new_players_diff",
+)
+
+
+def _number(value):
+    try:
+        result = float(value)
+        return result if math.isfinite(result) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _positive_id(value):
+    try:
+        result = int(value)
+        return str(result) if result > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _team(value):
+    value = " ".join(str(value or "").strip().split())
+    return value or None
+
+
+def _series_key(row):
+    series_id = row.get("series_id")
+    if series_id in (None, "", 0, "0"):
+        return None
+    radiant = _team(row.get("radiant_name"))
+    dire = _team(row.get("dire_name"))
+    if not radiant or not dire or radiant.casefold() == dire.casefold():
+        return None
+    teams = sorted((radiant.casefold(), dire.casefold()))
+    league = str(row.get("leagueid") or "unknown")
+    return f"{league}:{series_id}:{teams[0]}:{teams[1]}"
+
+
+def _best_of(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return None
+    return {1: 3, 2: 5}.get(value)
+
+
+def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAYS):
+    """Select completed, explicitly linked BO3/BO5 series; never infer a series ID."""
+    now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+    cutoff = int((now_dt - timedelta(days=int(lookback_days))).timestamp())
+    grouped = defaultdict(list)
+    for row in matches if isinstance(matches, list) else []:
+        if not isinstance(row, dict):
+            continue
+        key = _series_key(row)
+        try:
+            stamp = int(row.get("start_time"))
+        except (TypeError, ValueError):
+            continue
+        if key and stamp >= cutoff:
+            grouped[key].append(row)
+
+    selected = []
+    for key, games in grouped.items():
+        games.sort(key=lambda item: (int(item.get("start_time") or 0), str(item.get("match_id") or "")))
+        if len(games) < 2:
+            continue
+        first = games[0]
+        best_of = _best_of(first.get("series_type"))
+        if best_of and len(games) > best_of:
+            continue
+        if best_of and len(games) < (best_of // 2 + 1):
+            continue
+        if not best_of and len(games) > 5:
+            continue
+
+        wins = Counter()
+        for game in games:
+            radiant = _team(game.get("radiant_name"))
+            dire = _team(game.get("dire_name"))
+            result = game.get("radiant_win")
+            if radiant and dire and isinstance(result, bool):
+                wins[radiant if result else dire] += 1
+        if not wins:
+            continue
+        winner, winner_maps = wins.most_common(1)[0]
+        loser_maps = sum(value for team_name, value in wins.items() if team_name != winner)
+        required = (best_of // 2 + 1) if best_of else (len(games) // 2 + 1)
+        if winner_maps < required or winner_maps <= loser_maps:
+            continue
+
+        try:
+            start_time = int(first["start_time"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        selected.append({
+            "series_key": key,
+            "series_id": str(first.get("series_id")),
+            "leagueid": str(first.get("leagueid") or ""),
+            "start_time": start_time,
+            "radiant_name": _team(first.get("radiant_name")),
+            "dire_name": _team(first.get("dire_name")),
+            "first_match_id": str(first.get("match_id") or ""),
+            "map_count": len(games),
+            "series_type": first.get("series_type"),
+            "best_of": best_of,
+            "winner_team": winner,
+            "winner_maps": winner_maps,
+            "loser_maps": loser_maps,
+        })
+    selected.sort(key=lambda item: (item["start_time"], item["series_key"]))
+    return selected
+
+
+def _direct_position(player):
+    for key in ("position", "position_id", "positionId", "stratz_position"):
+        value = player.get(key)
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if number in (1, 2, 3, 4, 5):
+            return number
+    return None
+
+
+def _lane_role(player):
+    try:
+        value = int(player.get("lane_role"))
+    except (TypeError, ValueError):
+        return None
+    return value if value in (1, 2, 3, 4) else None
+
+
+def _normalize_players(match, map_row):
+    players = match.get("players")
+    if not isinstance(players, list):
+        return []
+
+    output = []
+    for player in players:
+        if not isinstance(player, dict):
+            continue
+        account_id = _positive_id(player.get("account_id") or player.get("steamAccountId"))
+        if not account_id:
+            continue
+        try:
+            slot = int(player.get("player_slot"))
+        except (TypeError, ValueError):
+            continue
+        team_name = _team(map_row.get("radiant_name") if slot < 128 else map_row.get("dire_name"))
+        if not team_name:
+            continue
+        mmr = None
+        for key in ("computed_mmr", "estimated_mmr", "mmr"):
+            mmr = _number(player.get(key))
+            if mmr is not None and mmr > 0:
+                break
+        rank_tier = _number(player.get("rank_tier"))
+        if rank_tier is not None and not 0 <= rank_tier <= 80:
+            rank_tier = None
+        direct_position = _direct_position(player)
+        lane_role = _lane_role(player)
+        output.append({
+            "account_id": account_id,
+            "player_name": str(player.get("name") or player.get("personaname") or "")[:80],
+            "team_name": team_name,
+            "player_slot": slot,
+            "position": direct_position,
+            "position_source": "DIRECT" if direct_position else "UNKNOWN",
+            "lane_role": lane_role,
+            "is_roaming": player.get("is_roaming") if isinstance(player.get("is_roaming"), bool) else None,
+            "rank_tier": rank_tier,
+            # MMR is only stored when the source explicitly returns numeric MMR.
+            # rank_tier is a medal proxy and is never converted into MMR.
+            "mmr": mmr,
+            "gold_per_min": _number(player.get("gold_per_min")),
+            "xp_per_min": _number(player.get("xp_per_min")),
+            "kills": _number(player.get("kills")),
+            "deaths": _number(player.get("deaths")),
+            "assists": _number(player.get("assists")),
+            "last_hits": _number(player.get("last_hits")),
+            "net_worth": _number(player.get("net_worth")),
+            "hero_id": player.get("hero_id"),
+        })
+
+    # OpenDota's lane_role is a lane classification, not the official 1-5
+    # position. For records without explicit position, infer cautiously from
+    # lane + farm order and retain the evidence grade.
+    by_team = defaultdict(list)
+    for player in output:
+        by_team[player["team_name"]].append(player)
+    for team_players in by_team.values():
+        assigned = {p["position"] for p in team_players if p["position"] is not None}
+        lane_targets = {1: 1, 2: 2, 3: 3}
+        for lane, position in lane_targets.items():
+            candidates = [
+                p for p in team_players
+                if p["position"] is None and p["lane_role"] == lane
+            ]
+            candidates.sort(key=lambda p: p.get("gold_per_min") or 0, reverse=True)
+            if position not in assigned and candidates:
+                candidates[0]["position"] = position
+                candidates[0]["position_source"] = "INFERRED_LANE_GPM"
+                assigned.add(position)
+        remaining = [p for p in team_players if p["position"] is None]
+        remaining.sort(key=lambda p: p.get("gold_per_min") or 0, reverse=True)
+        for position in (4, 5):
+            if position in assigned:
+                continue
+            if not remaining:
+                break
+            # The higher-farm of the two remaining players is provisionally pos 4.
+            chosen = remaining.pop(0)
+            chosen["position"] = position
+            chosen["position_source"] = "INFERRED_TEAM_FARM_ORDER"
+            assigned.add(position)
+
+    # De-duplicate account IDs inside the same map.
+    unique = {}
+    for player in output:
+        unique[player["account_id"]] = player
+    return list(unique.values())
+
+
+def normalize_series_match_detail(match, series_row):
+    """Extract the ten-player lineup and match-time evidence for one historical map."""
+    if not isinstance(match, dict) or not isinstance(series_row, dict):
+        return None
+    match_id = str(match.get("match_id") or series_row.get("first_match_id") or "")
+    if not match_id:
+        return None
+    try:
+        start_time = int(series_row["start_time"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    players = _normalize_players(match, series_row)
+    teams = {p["team_name"] for p in players}
+    if len(players) < 8 or not {
+        series_row.get("radiant_name"), series_row.get("dire_name")
+    }.issubset(teams):
+        return None
+    radiant_win = match.get("radiant_win")
+    if not isinstance(radiant_win, bool):
+        radiant_win = None
+    for player in players:
+        if radiant_win is not None:
+            player["won_map"] = (
+                radiant_win if player["team_name"] == series_row["radiant_name"]
+                else not radiant_win
+            )
+        else:
+            player["won_map"] = None
+    return {
+        "match_id": match_id,
+        "series_key": series_row["series_key"],
+        "series_id": series_row["series_id"],
+        "start_time": start_time,
+        "radiant_name": series_row["radiant_name"],
+        "dire_name": series_row["dire_name"],
+        "players": players,
+        "source": "OpenDotaMatchDetails",
+        "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _mean(values, default=0.0):
+    clean = [float(value) for value in values if value is not None and math.isfinite(float(value))]
+    return statistics.fmean(clean) if clean else float(default)
+
+
+def _player_summary(history, current_team, cutoff):
+    prior = [row for row in history if int(row.get("start_time") or 0) < cutoff]
+    prior.sort(key=lambda item: int(item.get("start_time") or 0))
+    recent = prior[-20:]
+    if not recent:
+        return {
+            "history_count": 0, "gpm": None, "xpm": None, "kda": None,
+            "win_rate": None, "rank_tier": None, "mmr": None,
+            "primary_position": None, "role_switches_90d": 0,
+            "team_changes_180d": 0, "tenure_days": None, "history_rows": 0,
+        }
+    recent_90d = [
+        row for row in prior
+        if int(row.get("start_time") or 0) >= cutoff - 90 * 86400
+    ]
+    recent_180d = [
+        row for row in prior
+        if int(row.get("start_time") or 0) >= cutoff - 180 * 86400
+    ]
+    positions = [row.get("position") for row in recent if row.get("position") in (1, 2, 3, 4, 5)]
+    primary_position = Counter(positions).most_common(1)[0][0] if positions else None
+    ordered_positions = [
+        row.get("position") for row in recent_90d
+        if row.get("position") in (1, 2, 3, 4, 5)
+    ]
+    role_switches = sum(
+        1 for left, right in zip(ordered_positions, ordered_positions[1:])
+        if left != right
+    )
+    recent_teams = [row.get("team_name") for row in recent_180d if row.get("team_name")]
+    team_changes = sum(
+        1 for left, right in zip(recent_teams, recent_teams[1:])
+        if str(left).casefold() != str(right).casefold()
+    )
+    last_team = recent[-1].get("team_name")
+    same_team_rows = []
+    for row in reversed(prior):
+        if str(row.get("team_name") or "").casefold() != str(current_team).casefold():
+            break
+        same_team_rows.append(row)
+    tenure_days = (
+        max(0.0, (cutoff - min(int(row["start_time"]) for row in same_team_rows)) / 86400)
+        if same_team_rows else 0.0
+    )
+    wins = [row.get("won_map") for row in recent if isinstance(row.get("won_map"), bool)]
+    rank_values = [row.get("rank_tier") for row in recent if row.get("rank_tier") is not None]
+    mmr_values = [row.get("mmr") for row in recent if row.get("mmr") is not None]
+    kdas = []
+    for row in recent:
+        kills, assists, deaths = row.get("kills"), row.get("assists"), row.get("deaths")
+        if kills is not None and assists is not None and deaths is not None:
+            kdas.append((float(kills) + float(assists)) / max(1.0, float(deaths)))
+    return {
+        "history_count": len(prior),
+        "gpm": _mean([row.get("gold_per_min") for row in recent], None),
+        "xpm": _mean([row.get("xp_per_min") for row in recent], None),
+        "kda": _mean(kdas, None),
+        "win_rate": _mean([int(value) for value in wins], None),
+        "rank_tier": _mean(rank_values, None),
+        "mmr": _mean(mmr_values, None),
+        "primary_position": primary_position,
+        "role_switches_90d": role_switches,
+        "team_changes_180d": team_changes + int(bool(last_team and last_team.casefold() != current_team.casefold())),
+        "tenure_days": tenure_days if same_team_rows else 0.0,
+        "history_rows": len(recent),
+    }
+
+
+def _team_summary(team_name, roster, player_history, roster_history, cutoff):
+    summaries = []
+    for player in roster:
+        account_id = player["account_id"]
+        summaries.append(_player_summary(
+            player_history.get(account_id, []), team_name, cutoff
+        ))
+    role_values = [
+        item["primary_position"] for item in summaries
+        if item.get("primary_position") in (1, 2, 3, 4, 5)
+    ]
+    roles = set(role_values)
+    ids = {player["account_id"] for player in roster}
+    prior_lineups = [
+        row for row in roster_history.get(team_name.casefold(), [])
+        if int(row.get("start_time") or 0) < cutoff
+    ]
+    prior_lineups.sort(key=lambda item: int(item.get("start_time") or 0))
+    previous_lineup = set(prior_lineups[-1].get("account_ids") or []) if prior_lineups else set()
+    continuity = len(ids.intersection(previous_lineup)) / max(1, len(ids)) if previous_lineup else 0.0
+
+    pair_counts = []
+    prior_set_by_series = [
+        set(row.get("account_ids") or []) for row in prior_lineups[-30:]
+    ]
+    for left_index, left in enumerate(sorted(ids)):
+        for right in sorted(ids)[left_index + 1:]:
+            pair_counts.append(sum(left in row and right in row for row in prior_set_by_series))
+
+    history_values = [item["history_count"] for item in summaries]
+    rank_values = [item["rank_tier"] for item in summaries if item["rank_tier"] is not None]
+    mmr_values = [item["mmr"] for item in summaries if item["mmr"] is not None]
+    return {
+        "history_coverage": sum(value >= 2 for value in history_values) / 5.0,
+        "history_depth": _mean(history_values),
+        "gpm": _mean([item["gpm"] for item in summaries], None),
+        "xpm": _mean([item["xpm"] for item in summaries], None),
+        "kda": _mean([item["kda"] for item in summaries], None),
+        "win_rate": _mean([item["win_rate"] for item in summaries], None),
+        "rank_tier": _mean(rank_values, None),
+        "mmr": _mean(mmr_values, None),
+        "mmr_coverage": len(mmr_values) / 5.0,
+        "continuity": continuity,
+        "tenure_days": _mean([item["tenure_days"] for item in summaries]),
+        "team_changes": _mean([item["team_changes_180d"] for item in summaries]),
+        "role_switches": _mean([item["role_switches_90d"] for item in summaries]),
+        "role_coverage": len(roles) / 5.0,
+        "role_fit": len(roles) / 5.0,
+        "synergy": _mean(pair_counts),
+        "new_players": sum(value == 0 for value in history_values),
+        "summary_count": len(summaries),
+    }
+
+
+def _build_features_for_series(series, observation, player_history, roster_history):
+    cutoff = int(series["start_time"])
+    teams = [series["radiant_name"], series["dire_name"]]
+    players_by_team = defaultdict(list)
+    for player in observation.get("players") or []:
+        if player.get("team_name") in teams and player.get("account_id"):
+            players_by_team[player["team_name"]].append(player)
+    if min(len(players_by_team[team]) for team in teams) < 4:
+        return None, "LINEUP_IDENTITY_COVERAGE_BELOW_8_OF_10"
+
+    a_name, b_name = sorted(teams, key=lambda value: value.casefold())
+    a = _team_summary(a_name, players_by_team[a_name], player_history, roster_history, cutoff)
+    b = _team_summary(b_name, players_by_team[b_name], player_history, roster_history, cutoff)
+    if min(a["history_coverage"], b["history_coverage"]) < 0.50:
+        return None, "INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY"
+
+    pairs = (
+        ("history_coverage", 1.0),
+        ("history_depth", 20.0),
+        ("gpm", 1000.0),
+        ("xpm", 1000.0),
+        ("kda", 10.0),
+        ("win_rate", 1.0),
+        ("rank_tier", 80.0),
+        ("mmr", 10000.0),
+        ("mmr_coverage", 1.0),
+        ("continuity", 1.0),
+        ("tenure_days", 365.0),
+        ("team_changes", 5.0),
+        ("role_switches", 10.0),
+        ("role_coverage", 1.0),
+        ("role_fit", 1.0),
+        ("synergy", 30.0),
+        ("new_players", 5.0),
+    )
+    features = [
+        round((float(a.get(name) or 0.0) - float(b.get(name) or 0.0)) / divisor, 8)
+        for name, divisor in pairs
+    ]
+    label = int(series["winner_team"].casefold() == a_name.casefold())
+    return {
+        "series_key": series["series_key"],
+        "series_id": series["series_id"],
+        "start_time": cutoff,
+        "team_a": a_name,
+        "team_b": b_name,
+        "team_a_won": label,
+        "features": features,
+        "player_coverage": {
+            a_name: len(players_by_team[a_name]),
+            b_name: len(players_by_team[b_name]),
+        },
+        "known_mmr_players": {
+            a_name: round(a["mmr_coverage"] * 5),
+            b_name: round(b["mmr_coverage"] * 5),
+        },
+    }, None
+
+
+def build_series_examples(series_rows, observations):
+    """Construct one no-leakage sample per completed series using only earlier player maps."""
+    observation_by_match = {
+        str(row.get("match_id")): row
+        for row in observations if isinstance(row, dict) and row.get("match_id")
+    }
+    by_series = defaultdict(list)
+    for observation in observations if isinstance(observations, list) else []:
+        by_series[observation.get("series_key")].append(observation)
+    for rows in by_series.values():
+        rows.sort(key=lambda row: int(row.get("start_time") or 0))
+
+    player_history = defaultdict(list)
+    roster_history = defaultdict(list)
+    examples, skipped = [], Counter()
+    for series in sorted(series_rows, key=lambda item: (item["start_time"], item["series_key"])):
+        observation = observation_by_match.get(str(series.get("first_match_id")))
+        if not observation:
+            skipped["FIRST_MAP_DETAILS_NOT_COLLECTED"] += 1
+            continue
+        features, reason = _build_features_for_series(
+            series, observation, player_history, roster_history
+        )
+        if reason:
+            skipped[reason] += 1
+        elif features:
+            examples.append(features)
+
+        # Only after feature generation may the current series enter future history.
+        for map_observation in by_series.get(series["series_key"], []):
+            if int(map_observation.get("start_time") or 0) >= int(series["start_time"]):
+                for player in map_observation.get("players") or []:
+                    account_id = player.get("account_id")
+                    if account_id:
+                        player_history[account_id].append({
+                            **player,
+                            "start_time": int(map_observation["start_time"]),
+                        })
+        current_players = observation.get("players") or []
+        by_team = defaultdict(list)
+        for player in current_players:
+            by_team[player.get("team_name")].append(player.get("account_id"))
+        for team_name, account_ids in by_team.items():
+            if team_name:
+                roster_history[team_name.casefold()].append({
+                    "start_time": int(series["start_time"]),
+                    "account_ids": sorted(set(str(value) for value in account_ids if value)),
+                })
+
+    return examples, dict(skipped)
+
+
+def _fit_series_model(examples, now=None, history_complete=True):
+    now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+    rows = sorted(
+        [row for row in examples if isinstance(row, dict) and len(row.get("features") or []) == len(FEATURE_NAMES)],
+        key=lambda row: int(row.get("start_time") or 0),
+    )
+    train, calibration, test = split_by_timestamp(rows)
+    report = {
+        "schema_version": 1,
+        "model_type": "HISTORICAL_PLAYER_ROSTER_SERIES_WINNER",
+        "trained_at_utc": now_dt.isoformat(),
+        "target": "series_winner_team_a",
+        "features": list(FEATURE_NAMES),
+        "method": "chronological_70_15_15_logistic_then_platt",
+        "sample_counts": {
+            "total": len(rows), "train": len(train),
+            "calibration": len(calibration), "test": len(test),
+        },
+        "minimum_requirements": {
+            "total_series": MIN_SERIES_SAMPLES,
+            "calibration_series": MIN_CALIBRATION_SAMPLES,
+            "test_series": MIN_TEST_SAMPLES,
+        },
+        "history_complete": bool(history_complete),
+        "model_status": "COLLECTING_PLAYER_HISTORY",
+        "numeric_probabilities_allowed": False,
+        "metrics": {},
+        "quality_checks": {},
+        "model": None,
+        "blockers": [],
+        "bookmaker_data_used": False,
+        "mmr_policy": "Use exact source-reported MMR only; rank_tier is a separate medal proxy and is never converted to MMR.",
+    }
+    if (
+        len(rows) < MIN_SERIES_SAMPLES
+        or len(calibration) < MIN_CALIBRATION_SAMPLES
+        or len(test) < MIN_TEST_SAMPLES
+    ):
+        report["blockers"].append(
+            "Недостаточно завершённых серий с подтверждёнными составами и предматчевой историей игроков."
+        )
+        if not history_complete:
+            report["blockers"].append("История OpenDota /proMatches ещё не подтверждена как полная.")
+        return report
+
+    weights = fit_logistic(
+        [row["features"] for row in train],
+        [row["team_a_won"] for row in train],
+        l2=0.20,
+    )
+    calibration_logits = [_dot(weights, row["features"]) for row in calibration]
+    calibration_labels = [row["team_a_won"] for row in calibration]
+    l2, calibration_selection = _select_platt_regularization(
+        calibration_logits,
+        calibration_labels,
+        [row["start_time"] for row in calibration],
+    )
+    platt = fit_logistic(
+        [[1.0, value] for value in calibration_logits],
+        calibration_labels,
+        l2=l2,
+    )
+    test_logits = [_dot(weights, row["features"]) for row in test]
+    test_labels = [row["team_a_won"] for row in test]
+    probabilities = [_sigmoid(_dot(platt, [1.0, value])) for value in test_logits]
+    metrics = _metrics(test_labels, probabilities)
+    diagnostic = fit_logistic(
+        [[1.0, math.log(max(1e-12, p) / max(1e-12, 1.0 - p))]
+         for p in probabilities],
+        test_labels,
+        l2=0.0,
+        max_iterations=200,
+    )
+    slope, intercept = diagnostic[1], diagnostic[0]
+    checks = {
+        "history_completeness": {"value": bool(history_complete), "passed": bool(history_complete), "required": True},
+        "test_ece": {"value": metrics.get("ece_10_bins"), "passed": metrics.get("ece_10_bins", 1.0) <= 0.12, "maximum": 0.12},
+        "test_brier": {"value": metrics.get("brier_score"), "passed": metrics.get("brier_score", 1.0) <= 0.25, "maximum": 0.25},
+        "test_log_loss": {"value": metrics.get("log_loss"), "passed": metrics.get("log_loss", 1.0) <= 0.70, "maximum": 0.70},
+        "calibration_slope": {"value": round(slope, 6), "passed": 0.5 <= slope <= 1.5, "range": [0.5, 1.5]},
+        "calibration_intercept": {"value": round(intercept, 6), "passed": abs(intercept) <= 0.35, "absolute_maximum": 0.35},
+    }
+    failed = [name for name, value in checks.items() if not value["passed"]]
+    passed = not failed
+    report["metrics"] = {
+        "calibrated_holdout": metrics,
+        "chance_baseline": _metrics(test_labels, [0.5] * len(test_labels)),
+        "calibration_diagnostic": {
+            "slope": round(slope, 6), "intercept": round(intercept, 6),
+        },
+    }
+    report["calibration_selection"] = calibration_selection
+    report["quality_checks"] = checks
+    report["failed_quality_gates"] = failed
+    report["model_status"] = "CALIBRATED" if passed else "CALIBRATION_FAILED"
+    report["numeric_probabilities_allowed"] = bool(passed)
+    report["blockers"] = [] if passed else [
+        f"Не пройден контроль {name}: {checks[name]['value']}" for name in failed
+    ]
+    report["model"] = {
+        "base_weights": [round(value, 12) for value in weights],
+        "platt_weights": [round(value, 12) for value in platt],
+        "platt_l2": l2,
+        "feature_names": list(FEATURE_NAMES),
+        "train_end_utc": datetime.fromtimestamp(train[-1]["start_time"], timezone.utc).isoformat(),
+        "calibration_end_utc": datetime.fromtimestamp(calibration[-1]["start_time"], timezone.utc).isoformat(),
+        "test_start_utc": datetime.fromtimestamp(test[0]["start_time"], timezone.utc).isoformat(),
+    }
+    return report
+
+
+def _read_observations(path):
+    if not path.is_file():
+        return []
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as stream:
+            payload = json.load(stream)
+        if isinstance(payload, dict) and isinstance(payload.get("observations"), list):
+            return payload["observations"]
+    except (OSError, EOFError, ValueError, TypeError):
+        return []
+    return []
+
+
+def _write_observations(path, observations):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with gzip.open(temporary, "wt", encoding="utf-8") as stream:
+        json.dump({
+            "schema_version": 1,
+            "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "observations": observations,
+        }, stream, ensure_ascii=False, separators=(",", ":"))
+    temporary.replace(path)
+
+
+def _write_json(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def update_series_model(
+    data_dir,
+    historical_matches,
+    existing_detail_payloads=None,
+    match_fetcher=None,
+    detail_budget=SERIES_DETAIL_BUDGET_PER_CYCLE,
+    now=None,
+    history_complete=True,
+):
+    """Incrementally backfill first-map lineups and refit the independent series model."""
+    from .providers.opendota import fetch_match_details
+
+    root = Path(data_dir)
+    history_path = root / HISTORY_FILENAME
+    model_path = root / MODEL_FILENAME
+    report_path = root / REPORT_FILENAME
+    observation_path = root / HISTORY_FILENAME
+    observations = _read_observations(observation_path)
+    by_match_id = {str(row.get("match_id")): row for row in observations if row.get("match_id")}
+    targets = select_completed_series(historical_matches, now=now)
+    target_by_match = {row["first_match_id"]: row for row in targets if row.get("first_match_id")}
+    fetched = 0
+    errors = 0
+
+    # Reuse details already fetched by the main collector, but only the first
+    # map's lineup may seed a historical pre-series sample.
+    for payload in existing_detail_payloads or []:
+        if not isinstance(payload, dict) or payload.get("status") != "OK":
+            continue
+        match = payload.get("match")
+        if not isinstance(match, dict):
+            continue
+        match_id = str(match.get("match_id") or "")
+        series_row = target_by_match.get(match_id)
+        if not series_row or match_id in by_match_id:
+            continue
+        normalized = normalize_series_match_detail(match, series_row)
+        if normalized:
+            observations.append(normalized)
+            by_match_id[match_id] = normalized
+
+    fetcher = match_fetcher or fetch_match_details
+    budget = max(0, min(int(detail_budget), 12))
+    for series_row in targets:
+        if fetched >= budget:
+            break
+        match_id = series_row["first_match_id"]
+        if not match_id or match_id in by_match_id:
+            continue
+        try:
+            response = fetcher(match_id)
+        except Exception:
+            errors += 1
+            continue
+        if isinstance(response, dict) and response.get("status") == "OK":
+            match = response.get("match")
+        elif isinstance(response, dict) and response.get("match_id"):
+            match = response
+        else:
+            match = None
+        normalized = normalize_series_match_detail(match, series_row) if match else None
+        if normalized:
+            observations.append(normalized)
+            by_match_id[match_id] = normalized
+        else:
+            errors += 1
+        fetched += 1
+
+    observations.sort(key=lambda row: (int(row.get("start_time") or 0), str(row.get("match_id") or "")))
+    _write_observations(observation_path, observations)
+    examples, skipped = build_series_examples(targets, observations)
+    report = _fit_series_model(examples, now=now, history_complete=history_complete)
+    report["collection"] = {
+        "completed_series_in_window": len(targets),
+        "first_map_details_collected": len(observations),
+        "detail_fetches_this_cycle": fetched,
+        "detail_fetch_errors_this_cycle": errors,
+        "series_waiting_for_details": max(0, len(targets) - len(observations)),
+        "usable_series_examples": len(examples),
+        "skipped_examples": skipped,
+        "detail_budget_per_cycle": budget,
+        "lookback_days": SERIES_LOOKBACK_DAYS,
+        "first_map_only": True,
+        "no_series_id_inference": True,
+    }
+    report["data_sources"] = [
+        "OpenDota /proMatches (series identity and results)",
+        "OpenDota /matches/{match_id} (lineup, match-time player statistics and rank_tier snapshots)",
+    ]
+    report["role_policy"] = {
+        "direct_position_fields": ["position", "position_id", "positionId", "stratz_position"],
+        "fallback": "lane_role plus team gold-per-minute ordering; marked INFERRED",
+        "unknown_roles_are_not_fabricated": True,
+    }
+    report["team_change_policy"] = (
+        "Observed player-team changes are reconstructed from previously collected pro-map lineups; "
+        "they are not presented as official transfer announcements."
+    )
+    report["mmr_policy"] = (
+        "Exact MMR is used only if a source explicitly supplies a numeric MMR field. "
+        "OpenDota rank_tier is retained as a separate medal proxy and is never converted to MMR."
+    )
+    report["bookmaker_data_used"] = False
+    _write_json(model_path, report.get("model") or {})
+    _write_json(report_path, report)
+    return report
+
+
+def predict_series_probability(report, team_a_roster, team_b_roster, player_observations, team_a, team_b, start_time):
+    """Predict only for exact, confirmed five-player rosters after calibration."""
+    if (
+        not isinstance(report, dict)
+        or report.get("model_status") != "CALIBRATED"
+        or report.get("numeric_probabilities_allowed") is not True
+    ):
+        return {"status": "WAIT_SERIES_MODEL_NOT_CALIBRATED", "probability": None}
+    if len(set(str(x) for x in team_a_roster or [] if x)) != 5 or len(set(str(x) for x in team_b_roster or [] if x)) != 5:
+        return {"status": "WAIT_CONFIRMED_FIVE_PLAYER_ROSTERS", "probability": None}
+    observations = player_observations if isinstance(player_observations, list) else []
+    # The forecast path deliberately requires current rosters to be represented
+    # in an evidence observation; it does not guess player/team assignments.
+    current_observation = {
+        "players": [
+            {"account_id": str(account_id), "team_name": team_a}
+            for account_id in team_a_roster
+        ] + [
+            {"account_id": str(account_id), "team_name": team_b}
+            for account_id in team_b_roster
+        ]
+    }
+    player_history = defaultdict(list)
+    for row in observations:
+        if int(row.get("start_time") or 0) >= int(start_time):
+            continue
+        for player in row.get("players") or []:
+            account_id = player.get("account_id")
+            if account_id:
+                player_history[str(account_id)].append({
+                    **player, "start_time": int(row["start_time"]),
+                })
+    dummy_series = {
+        "start_time": int(start_time), "radiant_name": team_a,
+        "dire_name": team_b, "winner_team": team_a,
+        "series_key": "live", "series_id": "live",
+    }
+    a_players = [{"account_id": str(x), "team_name": team_a} for x in team_a_roster]
+    b_players = [{"account_id": str(x), "team_name": team_b} for x in team_b_roster]
+    fake_observation = {"players": a_players + b_players}
+    features, reason = _build_features_for_series(
+        dummy_series, fake_observation, player_history, defaultdict(list)
+    )
+    if reason:
+        return {"status": "WAIT_PLAYER_HISTORY", "probability": None, "reason": reason}
+    model = report["model"]
+    base = model.get("base_weights") or []
+    platt = model.get("platt_weights") or []
+    if len(base) != len(FEATURE_NAMES) + 1 or len(platt) != 2:
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+    raw_logit = _dot(base, [1.0, *features["features"]])
+    probability = _sigmoid(_dot(platt, [1.0, raw_logit]))
+    return {
+        "status": "CALIBRATED",
+        "team_a": team_a,
+        "team_b": team_b,
+        "team_a_win_probability": round(probability, 6),
+        "team_b_win_probability": round(1.0 - probability, 6),
+        "feature_values": dict(zip(FEATURE_NAMES, features["features"])),
+        "bookmaker_data_used": False,
+    }
