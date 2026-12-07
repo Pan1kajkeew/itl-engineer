@@ -264,13 +264,13 @@ class SnapshotCollector:
                 "map_forecast_record_count": len(map_probability_forecasts),
                 "series_forecast": "DIRECTIONAL_SCREEN_ONLY",
                 "map_forecast": (
-                    "PREMATCH_BASELINE_AVAILABLE_FOR_CONFIRMED_LIVE_MAPS"
+                    "LIVE_BASELINE_AVAILABLE_FOR_CONFIRMED_LIVE_MAPS"
                     if calibrated_map_forecasts
                     else "WAIT_FOR_CONFIRMED_LIVE_MAP_AND_TEAM_HISTORY"
                 ),
                 "reason": (
-                    "The emitted map probability is a calibrated pre-match team-form baseline for an exact, fresh OpenDota live map ID. "
-                    "It does not use draft, current kills, net worth or game clock, and must not be interpreted as a live in-game probability. "
+                    "The emitted map probability is a calibrated team-form baseline captured after an exact, fresh OpenDota live map appears in the live feed. "
+                    "It is not a pre-start forecast and does not use the draft, current kills, net worth or game clock; it must not be interpreted as a live in-game probability. "
                     "The series and live-state models remain NOT_CALIBRATED; all betting decisions remain separately gated."
                 ),
             },
