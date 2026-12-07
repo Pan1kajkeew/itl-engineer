@@ -22,6 +22,14 @@ class Store:
                 CREATE TABLE IF NOT EXISTS sent_events (
                     event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS map_forecast_observations (
+                    map_id TEXT NOT NULL,
+                    captured_at_utc TEXT NOT NULL,
+                    forecast_json TEXT NOT NULL,
+                    PRIMARY KEY(map_id, captured_at_utc)
+                );
+                CREATE INDEX IF NOT EXISTS idx_map_forecasts_captured
+                    ON map_forecast_observations(map_id, captured_at_utc DESC);
             """)
 
     def connect(self):
@@ -52,6 +60,87 @@ class Store:
             except sqlite3.IntegrityError:
                 return False
 
+    def save_map_forecasts(self, forecasts, captured_at_utc):
+        """Persist each exact-map forecast/blocked attempt for later result auditing."""
+        rows = forecasts if isinstance(forecasts, list) else []
+        with self.connect() as db:
+            for forecast in rows:
+                if not isinstance(forecast, dict):
+                    continue
+                map_id = forecast.get("match_id") or forecast.get("map_id")
+                if map_id is None:
+                    continue
+                captured = forecast.get("captured_at_utc") or captured_at_utc
+                if not captured:
+                    continue
+                db.execute(
+                    "INSERT OR REPLACE INTO map_forecast_observations(map_id,captured_at_utc,forecast_json) VALUES(?,?,?)",
+                    (str(map_id), str(captured), json.dumps(forecast, ensure_ascii=False)),
+                )
+
+    def find_map_forecast(self, map_id, map_start_utc=None):
+        """Find the best archived forecast for an exact map, classifying its timing."""
+        key = str(map_id or "").strip()
+        if not key:
+            return None
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT captured_at_utc, forecast_json "
+                "FROM map_forecast_observations WHERE map_id=? "
+                "ORDER BY captured_at_utc DESC",
+                (key,),
+            ).fetchall()
+        if not rows:
+            return None
+
+        def parse_iso(value):
+            if not value:
+                return None
+            try:
+                parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                return None
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+
+        start_dt = parse_iso(map_start_utc)
+        observations = []
+        for captured, raw in rows:
+            try:
+                forecast = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            captured_dt = parse_iso(captured)
+            observations.append({
+                "captured_at_utc": captured,
+                "forecast": forecast,
+                "_captured_dt": captured_dt,
+            })
+        if not observations:
+            return None
+
+        before = [
+            item for item in observations
+            if start_dt is not None
+            and item["_captured_dt"] is not None
+            and item["_captured_dt"] <= start_dt
+        ]
+        selected = before[0] if before else observations[0]
+        captured_dt = selected.pop("_captured_dt")
+        if start_dt is None or captured_dt is None:
+            timing = "TIMING_UNKNOWN"
+        elif captured_dt <= start_dt:
+            timing = "BEFORE_MAP_START"
+        else:
+            timing = "AFTER_MAP_START"
+        return {
+            "timing": timing,
+            "captured_at_utc": selected["captured_at_utc"],
+            "forecast": selected["forecast"],
+            "observations_found": len(observations),
+        }
+
     def save_snapshot(self, snapshot, file_path):
         with self.connect() as db:
             db.execute(
@@ -59,6 +148,10 @@ class Store:
                 (snapshot["snapshot_id"], snapshot["captured_at_utc"], file_path,
                  json.dumps(snapshot, ensure_ascii=False))
             )
+        self.save_map_forecasts(
+            snapshot.get("map_probability_forecasts"),
+            snapshot.get("captured_at_utc"),
+        )
 
     def prune_history(self, snapshot_limit=288, event_retention_days=90):
         """Bound persistent SQLite growth while keeping a rolling evidence window."""
@@ -77,6 +170,10 @@ class Store:
                 (snapshot_limit,),
             )
             db.execute("DELETE FROM sent_events WHERE sent_at_utc < ?", (cutoff,))
+            db.execute(
+                "DELETE FROM map_forecast_observations WHERE captured_at_utc < ?",
+                (cutoff,),
+            )
             db.commit()
 
     def latest_snapshot(self):
