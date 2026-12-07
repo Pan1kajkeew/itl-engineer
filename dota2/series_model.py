@@ -825,29 +825,42 @@ def update_series_model_from_history(
     )
 
 
-def _read_observations(path):
+def _read_observation_state(path):
     if not path.is_file():
-        return []
+        return [], {}
     try:
         with gzip.open(path, "rt", encoding="utf-8") as stream:
             payload = json.load(stream)
-        if isinstance(payload, dict) and isinstance(payload.get("observations"), list):
-            return payload["observations"]
+        if not isinstance(payload, dict):
+            return [], {}
+        observations = payload.get("observations")
+        attempts = payload.get("fetch_attempts")
+        return (
+            observations if isinstance(observations, list) else [],
+            attempts if isinstance(attempts, dict) else {},
+        )
     except (OSError, EOFError, ValueError, TypeError):
-        return []
-    return []
+        return [], {}
 
 
-def _write_observations(path, observations):
+def _write_observations(path, observations, fetch_attempts=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     with gzip.open(temporary, "wt", encoding="utf-8") as stream:
         json.dump({
-            "schema_version": 1,
+            "schema_version": 2,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
             "observations": observations,
+            "fetch_attempts": fetch_attempts or {},
         }, stream, ensure_ascii=False, separators=(",", ":"))
     temporary.replace(path)
+
+
+def _retry_after_utc(attempt_count, now_dt):
+    # Exponential delay prevents permanently missing/unparsed maps from
+    # consuming every five-minute backfill slot. Retry cadence caps at 30 days.
+    delay_days = min(30, 2 ** min(max(1, int(attempt_count)), 5))
+    return (now_dt + timedelta(days=delay_days)).isoformat()
 
 
 def _write_json(path, payload):
@@ -874,8 +887,21 @@ def update_series_model(
     model_path = root / MODEL_FILENAME
     report_path = root / REPORT_FILENAME
     observation_path = root / HISTORY_FILENAME
-    observations = _read_observations(observation_path)
+    observations, fetch_attempts = _read_observation_state(observation_path)
     by_match_id = {str(row.get("match_id")): row for row in observations if row.get("match_id")}
+    now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+
+    def mark_detail_failure(match_id, reason):
+        old = fetch_attempts.get(match_id) if isinstance(fetch_attempts.get(match_id), dict) else {}
+        attempts = int(old.get("attempts") or 0) + 1
+        fetch_attempts[match_id] = {
+            "attempts": attempts,
+            "last_attempted_at_utc": now_dt.isoformat(),
+            "retry_after_utc": _retry_after_utc(attempts, now_dt),
+            "last_error": str(reason or "UNKNOWN")[:120],
+        }
     targets = select_completed_series(historical_matches, now=now)
     target_by_map = {}
     for series_row in targets:
@@ -909,6 +935,9 @@ def update_series_model(
         if normalized:
             observations.append(normalized)
             by_match_id[match_id] = normalized
+            fetch_attempts.pop(match_id, None)
+        else:
+            mark_detail_failure(match_id, "EXISTING_DETAIL_WITH_INSUFFICIENT_PLAYER_IDENTITY")
 
     fetcher = match_fetcher or fetch_match_details
     budget = max(0, min(int(detail_budget), 12))
@@ -921,11 +950,16 @@ def update_series_model(
             match_id = str(map_row.get("match_id") or "")
             if not match_id or match_id in by_match_id:
                 continue
+            prior_attempt = fetch_attempts.get(match_id)
+            retry_at = parse_time(prior_attempt.get("retry_after_utc")) if isinstance(prior_attempt, dict) else None
+            if retry_at is not None and retry_at > now_dt:
+                continue
             try:
                 response = fetcher(match_id)
-            except Exception:
+            except Exception as exc:
                 errors += 1
                 fetched += 1
+                mark_detail_failure(match_id, type(exc).__name__)
                 continue
             if isinstance(response, dict) and response.get("status") == "OK":
                 match = response.get("match")
@@ -944,12 +978,17 @@ def update_series_model(
             if normalized:
                 observations.append(normalized)
                 by_match_id[match_id] = normalized
+                fetch_attempts.pop(match_id, None)
             else:
                 errors += 1
+                response_error = (
+                    response.get("status") if isinstance(response, dict) else "NO_RESPONSE"
+                )
+                mark_detail_failure(match_id, response_error or "PLAYER_IDENTITY_NOT_AVAILABLE")
             fetched += 1
 
     observations.sort(key=lambda row: (int(row.get("start_time") or 0), str(row.get("match_id") or "")))
-    _write_observations(observation_path, observations)
+    _write_observations(observation_path, observations, fetch_attempts)
     examples, skipped = build_series_examples(targets, observations)
     report = _fit_series_model(examples, now=now, history_complete=history_complete)
     observed_ids = set(by_match_id)
@@ -969,6 +1008,12 @@ def update_series_model(
         "maps_waiting_for_details": max(0, expected_maps - len(observations)),
         "detail_fetches_this_cycle": fetched,
         "detail_fetch_errors_this_cycle": errors,
+        "detail_ids_in_retry_backoff": sum(
+            1 for value in fetch_attempts.values()
+            if isinstance(value, dict) and parse_time(value.get("retry_after_utc")) is not None
+            and parse_time(value.get("retry_after_utc")) > now_dt
+        ),
+        "detail_ids_with_attempt_history": len(fetch_attempts),
         "series_waiting_for_details": max(0, len(targets) - first_map_count),
         "usable_series_examples": len(examples),
         "skipped_examples": skipped,
