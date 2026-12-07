@@ -7,6 +7,7 @@ from dota2.series_model import (
     _normalize_players,
     _player_summary,
     build_series_examples,
+    normalize_series_match_detail,
     select_completed_series,
     _fit_series_model,
 )
@@ -151,6 +152,65 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(examples[0]["series_id"], "78")
         self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
         self.assertNotIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
+
+    def test_partial_series_detail_history_still_updates_future_players(self):
+        old_key = "1:77:team alpha:team beta"
+        new_key = "1:78:team alpha:team beta"
+        series_rows = [
+            {
+                "series_key": old_key, "series_id": "77",
+                "start_time": 100, "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta", "first_match_id": "101",
+                "winner_team": "Team Alpha",
+            },
+            {
+                "series_key": new_key, "series_id": "78",
+                "start_time": 200, "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta", "first_match_id": "201",
+                "winner_team": "Team Beta",
+            },
+        ]
+        observations = [
+            self._observation("102", old_key, 110),
+            self._observation("103", old_key, 120),
+            self._observation("201", new_key, 200, 9900, 10),
+        ]
+        examples, skipped = build_series_examples(series_rows, observations)
+        self.assertEqual(len(examples), 1)
+        self.assertEqual(examples[0]["series_id"], "78")
+        self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
+        self.assertIn("FIRST_MAP_DETAILS_NOT_COLLECTED", skipped)
+
+    def test_match_detail_uses_the_map_specific_radiant_and_dire_sides(self):
+        match = {
+            "match_id": "102",
+            "radiant_win": True,
+            "players": [
+                {
+                    "account_id": index + 1,
+                    "player_slot": index if index < 5 else index + 123,
+                    "rank_tier": 75,
+                    "gold_per_min": 600 - index * 10,
+                    "xp_per_min": 700,
+                }
+                for index in range(10)
+            ],
+        }
+        series_row = {
+            "series_key": "league:77:team alpha:team beta",
+            "series_id": "77",
+            "first_match_id": "101",
+            "start_time": 110,
+            "radiant_name": "Team Beta",
+            "dire_name": "Team Alpha",
+        }
+        normalized = normalize_series_match_detail(match, series_row)
+        self.assertIsNotNone(normalized)
+        teams_by_id = {row["account_id"]: row for row in normalized["players"]}
+        self.assertEqual(teams_by_id["1"]["team_name"], "Team Beta")
+        self.assertTrue(teams_by_id["1"]["won_map"])
+        self.assertEqual(teams_by_id["6"]["team_name"], "Team Alpha")
+        self.assertFalse(teams_by_id["6"]["won_map"])
 
     def test_player_role_change_and_team_transfer_effects_are_separate(self):
         history = [
