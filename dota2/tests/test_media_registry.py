@@ -122,6 +122,27 @@ class MediaRegistryTests(unittest.TestCase):
         self.assertIn("MISSING_PHOTO_SOURCE", error_codes)
         self.assertIn("INVALID_PHOTO_VERIFIED_AT", error_codes)
 
+
+    def test_near_identical_perceptual_hash_is_rejected(self):
+        first = verified_photo("https://cdn.example/one.jpg", "a" * 64, "0000000000000000")
+        second = verified_photo("https://cdn.example/two.jpg", "b" * 64, "000000000000000f")
+        payload = {"teams": [team("team-a", "Team A", [
+            player("steam:100", "player_a", first),
+            player("steam:200", "player_b", second),
+        ])]}
+
+        result = validate_media_registry(payload)
+
+        self.assertIn("DUPLICATE_PLAYER_PHOTO", {item["code"] for item in result["errors"]})
+
+    def test_verified_flag_without_source_is_not_displayable(self):
+        item = player("steam:100", "player_a", {
+            "url": "https://cdn.example/player.jpg",
+            "verification_status": "VERIFIED",
+        })
+
+        self.assertEqual(player_photo_url(item), PLAYER_PLACEHOLDER)
+
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
             team("team-a", "Team A", [player("steam:100", "player_a", None)]),
