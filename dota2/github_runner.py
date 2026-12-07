@@ -22,7 +22,7 @@ from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
 from .historical_calibration import (
-    HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME, run_initial_backfill,
+    HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
 )
 from .access import authorized_chat_ids
 from .telegram_bot import (
@@ -891,24 +891,6 @@ def run_cycle() -> dict:
 
     restored = restore_runtime_state()
     store = Store()
-    if os.getenv("DOTA2_FULL_HISTORY_BACKFILL", "false").strip().lower() in {"1", "true", "yes", "on"}:
-        historical_report = run_initial_backfill(
-            data_dir=RUNTIME_DIR,
-            lookback_days=int(os.getenv("DOTA2_CALIBRATION_LOOKBACK_DAYS", "365")),
-            warmup_days=int(os.getenv("DOTA2_CALIBRATION_WARMUP_DAYS", "180")),
-            team_limit=150,
-            pause_seconds=float(os.getenv("OPENDOTA_TEAM_HISTORY_PAUSE_SECONDS", "1.2")),
-            max_pages=int(os.getenv("DOTA2_CALIBRATION_MAX_PAGES", "400")),
-        )
-        print(
-            "HISTORICAL BACKFILL SUMMARY:",
-            json.dumps({
-                "model_status": historical_report.get("model_status"),
-                "sample_counts": historical_report.get("sample_counts"),
-                "dataset": historical_report.get("dataset"),
-                "metrics": historical_report.get("metrics"),
-            }, ensure_ascii=False),
-        )
     now = datetime.now(timezone.utc)
     print("CYCLE CAPTURE START:", now.isoformat())
 
