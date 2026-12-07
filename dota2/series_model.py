@@ -24,6 +24,7 @@ MIN_SERIES_SAMPLES = 1500
 MIN_CALIBRATION_SAMPLES = 225
 MIN_TEST_SAMPLES = 225
 MIN_PLATT_CV_FOLDS = 3
+MIN_RECENT_TEST_SERIES_365D = 50
 FEATURE_NAMES = (
     "history_coverage_diff",
     "player_history_depth_diff",
@@ -667,6 +668,7 @@ def _fit_series_model(examples, now=None, history_complete=True):
             "calibration_series": MIN_CALIBRATION_SAMPLES,
             "test_series": MIN_TEST_SAMPLES,
             "minimum_platt_temporal_cv_folds": MIN_PLATT_CV_FOLDS,
+            "minimum_test_series_in_last_365d": MIN_RECENT_TEST_SERIES_365D,
         },
         "history_complete": bool(history_complete),
         "model_status": "COLLECTING_PLAYER_HISTORY",
@@ -719,7 +721,17 @@ def _fit_series_model(examples, now=None, history_complete=True):
         max_iterations=200,
     )
     slope, intercept = diagnostic[1], diagnostic[0]
+    recent_test_cutoff = int(now_dt.timestamp()) - 365 * 86400
+    recent_test_count = sum(
+        1 for row in test if int(row.get("start_time") or 0) >= recent_test_cutoff
+    )
     checks = {
+        "recent_holdout_coverage": {
+            "value": recent_test_count,
+            "passed": recent_test_count >= MIN_RECENT_TEST_SERIES_365D,
+            "minimum_series": MIN_RECENT_TEST_SERIES_365D,
+            "window_days": 365,
+        },
         "platt_temporal_cv": {
             "value": calibration_selection.get("fold_count", 0),
             "passed": (
