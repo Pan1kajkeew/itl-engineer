@@ -1507,7 +1507,7 @@ def update_from_recent_pro_matches(
         }
         report["team_universe"] = {
             "ranking_method": (dataset.get("collection") or {}).get("ranking_method"),
-            "top_n_requested": int(dataset.get("team_limit", 150)),
+            "top_n_requested": int(dataset.get("team_limit", DEFAULT_TEAM_LIMIT)),
             "team_count_returned": len(dataset.get("top_teams") or []),
             "active_180d_count": sum(
                 row.get("activity_status") == "ACTIVE"
