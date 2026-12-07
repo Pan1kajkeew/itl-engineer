@@ -890,6 +890,27 @@ def run_cycle() -> dict:
         raise RuntimeError("Configure BOOTSTRAP_ADMIN_PHONE in GitHub Actions secrets")
 
     restored = restore_runtime_state()
+    try:
+        active_calibration = (
+            json.loads(CALIBRATION_REPORT_PATH.read_text(encoding="utf-8"))
+            if CALIBRATION_REPORT_PATH.is_file() else {}
+        )
+    except (OSError, ValueError, TypeError):
+        active_calibration = {}
+    top10_rows = (
+        (active_calibration.get("team_coverage") or {}).get("teams") or []
+    )
+    print("HISTORICAL CALIBRATION RUNTIME:", json.dumps({
+        "model_status": active_calibration.get("model_status", "NOT_FOUND"),
+        "numeric_probabilities_allowed": active_calibration.get("numeric_probabilities_allowed", False),
+        "trained_at_utc": active_calibration.get("trained_at_utc"),
+        "history_complete": active_calibration.get("history_complete", False),
+        "historical_top10_count": len(top10_rows),
+        "historical_top10_names": [
+            row.get("name") for row in top10_rows if isinstance(row, dict)
+        ],
+        "source_artifact_id": active_calibration.get("source_artifact_id"),
+    }, ensure_ascii=False))
     store = Store()
     now = datetime.now(timezone.utc)
     print("CYCLE CAPTURE START:", now.isoformat())
