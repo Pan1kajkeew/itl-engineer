@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 
 from .historical_calibration import predict_map_probability
+from .identity import canonical_team
 
 
 def build_confirmed_live_map_baselines(
@@ -10,12 +11,11 @@ def build_confirmed_live_map_baselines(
     calibration_report,
     stale_after=60,
 ):
-    """Emit a pre-match map baseline only for exact, fresh OpenDota live maps.
+    """Emit a team-form baseline for exact, fresh OpenDota live maps.
 
-    These values are not live-state probabilities: kills, net worth, game clock,
-    draft and current match events are deliberately not model inputs. The result
-    is context only and never authorizes a BET decision.
-    """
+    This is captured after the map appears in the live feed, not before map
+    start. It excludes in-game state (clock, kills, net worth and draft) and
+    never authorizes a BET decision.
     rows = []
     for game in live_games if isinstance(live_games, list) else []:
         if not isinstance(game, dict):
@@ -30,8 +30,8 @@ def build_confirmed_live_map_baselines(
             "map_number": game.get("map_number"),
             "radiant_team": radiant,
             "dire_team": dire,
-            "forecast_type": "PREMATCH_TEAM_FORM_BASELINE_FOR_CONFIRMED_LIVE_MAP",
-            "model_role": "independent_pre_match_baseline",
+            "forecast_type": "LIVE_MAP_TEAM_FORM_BASELINE",
+            "model_role": "historical_team_form_baseline_captured_during_live_map",
             "market": "map_winner",
             "data_age_seconds": age,
             "observed_at_utc": game.get("captured_at_utc"),
@@ -118,9 +118,9 @@ def build_confirmed_live_map_baselines(
             "feature_values": prediction.get("feature_values", {}),
             "trained_at_utc": calibration_report.get("trained_at_utc"),
             "reason": [
-                "This is a pre-match team-form baseline for the exact live map.",
+                "This team-form baseline was captured while the exact map appeared in the live feed.",
                 "Current live state, draft, kills and net worth are not model inputs.",
-                "The value is context only; it does not authorize a live BET.",
+                "The value excludes current in-game state and does not authorize a BET.",
             ],
         })
         rows.append(record)
@@ -129,7 +129,7 @@ def build_confirmed_live_map_baselines(
 
 
 def _team_key(value):
-    return " ".join(str(value or "").casefold().split())
+    return canonical_team(value) or " ".join(str(value or "").casefold().split())
 
 
 def audit_completed_map(map_record, forecast_record):
@@ -149,6 +149,7 @@ def audit_completed_map(map_record, forecast_record):
         "map_id": map_id or None,
         "forecast_status": forecast_status,
         "forecast_observed_at_utc": observed_at,
+        "game_time_seconds": forecast_record.get("game_time_seconds"),
         "model_trained_at_utc": forecast_record.get("trained_at_utc"),
         "forecast_type": forecast_record.get("forecast_type"),
         "radiant_team": forecast_record.get("radiant_team"),
@@ -246,8 +247,9 @@ def format_map_audit_caption(audit):
             "❌ ПРОМАХ" if audit.get("correct") is False else "➖ БЕЗ НАПРАВЛЕНИЯ"
         )
         return (
-            f"📊 Архивный прогноз: Radiant {float(audit['radiant_win_probability']):.1%} / "
+            f"📊 Архивная оценка: Radiant {float(audit['radiant_win_probability']):.1%} / "
             f"Dire {float(audit['dire_win_probability']):.1%}\n"
+            f"🕒 Снимок на {round(float(audit.get('game_time_seconds') or 0) / 60, 1):.1f} мин игры\n"
             f"🎯 Прогноз: {audit.get('predicted_winner') or 'без перевеса'} · "
             f"факт: {audit.get('actual_winner')} · {verdict}\n"
             f"📉 Brier: {audit.get('brier_score')} · LogLoss: {audit.get('log_loss')}"
