@@ -14,6 +14,7 @@ from .live import tracked_live_games
 from .live_engine import assess_live_game, MAX_CONFIRMATION_GAP_SECONDS
 from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
+from .forecast_audit import audit_map_forecast
 from .access import authorized_chat_ids
 
 DEFAULT_INTERVAL = 30
@@ -239,6 +240,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
         if store.event_was_sent(event_key):
             delivered_ids.append(map_id)
             continue
+        forecast_audit = audit_map_forecast(store, row)
         payload = {
             "schema_version": 1,
             "report_type": "DOTA2_POSTMATCH_MAP_RESULT",
@@ -255,20 +257,48 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             "league": row.get("league_name"),
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
-            "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
+            "forecast_audit": forecast_audit,
+            "game_forecast_audit": forecast_audit.get("reason"),
+            "probability_at_map_start": (
+                forecast_audit.get("probability")
+                if forecast_audit.get("prediction_available") is True
+                else None
+            ),
             "decision": "NOT_APPLICABLE",
         }
         output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "maps"
         output.mkdir(parents=True, exist_ok=True)
         path = output / f"postmatch_{map_id}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        if forecast_audit.get("status") == "PREMATCH_FORECAST_FOUND":
+            probability = forecast_audit.get("probability") or {}
+            forecast_line = (
+                f"📊 Прогноз до старта: {forecast_audit.get('radiant_team')} "
+                f"{float(probability.get('radiant')):.1%} / "
+                f"{forecast_audit.get('dire_team')} {float(probability.get('dire')):.1%}"
+            )
+        elif forecast_audit.get("status") == "POST_START_BASELINE_ONLY":
+            forecast_line = (
+                "⚠️ Найдена оценка после начала карты; это не предматчевый прогноз "
+                "и она не участвует в оценке точности."
+            )
+        elif forecast_audit.get("status") == "PREMATCH_ATTEMPT_BLOCKED":
+            forecast_line = (
+                "⏸ Предматчевое наблюдение сохранено, но числовая вероятность была заблокирована моделью: "
+                f"{forecast_audit.get('forecast_status')}."
+            )
+        else:
+            forecast_line = (
+                "⚠️ Предматчевая оценка по этому Map ID не найдена в архиве. "
+                "Это пропуск фиксации прогноза, а не повод пересчитывать его после результата."
+            )
         caption = (
             "🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ\n"
             f"⚔️ {' — '.join(row.get('teams') or [])}\n"
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
-            "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\n"
-            "Это post-match факт; прогноз на эту карту задним числом не формировался"
+            f"{forecast_line}\n"
+            f"Статус аудита: {forecast_audit.get('status')}"
         )
         delivered = False
         for chat_id in _delivery_chats(chat_ids):
