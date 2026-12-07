@@ -13,8 +13,8 @@
     "portrait_count": 47,
     "unique_player_records": 47,
     "team_logo_count": 10,
-    "team_banner_count": 4,
-    "banner_collection_note": "Four team banners/season photos have sourced records. Other six remain pending where a current or correctly labelled historical image could not be confirmed."
+    "team_banner_count": 9,
+    "banner_collection_note": "Nine sourced team banner/season-photo assets are recorded. Six are current-season/event or brand artwork; historical roster images are explicitly labelled. Xtreme Gaming banner remains pending where a reliable individual team-cover image could not be confirmed."
   },
   "teams": [
     {
@@ -36,7 +36,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://esportsinsider.com/wp-content/uploads/2026/01/The-Best-Dota-2-Teams-in-2026-Team-Yandex-large.jpg",
+        "source_url": "https://esportsinsider.com/dota-2-power-rankings-2026",
+        "source_name": "Esports Insider editorial artwork",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "EDITORIAL_BRAND_ART_2026_JAN",
+        "note": "Editorial Team Yandex artwork from January 2026; it predates the ATF roster change and is not an official team cover."
+      },
       "players": [
         {
           "player_id": "player:watson",
@@ -289,7 +297,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://www.strafe.com/_next/image/?q=50&url=https%3A%2F%2Fstrafe-uploads-prod.s3.us-east-1.amazonaws.com%2Fteam_spirit_ti_2026_cover_ec9bf3ddd0.jpg&w=3840",
+        "source_url": "https://www.strafe.com/news/read/this-is-how-team-spirit-won-the-international-2026/",
+        "source_name": "Strafe TI 2026 team feature",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_TI_2026_TEAM_PHOTO",
+        "note": "Team Spirit's TI 2026 championship-stage photo; retained as a historic team image."
+      },
       "players": [
         {
           "player_id": "player:yatoro",
@@ -413,7 +429,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://www.offstage.ru/img/a89007083cdc6c4391073272c-e1787299260350.jpg.webp",
+        "source_url": "https://www.offstage.ru/dota2/news/blitz-prokommentiroval-vylet-team-liquid-s-the-international-2026",
+        "source_name": "Offstage TI 2026 team report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_TI_2026_LINEUP",
+        "note": "Team Liquid stage image from TI 2026; it predates the later Malr1ne/Wisper roster update and is labelled historical."
+      },
       "players": [
         {
           "player_id": "player:micke",
@@ -667,7 +691,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://news.bitcoin.com/_next/image/?q=75&url=https%3A%2F%2Fstatic.news.bitcoin.com%2Fwp-content%2Fuploads%2F2026%2F06%2F1win_nwmk.jpg&w=1080",
+        "source_url": "https://news.bitcoin.com/fr/1win-recrute-l-integralite-de-l-equipe-tundra-sous-la-banniere-de-l-equipe-1win/",
+        "source_name": "1win roster signing report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_TRANSFER_ROSTER",
+        "note": "Photo of the former Tundra five after moving to 1w Team on 2026-06-01; not presented as an active Tundra lineup."
+      },
       "players": [],
       "legacy_players": [
         {
@@ -1244,7 +1276,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://newcdn.igromania.ru/editor/images/64/3c0cce33-0016-4e10-9333-1a0bdd277ae7.png",
+        "source_url": "https://www.igromania.ru/news/158276/saudovskaya-team-falcons-stala-chempionom-fissure-playground-2-po-dota-2/",
+        "source_name": "Igromania tournament report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_FORMER_ROSTER_2025",
+        "note": "Former Team Falcons championship lineup photo; the Dota 2 division later exited the scene in September 2026."
+      },
       "players": [],
       "legacy_players": [
         {
