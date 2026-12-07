@@ -134,7 +134,7 @@ def _team_key(value):
 
 
 def audit_completed_map(map_record, forecast_record):
-    """Compare a completed map with its archived, pre-result map forecast."""
+    """Compare a completed map with its archived forecast captured before the result."""
     map_id = str((map_record or {}).get("map_id") or (map_record or {}).get("match_id") or "")
     if not isinstance(forecast_record, dict):
         return {
@@ -177,6 +177,12 @@ def audit_completed_map(map_record, forecast_record):
         or not math.isfinite(float(dire_probability))
         or not 0.0 <= float(radiant_probability) <= 1.0
         or not 0.0 <= float(dire_probability) <= 1.0
+        or not math.isclose(
+            float(radiant_probability) + float(dire_probability),
+            1.0,
+            rel_tol=0.0,
+            abs_tol=0.01,
+        )
     ):
         return {
             **base,
