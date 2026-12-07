@@ -606,17 +606,19 @@ def build_series_examples(series_rows, observations):
         observation = observation_by_match.get(str(series.get("first_match_id")))
         if not observation:
             skipped["FIRST_MAP_DETAILS_NOT_COLLECTED"] += 1
-            continue
-        features, reason = _build_features_for_series(
-            series, observation, player_history, roster_history
-        )
-        if reason:
-            skipped[reason] += 1
-        elif features:
-            examples.append(features)
+        else:
+            features, reason = _build_features_for_series(
+                series, observation, player_history, roster_history
+            )
+            if reason:
+                skipped[reason] += 1
+            elif features:
+                examples.append(features)
 
-        # Only after feature generation may the current series enter future history.
-        for map_observation in by_series.get(series["series_key"], []):
+        # Any observed map in this series can improve future player history.
+        # It is added only after the current series' feature row has been built.
+        series_observations = by_series.get(series["series_key"], [])
+        for map_observation in series_observations:
             if int(map_observation.get("start_time") or 0) >= int(series["start_time"]):
                 for player in map_observation.get("players") or []:
                     account_id = player.get("account_id")
@@ -625,16 +627,17 @@ def build_series_examples(series_rows, observations):
                             **player,
                             "start_time": int(map_observation["start_time"]),
                         })
-        current_players = observation.get("players") or []
-        by_team = defaultdict(list)
-        for player in current_players:
-            by_team[player.get("team_name")].append(player.get("account_id"))
-        for team_name, account_ids in by_team.items():
-            if team_name:
-                roster_history[team_name.casefold()].append({
-                    "start_time": int(series["start_time"]),
-                    "account_ids": sorted(set(str(value) for value in account_ids if value)),
-                })
+        if observation:
+            current_players = observation.get("players") or []
+            by_team = defaultdict(list)
+            for player in current_players:
+                by_team[player.get("team_name")].append(player.get("account_id"))
+            for team_name, account_ids in by_team.items():
+                if team_name:
+                    roster_history[team_name.casefold()].append({
+                        "start_time": int(series["start_time"]),
+                        "account_ids": sorted(set(str(value) for value in account_ids if value)),
+                    })
 
     return examples, dict(skipped)
 
