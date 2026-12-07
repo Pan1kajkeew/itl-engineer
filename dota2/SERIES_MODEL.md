@@ -34,6 +34,21 @@ For each candidate series, only observations with timestamps earlier than its st
 
 This lets the model compare, for example, a player who historically performed as position 1 but has recently been fielded in position 5, while also measuring whether that role transition coincided with changes in personal output and team results.
 
+## Roster evidence and data-quality diagnostics
+
+Every newly normalized player observation carries field-level provenance for the player ID, display name, direct position, rank tier, exact numeric MMR (when supplied), and available match statistics. The map observation records the OpenDota match-detail endpoint pattern and the collector fetch timestamp. The fetch timestamp is not presented as an upstream provider update time; OpenDota match details do not expose a reliable update timestamp in this pipeline.
+
+Each series-model report includes a `roster_data_quality` diagnostic with:
+- map-observation and duplicate-map-ID counts;
+- player-ID coverage and the number of complete 5-versus-5 lineups;
+- first-map lineup coverage for candidate series;
+- direct, inferred, and unknown role evidence separately;
+- exact numeric MMR and `rank_tier` coverage as separate measures;
+- per-field source attribution and player-stat coverage;
+- missing/invalid timestamps and legacy observations without field-level provenance.
+
+Older records are not retrospectively assigned field-level source claims. They remain visible as legacy/unattributed observations until they are naturally refreshed from the source. These diagnostics do not silently change the training sample, calibrate a model, or override the existing release gates.
+
 ## MMR and role semantics
 
 `rank_tier` is a medal/rank proxy, not numeric MMR. It is never converted into invented MMR. Missing exact MMR remains null and has a separate coverage indicator. The OpenDota rank history endpoint reports timestamped rank-tier/medal changes, not a continuous numeric MMR history.
