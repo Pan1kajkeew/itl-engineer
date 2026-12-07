@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from dota2.map_forecast import build_confirmed_live_map_baselines
+from dota2.map_forecast import (
+    audit_completed_map,
+    build_confirmed_live_map_baselines,
+)
+from dota2.store import Store
 
 
 def _model_report():
@@ -41,6 +48,7 @@ def _live_game(**overrides):
         "freshness": "FRESH",
         "signal_eligible": True,
         "data_age_seconds": 12,
+        "captured_at_utc": "2026-12-07T10:00:00+00:00",
         "game_time_seconds": 1800,
         "radiant_score": 15,
         "dire_score": 12,
@@ -114,6 +122,104 @@ class MapForecastTests(unittest.TestCase):
         rows = build_confirmed_live_map_baselines([_live_game()], report)
         self.assertEqual(rows[0]["status"], "WAIT_INSUFFICIENT_TEAM_HISTORY")
         self.assertIsNone(rows[0]["probability"])
+
+
+    def test_map_audit_scores_only_the_archived_probability_for_same_sides(self):
+        forecast = {
+            "match_id": "900001",
+            "status": "CALIBRATED",
+            "observed_at_utc": "2026-12-07T10:00:00+00:00",
+            "trained_at_utc": "2026-12-06T23:07:19+00:00",
+            "forecast_type": "PREMATCH_TEAM_FORM_BASELINE_FOR_CONFIRMED_LIVE_MAP",
+            "radiant_team": "Team Yandex",
+            "dire_team": "Team Liquid",
+            "radiant_win_probability": 0.7,
+            "dire_win_probability": 0.3,
+        }
+        result = {
+            "map_id": "900001",
+            "radiant_team": "Team Yandex",
+            "dire_team": "Team Liquid",
+            "radiant_win": True,
+            "map_winner": "Team Yandex",
+        }
+        audit = audit_completed_map(result, forecast)
+        self.assertEqual(audit["status"], "AUDITABLE")
+        self.assertTrue(audit["correct"])
+        self.assertAlmostEqual(audit["brier_score"], 0.09)
+        self.assertAlmostEqual(audit["log_loss"], -__import__("math").log(0.7), places=7)
+
+    def test_map_audit_blocks_same_id_when_radiant_dire_sides_differ(self):
+        forecast = {
+            "status": "CALIBRATED",
+            "radiant_team": "Team Yandex",
+            "dire_team": "Team Liquid",
+            "radiant_win_probability": 0.7,
+            "dire_win_probability": 0.3,
+        }
+        result = {
+            "map_id": "900001",
+            "radiant_team": "Team Liquid",
+            "dire_team": "Team Yandex",
+            "radiant_win": True,
+            "map_winner": "Team Liquid",
+        }
+        audit = audit_completed_map(result, forecast)
+        self.assertEqual(audit["status"], "FORECAST_IDENTITY_MISMATCH")
+        self.assertFalse(audit["accuracy_scored"])
+
+    def test_map_audit_distinguishes_no_archive_and_withheld_forecast(self):
+        result = {
+            "map_id": "900001",
+            "radiant_team": "Team Yandex",
+            "dire_team": "Team Liquid",
+            "radiant_win": True,
+        }
+        self.assertEqual(
+            audit_completed_map(result, None)["status"],
+            "NO_ARCHIVED_FORECAST",
+        )
+        withheld = audit_completed_map(result, {
+            "status": "WAIT_MODEL_NOT_CALIBRATED",
+            "radiant_team": "Team Yandex",
+            "dire_team": "Team Liquid",
+        })
+        self.assertEqual(withheld["status"], "FORECAST_WITHHELD")
+        self.assertFalse(withheld["accuracy_scored"])
+
+    def test_store_replaces_wait_with_first_calibrated_forecast_and_keeps_it_immutable(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"DATA_DIR": tmp}):
+            store = Store()
+            waiting = {
+                "match_id": "900001",
+                "status": "WAIT_MODEL_NOT_CALIBRATED",
+                "observed_at_utc": "2026-12-07T09:00:00+00:00",
+            }
+            calibrated = {
+                "match_id": "900001",
+                "status": "CALIBRATED",
+                "observed_at_utc": "2026-12-07T09:05:00+00:00",
+                "radiant_team": "Team Yandex",
+                "dire_team": "Team Liquid",
+                "radiant_win_probability": 0.7,
+                "dire_win_probability": 0.3,
+            }
+            corrected_later = dict(calibrated, radiant_win_probability=0.9, dire_win_probability=0.1)
+            store.save_map_forecasts([waiting])
+            store.save_map_forecasts([calibrated])
+            store.save_map_forecasts([corrected_later])
+            saved = store.get_map_forecast("900001")
+            self.assertEqual(saved["observed_at_utc"], calibrated["observed_at_utc"])
+            self.assertEqual(saved["radiant_win_probability"], 0.7)
+
+    def test_map_forecast_captures_observation_time(self):
+        rows = build_confirmed_live_map_baselines(
+            [_live_game()],
+            _model_report(),
+            stale_after=60,
+        )
+        self.assertEqual(rows[0]["observed_at_utc"], "2026-12-07T10:00:00+00:00")
+        self.assertEqual(rows[0]["game_time_seconds"], 1800)
 
 
 if __name__ == "__main__":
