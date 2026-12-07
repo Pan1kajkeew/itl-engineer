@@ -14,6 +14,7 @@ from .live import tracked_live_games
 from .live_engine import assess_live_game, MAX_CONFIRMATION_GAP_SECONDS
 from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
+from .map_forecast import audit_completed_map, format_map_audit_caption
 from .access import authorized_chat_ids
 
 DEFAULT_INTERVAL = 30
@@ -239,6 +240,8 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
         if store.event_was_sent(event_key):
             delivered_ids.append(map_id)
             continue
+        archived_forecast = store.get_map_forecast(map_id)
+        forecast_audit = audit_completed_map(row, archived_forecast)
         payload = {
             "schema_version": 1,
             "report_type": "DOTA2_POSTMATCH_MAP_RESULT",
@@ -255,7 +258,8 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             "league": row.get("league_name"),
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
-            "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
+            "game_forecast_audit": forecast_audit.get("status"),
+            "forecast_audit": forecast_audit,
             "decision": "NOT_APPLICABLE",
         }
         output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "maps"
@@ -267,8 +271,7 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
             f"⚔️ {' — '.join(row.get('teams') or [])}\n"
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
-            "Аудит прогноза возможен только при наличии сохранённой исходной оценки.\n"
-            "Это post-match факт; прогноз на эту карту задним числом не формировался"
+            f"{format_map_audit_caption(forecast_audit)}"
         )
         delivered = False
         for chat_id in _delivery_chats(chat_ids):
