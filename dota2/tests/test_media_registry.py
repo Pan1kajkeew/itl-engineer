@@ -205,7 +205,7 @@ class MediaRegistryTests(unittest.TestCase):
         self.assertEqual(betboom["players"], [])
         self.assertEqual(len(betboom["legacy_players"]), 5)
         self.assertEqual(betboom["related_current_stack"]["name"], "DO KONCA")
-        self.assertEqual(sum(bool(team.get("banner")) for team in payload["teams"]), 4)
+        self.assertEqual(sum(bool(team.get("banner")) for team in payload["teams"]), 9)
 
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
