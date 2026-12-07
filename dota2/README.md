@@ -249,3 +249,12 @@ The trained map model remains one pooled model over the professional-match unive
 Platt L2 selection uses an expanded grid down to an unregularized candidate. Expanding chronological cross-validation selects the lowest pooled out-of-fold Log Loss; stronger shrinkage is preferred only when candidates are within 1e-6 Log Loss, not a broad 0.001 tolerance. The final holdout is not involved in penalty selection.
 
 The dedicated historical-calibration workflow has a 240-minute timeout and a 5,000-page hard ceiling. The five-minute live collector does not perform historical backfills: long-running pagination and model fitting are isolated in the dedicated workflow so they cannot interrupt live polling.
+
+
+## Историческая модель победителя серии
+
+Отдельный контур исторической модели BO3/BO5 описан в [SERIES_MODEL.md](SERIES_MODEL.md). Он загружает состав первой карты каждой завершённой серии по явному series ID, собирает историю игроков, ранговые снимки, роли/позиции, наблюдаемые переходы между командами, стабильность пятёрки и сыгранность. Дополнительный backfill ограничен четырьмя деталями карты за цикл GitHub Actions; уже загруженные данные хранятся в зашифрованном runtime artifact.
+
+Текущая модель не приравнивает rank_tier к MMR. Точное значение MMR используется только при наличии явно возвращённого числового поля и достоверного времени наблюдения. Позиции, выведенные из lane/GPM, помечаются как inferred и отделяются от прямых position-полей. Неизвестные значения остаются неизвестными.
+
+Одна completed series = один обучающий пример. Статистика первой карты не попадает в признаки той же серии: она становится историей игрока только для последующих серий. Численные вероятности победителя серии блокируются до прохождения хронологической калибровки и контрольных метрик. Букмекерские данные не используются.
