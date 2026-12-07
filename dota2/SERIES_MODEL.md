@@ -8,7 +8,7 @@ This is a separate series-level model. A BO3/BO5 is one training observation, ne
 
 The pipeline reads the existing historical OpenDota `/proMatches` archive. It selects completed BO3/BO5 series from the last 1,095 days, then incrementally requests `/matches/{match_id}` details for maps in each series. It reuses any relevant details already fetched by the main collector and makes at most four additional detail requests per five-minute collector cycle by default. Failed or unparseable map details are persisted with exponential retry backoff, so one unavailable old match cannot consume every subsequent collection slot.
 
-Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features.
+Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features. The first chronological series with no earlier player observations is counted as a normal history warm-up (`NO_PRIOR_PLAYER_HISTORY_WARMUP`), separately from later candidates that have some but insufficient prior player history (`INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY`).
 
 The encrypted Actions runtime artifact persists:
 
