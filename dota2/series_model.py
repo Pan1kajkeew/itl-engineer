@@ -666,6 +666,7 @@ def _fit_series_model(examples, now=None, history_complete=True):
             "total_series": MIN_SERIES_SAMPLES,
             "calibration_series": MIN_CALIBRATION_SAMPLES,
             "test_series": MIN_TEST_SAMPLES,
+            "minimum_platt_temporal_cv_folds": MIN_PLATT_CV_FOLDS,
         },
         "history_complete": bool(history_complete),
         "model_status": "COLLECTING_PLAYER_HISTORY",
