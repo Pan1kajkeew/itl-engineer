@@ -7,9 +7,14 @@
     "ranking_snapshot_date": "2026-12-01",
     "ranking_method": "Rolling 12-month tournament results; December 2026 monthly snapshot",
     "roster_checked_at_utc": "2026-12-08T00:00:00Z",
-    "media_collection_status": "PARTIALLY_VERIFIED",
+    "media_collection_status": "PLAYER_PORTRAITS_COMPLETE_TEAM_BANNERS_PARTIAL",
     "image_policy": "One player_id per person; photos are unique by canonical HTTPS URL. Unverified photos are not displayed.",
-    "important_note": "Ranking position is based on historical rolling tournament results. It does not imply that the Dota 2 division or listed roster remains active."
+    "important_note": "Ranking position is based on historical rolling tournament results. It does not imply that the Dota 2 division or listed roster remains active.",
+    "portrait_count": 47,
+    "unique_player_records": 47,
+    "team_logo_count": 10,
+    "team_banner_count": 4,
+    "banner_collection_note": "Four team banners/season photos have sourced records. Other six remain pending where a current or correctly labelled historical image could not be confirmed."
   },
   "teams": [
     {
@@ -531,7 +536,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://www.offstage.ru/img/53e652f3c6073dea8f7f82729.jpg",
+        "source_url": "https://www.offstage.ru/dota2/news/team-spirit-aurora-gaming-chempion-fissure-universe-episode-8",
+        "source_name": "Offstage team report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "CURRENT_SEASON_TEAM_PHOTO",
+        "note": "Aurora Gaming winning-lineup image from FISSURE Universe Episode 8; season photo, not an official social-cover file."
+      },
       "players": [
         {
           "player_id": "player:skiter",
@@ -677,7 +690,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
         },
         {
           "player_id": "player:pure",
@@ -699,7 +715,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
         },
         {
           "player_id": "player:bzm",
@@ -721,7 +740,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
         },
         {
           "player_id": "player:ari",
@@ -743,7 +765,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
         },
         {
           "player_id": "player:whitemon",
@@ -765,7 +790,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
         }
       ],
       "status_note": "Dota 2 division exited on 2026-06-01; its five-player lineup transferred to 1w Team. These are historical Tundra profiles, not an active Tundra roster.",
@@ -783,7 +811,7 @@
       "team_status": "PAUSED",
       "roster_as_of": "2026-12-08",
       "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
-      "roster_source_url": "https://liquipedia.net/dota2/BetBoom",
+      "roster_source_url": "https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus",
       "logo": {
         "url": "https://sqady.com/c/betboom-team.png",
         "source_url": "https://liquipedia.net/dota2/BetBoom_Team",
@@ -791,8 +819,19 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
-      "players": [
+      "banner": {
+        "url": "https://game-tournaments.com/media/news/n78361.jpeg",
+        "source_url": "https://game-tournaments.com/dota-2/news/78361",
+        "source_name": "Game-Tournaments event report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_LAST_ROSTER",
+        "note": "BetBoom roster photo from The International 2026; historical image because the Dota 2 division went on hiatus on 2026-11-02."
+      },
+      "players": [],
+      "status_note": "Dota 2 division placed on hiatus on 2026-11-02 and moved its five-player roster to inactive status. Kiritych, MieRo, Save- and Kataomi later formed the independent DO KONCA stack with kiyotaka; swedenstrong was replaced and no subsequent team is confirmed here.",
+      "status_source_url": "https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus",
+      "legacy_players": [
         {
           "player_id": "player:kiritych",
           "nickname": "Kiritych~",
@@ -804,7 +843,7 @@
           },
           "position": "CARRY",
           "profile_url": "https://liquipedia.net/dota2/Kiritych",
-          "roster_status": "INACTIVE",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
           "inactive_at": "2026-11-02",
           "photo": {
             "url": "https://cdn.akamai.steamstatic.com/apps/dota2/players/172099728.png",
@@ -812,7 +851,10 @@
             "source_name": "STRATZ Dota 2 player profile / Valve player portrait",
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED"
-          }
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
         },
         {
           "player_id": "player:save",
@@ -825,7 +867,7 @@
           },
           "position": "MID",
           "profile_url": "https://liquipedia.net/dota2/Save-",
-          "roster_status": "INACTIVE",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
           "inactive_at": "2026-11-02",
           "photo": {
             "url": "https://game-tournaments.com/media/news/n73094.jpeg",
@@ -834,7 +876,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
         },
         {
           "player_id": "player:miero",
@@ -847,7 +892,7 @@
           },
           "position": "OFFLANE",
           "profile_url": "https://liquipedia.net/dota2/MieRo",
-          "roster_status": "INACTIVE",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
           "inactive_at": "2026-11-02",
           "photo": {
             "url": "https://liquipedia.net/commons/images/5/50/MieRo_2023_9Pandas.jpg",
@@ -856,7 +901,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
         },
         {
           "player_id": "player:swedenstrong",
@@ -869,7 +917,7 @@
           },
           "position": "SOFT_SUPPORT",
           "profile_url": "https://liquipedia.net/dota2/Swedenstrong",
-          "roster_status": "INACTIVE",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
           "inactive_at": "2026-11-02",
           "photo": {
             "url": "https://escorenews.com/media/logo/p64352.png",
@@ -878,7 +926,10 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": null,
+          "current_team_status": "NOT_CONFIRMED",
+          "membership_note": "Replaced by kiyotaka in the DO KONCA lineup; no subsequent team confirmed in the sources checked."
         },
         {
           "player_id": "player:kataomi",
@@ -891,7 +942,7 @@
           },
           "position": "HARD_SUPPORT",
           "profile_url": "https://liquipedia.net/dota2/Kataomi",
-          "roster_status": "INACTIVE",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
           "inactive_at": "2026-11-02",
           "photo": {
             "url": "https://escorenews.com/media/logo/p44135.png",
@@ -900,11 +951,24 @@
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED",
             "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
-          }
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
         }
       ],
-      "status_note": "Dota 2 division placed on hiatus on 2026-11-02; five players transferred to the inactive roster.",
-      "status_source_url": "https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus"
+      "related_current_stack": {
+        "name": "DO KONCA",
+        "created_at": "2026-11-06",
+        "current_roster": [
+          "Kiritych~",
+          "kiyotaka",
+          "MieRo",
+          "Save-",
+          "Kataomi`"
+        ],
+        "source_url": "https://liquipedia.net/dota2/DO_KONCA"
+      }
     },
     {
       "team_id": "natus-vincere",
@@ -926,7 +990,15 @@
         "verified_at_utc": "2026-12-08T00:00:00Z",
         "verification_status": "VERIFIED"
       },
-      "banner": null,
+      "banner": {
+        "url": "https://img.navi.gg/publications/2026/09/publications-12084/preview/64117/Site_548x400-%285%29.png",
+        "source_url": "https://navi.gg/en/tournaments/blast-slam-ix",
+        "source_name": "Natus Vincere official website",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "CURRENT_SEASON_TEAM_PHOTO",
+        "note": "NAVI lineup photo from the official BLAST Slam IX tournament page, September 2026."
+      },
       "players": [
         {
           "player_id": "player:gotthejuice",
@@ -1213,7 +1285,9 @@
             "source_name": "Liquipedia player profile",
             "verified_at_utc": "2026-12-08T00:00:00Z",
             "verification_status": "VERIFIED"
-          }
+          },
+          "current_team_name": "LGD Gaming",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08"
         }
       ],
       "former_roster_player_ids": [
