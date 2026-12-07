@@ -1331,8 +1331,21 @@ def run_initial_backfill(
         "team_limit": int(team_limit),
         "history_complete": bool(collected.get("history_complete")),
         "history_stop_reason": collected.get("stop_reason"),
+        "history_mode": "PROVIDER_EXHAUSTION" if warmup_start_ts == 0 else "BOUNDED_DATE_WINDOW",
+        "earliest_match_utc": (
+            datetime.fromtimestamp(collected["matches"][0]["start_time"], timezone.utc).isoformat()
+            if collected.get("matches") else None
+        ),
+        "latest_match_utc": (
+            datetime.fromtimestamp(collected["matches"][-1]["start_time"], timezone.utc).isoformat()
+            if collected.get("matches") else None
+        ),
+        "history_span_days": round(
+            (collected["matches"][-1]["start_time"] - collected["matches"][0]["start_time"]) / 86400,
+            2,
+        ) if len(collected.get("matches") or []) >= 2 else 0.0,
         "training_start_utc": training_start.isoformat(),
-        "warmup_start_utc": warmup_start.isoformat(),
+        "warmup_start_utc": datetime.fromtimestamp(warmup_start_ts, timezone.utc).isoformat(),
     }
     dataset = {
         "schema_version": 2,
