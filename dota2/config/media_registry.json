@@ -1,0 +1,1344 @@
+{
+  "schema_version": 1,
+  "catalog": {
+    "title": "Dota 2 Top 10 Team and Player Media",
+    "ranking_source": "E-Rankings Dota 2 Team World Ranking",
+    "ranking_source_url": "https://www.e-rankings.com/dota-2/ranking/teams/",
+    "ranking_snapshot_date": "2026-12-01",
+    "ranking_method": "Rolling 12-month tournament results; December 2026 monthly snapshot",
+    "roster_checked_at_utc": "2026-12-08T00:00:00Z",
+    "media_collection_status": "PLAYER_PORTRAITS_COMPLETE_TEAM_BANNERS_PARTIAL",
+    "image_policy": "One player_id per person; photos are unique by canonical HTTPS URL. Unverified photos are not displayed.",
+    "important_note": "Ranking position is based on historical rolling tournament results. It does not imply that the Dota 2 division or listed roster remains active.",
+    "portrait_count": 47,
+    "unique_player_records": 47,
+    "team_logo_count": 10,
+    "team_banner_count": 9,
+    "banner_collection_note": "Nine sourced team banner/season-photo assets are recorded. Six are current-season/event or brand artwork; historical roster images are explicitly labelled. Xtreme Gaming banner remains pending where a reliable individual team-cover image could not be confirmed."
+  },
+  "teams": [
+    {
+      "team_id": "team-yandex",
+      "rank": 1,
+      "name": "Team Yandex",
+      "ranking_points": 62319,
+      "aliases": [
+        "Yandex"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://sqady.com/dota2/teams/team-yandex/",
+      "logo": {
+        "url": "https://sqady.com/c/team-yandex.png",
+        "source_url": "https://sqady.com/dota2/teams/team-yandex/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://esportsinsider.com/wp-content/uploads/2026/01/The-Best-Dota-2-Teams-in-2026-Team-Yandex-large.jpg",
+        "source_url": "https://esportsinsider.com/dota-2-power-rankings-2026",
+        "source_name": "Esports Insider editorial artwork",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "EDITORIAL_BRAND_ART_2026_JAN",
+        "note": "Editorial Team Yandex artwork from January 2026; it predates the ATF roster change and is not an official team cover."
+      },
+      "players": [
+        {
+          "player_id": "player:watson",
+          "nickname": "watson",
+          "real_name": {
+            "first_name": "Alimzhan",
+            "last_name": "Islambekov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://ggscore.com/en/dota-2/player/drwatson"
+          },
+          "position": "CARRY",
+          "profile_url": "https://ggscore.com/en/dota-2/player/drwatson",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://ggscore.com/media/logo/p39152.png",
+            "source_url": "https://ggscore.com/en/dota-2/player/drwatson",
+            "source_name": "GosuGamer/GGScore player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:chira-junior",
+          "nickname": "CHIRA_JUNIOR",
+          "real_name": {
+            "first_name": "Ilya",
+            "last_name": "Chirtsov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://www.cybersport.ru/players/dota-2/chira-junior"
+          },
+          "position": "MID",
+          "profile_url": "https://www.cybersport.ru/players/dota-2/chira-junior",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://images.cybersport.ru/images/as-is/plain/62/62fead82-cac8-4c2f-b99d-6cbbc95fc396.png",
+            "source_url": "https://www.cybersport.ru/players/dota-2/chira-junior",
+            "source_name": "Cybersport player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:atf",
+          "nickname": "ATF",
+          "real_name": {
+            "first_name": "Ammar",
+            "last_name": "Al-Assaf",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/183719386-atf"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://stratz.com/players/183719386-atf",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/183719386.png",
+            "source_url": "https://stratz.com/players/183719386-atf",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:saksa",
+          "nickname": "Saksa",
+          "real_name": {
+            "first_name": "Martin",
+            "last_name": "Sazdov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Saksa"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Saksa",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://escorenews.com/media/logo/p7156.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/saksa",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          }
+        },
+        {
+          "player_id": "player:malady",
+          "nickname": "Malady",
+          "real_name": {
+            "first_name": "Arman",
+            "last_name": "Orazbayev",
+            "verification_status": "VERIFIED",
+            "source_url": "https://www.cybersport.ru/players/dota-2/malady"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://www.cybersport.ru/players/dota-2/malady",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://images.cybersport.ru/images/og-jpg/plain/fe/fecd8130-66d9-4320-8c78-c68246f7a1ce.jpg",
+            "source_url": "https://www.cybersport.ru/tags/dota-2/malady-posovetoval-luchshikh-sapportov-v-patche-7-41c-dlya-podnyatiya-mmr",
+            "source_name": "Cybersport player article",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "parivision",
+      "rank": 2,
+      "name": "PARIVISION",
+      "ranking_points": 40703,
+      "aliases": [
+        "PARI"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://istlesports.com/dota2/teams/parivision/",
+      "logo": {
+        "url": "https://sqady.com/c/parivision.png",
+        "source_url": "https://sqady.com/dota2/teams/parivision/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://parivision.gg/upload/iblock/3bd/8i1kbly339bzpq9y881w995ay1rm3ual.jpg",
+        "source_url": "https://parivision.gg/",
+        "source_name": "PARIVISION official website",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "players": [
+        {
+          "player_id": "player:satanic",
+          "nickname": "Satanic",
+          "real_name": {
+            "first_name": "Alan",
+            "last_name": "Gallyamov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://sqady.com/players/satanic/"
+          },
+          "position": "CARRY",
+          "profile_url": "https://sqady.com/players/satanic/",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://sqady.com/players/satanic.png",
+            "source_url": "https://sqady.com/players/satanic/",
+            "source_name": "Sqady player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:noone",
+          "nickname": "No[o]ne-",
+          "real_name": {
+            "first_name": "Volodymyr",
+            "last_name": "Minenko",
+            "verification_status": "VERIFIED",
+            "source_url": "https://www.cybersport.ru/players/dota-2/no-o-ne8135"
+          },
+          "position": "MID",
+          "profile_url": "https://www.cybersport.ru/players/dota-2/no-o-ne8135",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://images.cybersport.ru/images/as-is/plain/23/23f1c690-d323-4e1d-beb6-e393bab598c9.png",
+            "source_url": "https://www.cybersport.ru/players/dota-2/no-o-ne8135",
+            "source_name": "Cybersport player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:noticed",
+          "nickname": "Noticed",
+          "real_name": {
+            "first_name": "Evgeniy",
+            "last_name": "Ignatenko",
+            "verification_status": "VERIFIED",
+            "source_url": "https://cyberscore.live/players/5865/"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://cyberscore.live/players/5865/",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://media.cyberscore.live/static/players/2023/4/c2422b7b-a223-4024-830e-55c5118911d0.png",
+            "source_url": "https://cyberscore.live/players/5865/",
+            "source_name": "CyberScore player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:9class",
+          "nickname": "9Class",
+          "real_name": {
+            "first_name": "Edgar",
+            "last_name": "Naltakian",
+            "verification_status": "VERIFIED",
+            "source_url": "https://www.cybersport.ru/players/dota-2/9class"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://www.cybersport.ru/players/dota-2/9class",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://images.cybersport.ru/images/as-is/plain/6f/6f869b85-f291-49a9-9d10-ac2d380507e4.png",
+            "source_url": "https://www.cybersport.ru/players/dota-2/9class",
+            "source_name": "Cybersport player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:dukalis",
+          "nickname": "Dukalis",
+          "real_name": {
+            "first_name": "Andrey",
+            "last_name": "Kuropatkin",
+            "verification_status": "VERIFIED",
+            "source_url": "https://www.cybersport.ru/players/dota-2/dukalis"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://www.cybersport.ru/players/dota-2/dukalis",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://images.cybersport.ru/images/as-is/plain/9d/9d75a37c-51d5-4905-a669-16e12a645a64.png",
+            "source_url": "https://www.cybersport.ru/players/dota-2/dukalis",
+            "source_name": "Cybersport player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "team-spirit",
+      "rank": 3,
+      "name": "Team Spirit",
+      "ranking_points": 34983,
+      "aliases": [
+        "TSpirit"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://sqady.com/dota2/teams/team-spirit/",
+      "logo": {
+        "url": "https://sqady.com/c/team-spirit.png",
+        "source_url": "https://sqady.com/dota2/teams/team-spirit/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://www.strafe.com/_next/image/?q=50&url=https%3A%2F%2Fstrafe-uploads-prod.s3.us-east-1.amazonaws.com%2Fteam_spirit_ti_2026_cover_ec9bf3ddd0.jpg&w=3840",
+        "source_url": "https://www.strafe.com/news/read/this-is-how-team-spirit-won-the-international-2026/",
+        "source_name": "Strafe TI 2026 team feature",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_TI_2026_TEAM_PHOTO",
+        "note": "Team Spirit's TI 2026 championship-stage photo; retained as a historic team image."
+      },
+      "players": [
+        {
+          "player_id": "player:yatoro",
+          "nickname": "Yatoro",
+          "real_name": {
+            "first_name": "Illya",
+            "last_name": "Mulyarchuk",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/321580662-yatoro"
+          },
+          "position": "CARRY",
+          "profile_url": "https://stratz.com/players/321580662-yatoro",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/321580662.png",
+            "source_url": "https://stratz.com/players/321580662-yatoro",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:larl",
+          "nickname": "Larl",
+          "real_name": {
+            "first_name": "Denis",
+            "last_name": "Sigitov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/106305042-larl"
+          },
+          "position": "MID",
+          "profile_url": "https://stratz.com/players/106305042-larl",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/106305042.png",
+            "source_url": "https://stratz.com/players/106305042-larl",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:batyuk",
+          "nickname": "Batyuk",
+          "real_name": {
+            "first_name": "Bohdan",
+            "last_name": "Batiuk",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Batyuk"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://liquipedia.net/dota2/Batyuk",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://media.cyberscore.live/static/posts/2026/4/6c1b1cbc-9807-41bd-9a85-b7af272d1af8.webp",
+            "source_url": "https://cyberscore.live/news/batyuk-will-temporarily-replace-collapse-on-team-spirit/",
+            "source_name": "CyberScore player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          }
+        },
+        {
+          "player_id": "player:not-me",
+          "nickname": "not me",
+          "real_name": {
+            "first_name": "Alexey",
+            "last_name": "Kosmynin",
+            "verification_status": "VERIFIED",
+            "source_url": "https://www.offstage.ru/dota2/news/not-me-o-prichine-pobedy-na-the-international-2026-yatoro-bog-vot-i-vsyo"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://www.offstage.ru/dota2/news/not-me-o-prichine-pobedy-na-the-international-2026-yatoro-bog-vot-i-vsyo",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://offstage-wordpress-media-prod.storage.yandexcloud.net/article-media/130083/4b21b0799871ca3214c0391a2e7ad6b7d786a67c29806108d5f2ce43abfe7bd6/dcbd1a258ccb59b9b7d89c59e-e1786984488678.jpg.webp",
+            "source_url": "https://www.offstage.ru/dota2/news/not-me-o-prichine-pobedy-na-the-international-2026-yatoro-bog-vot-i-vsyo",
+            "source_name": "Offstage player interview",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:rue",
+          "nickname": "rue",
+          "real_name": {
+            "first_name": "Alexandr",
+            "last_name": "Filin",
+            "verification_status": "VERIFIED",
+            "source_url": "https://game-tournaments.com/dota-2/news/63447"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://game-tournaments.com/dota-2/news/63447",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://game-tournaments.com/media/news/n63447.jpeg",
+            "source_url": "https://game-tournaments.com/dota-2/news/63447",
+            "source_name": "Game-Tournaments player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "team-liquid",
+      "rank": 4,
+      "name": "Team Liquid",
+      "ranking_points": 33990,
+      "aliases": [
+        "Liquid"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://istlesports.com/dota2/rosters/",
+      "logo": {
+        "url": "https://sqady.com/c/team-liquid.png",
+        "source_url": "https://sqady.com/dota2/teams/team-liquid/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://www.offstage.ru/img/a89007083cdc6c4391073272c-e1787299260350.jpg.webp",
+        "source_url": "https://www.offstage.ru/dota2/news/blitz-prokommentiroval-vylet-team-liquid-s-the-international-2026",
+        "source_name": "Offstage TI 2026 team report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_TI_2026_LINEUP",
+        "note": "Team Liquid stage image from TI 2026; it predates the later Malr1ne/Wisper roster update and is labelled historical."
+      },
+      "players": [
+        {
+          "player_id": "player:micke",
+          "nickname": "miCKe",
+          "real_name": {
+            "first_name": "Michael",
+            "last_name": "Vu",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/152962063-micke"
+          },
+          "position": "CARRY",
+          "profile_url": "https://stratz.com/players/152962063-micke",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/152962063.png",
+            "source_url": "https://stratz.com/players/152962063-micke",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:malr1ne",
+          "nickname": "Malr1ne",
+          "real_name": {
+            "first_name": "Stanislav",
+            "last_name": "Potorak",
+            "verification_status": "VERIFIED",
+            "source_url": "https://game-tournaments.com/en/dota-2/player/malr1ne"
+          },
+          "position": "MID",
+          "profile_url": "https://game-tournaments.com/en/dota-2/player/malr1ne",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://game-tournaments.com/media/logo/p73481.png",
+            "source_url": "https://game-tournaments.com/en/dota-2/player/malr1ne",
+            "source_name": "Game-Tournaments player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:wisper",
+          "nickname": "Wisper",
+          "real_name": {
+            "first_name": "Adrián",
+            "last_name": "Céspedes Dobles",
+            "verification_status": "VERIFIED",
+            "source_url": "https://escorenews.com/en/dota-2/player/wisper"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://escorenews.com/en/dota-2/player/wisper",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://escorenews.com/media/logo/p22864.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/wisper",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:boxi",
+          "nickname": "Boxi",
+          "real_name": {
+            "first_name": "Samuel",
+            "last_name": "Svahn",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/77490514-boxi"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://stratz.com/players/77490514-boxi",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/77490514.png",
+            "source_url": "https://stratz.com/players/77490514-boxi",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:tofu",
+          "nickname": "tOfu",
+          "real_name": {
+            "first_name": "Erik",
+            "last_name": "Engel",
+            "verification_status": "VERIFIED",
+            "source_url": "https://getesports.net/en/player/tofu-erik-engel/"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://getesports.net/en/player/tofu-erik-engel/",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://img.getesports.net/media/logo/p51693.png",
+            "source_url": "https://getesports.net/en/player/tofu-erik-engel/",
+            "source_name": "GetEsports player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "aurora-gaming",
+      "rank": 5,
+      "name": "Aurora Gaming",
+      "ranking_points": 29980,
+      "aliases": [
+        "Aurora"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://sqady.com/dota2/teams/aurora-gaming/",
+      "logo": {
+        "url": "https://sqady.com/c/aurora-gaming.png",
+        "source_url": "https://sqady.com/dota2/teams/aurora-gaming/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://www.offstage.ru/img/53e652f3c6073dea8f7f82729.jpg",
+        "source_url": "https://www.offstage.ru/dota2/news/team-spirit-aurora-gaming-chempion-fissure-universe-episode-8",
+        "source_name": "Offstage team report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "CURRENT_SEASON_TEAM_PHOTO",
+        "note": "Aurora Gaming winning-lineup image from FISSURE Universe Episode 8; season photo, not an official social-cover file."
+      },
+      "players": [
+        {
+          "player_id": "player:skiter",
+          "nickname": "skiter",
+          "real_name": {
+            "first_name": "Oliver",
+            "last_name": "Lepko",
+            "verification_status": "VERIFIED",
+            "source_url": "https://esport.vision/ru/news/skiter-novyi-kerri-aurora-gaming"
+          },
+          "position": "CARRY",
+          "profile_url": "https://esport.vision/ru/news/skiter-novyi-kerri-aurora-gaming",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://esport.vision/news-media/2026-09/969189140fa71701.webp",
+            "source_url": "https://esport.vision/ru/news/skiter-novyi-kerri-aurora-gaming",
+            "source_name": "Esport Vision player announcement",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:mikoto",
+          "nickname": "Mikoto",
+          "real_name": {
+            "first_name": "Rafli",
+            "last_name": "Fathur Rahman",
+            "verification_status": "VERIFIED",
+            "source_url": "https://cyberscore.live/en/news/mikoto-has-officially-joined-aurora-gaming/"
+          },
+          "position": "MID",
+          "profile_url": "https://cyberscore.live/en/news/mikoto-has-officially-joined-aurora-gaming/",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://media.cyberscore.live/static/posts/2025/10/9d36eea2-d32f-404b-8cc2-2f4ce644709a.webp",
+            "source_url": "https://cyberscore.live/en/news/mikoto-has-officially-joined-aurora-gaming/",
+            "source_name": "CyberScore signing announcement",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:ws",
+          "nickname": "Ws",
+          "real_name": {
+            "first_name": "Chung",
+            "last_name": "Wei Shen",
+            "verification_status": "VERIFIED",
+            "source_url": "https://ggscore.com/en/dota-2/player/ws"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://ggscore.com/en/dota-2/player/ws",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://ggscore.com/media/logo/p37403.png",
+            "source_url": "https://ggscore.com/en/dota-2/player/ws",
+            "source_name": "GGScore player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:mira",
+          "nickname": "Mira",
+          "real_name": {
+            "first_name": "Myroslav",
+            "last_name": "Kolpakov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://escorenews.com/en/dota-2/player/mira"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://escorenews.com/en/dota-2/player/mira",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://escorenews.com/media/logo/p35868.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/mira",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:kaori",
+          "nickname": "kaori",
+          "real_name": {
+            "first_name": "Oleh",
+            "last_name": "Medvedok",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/320219866-kaori"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://stratz.com/players/320219866-kaori",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/320219866.png",
+            "source_url": "https://stratz.com/players/320219866-kaori",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "tundra-esports",
+      "rank": 6,
+      "name": "Tundra Esports",
+      "ranking_points": 28370,
+      "aliases": [
+        "Tundra"
+      ],
+      "team_status": "EXITED_DOTA",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://dotesports.com/dota-2/news/tundra-esports-exits-dota-2",
+      "logo": {
+        "url": "https://www.gamereactor.vn/media/24/tundraesportsu2019topson_4352443b.png",
+        "source_url": "https://www.gamereactor.vn/topson-cua-tundra-esports-da-gia-tu-su-nghiep-thi-dau-dota-2-1483683/",
+        "source_name": "GameReactor organization logo",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://news.bitcoin.com/_next/image/?q=75&url=https%3A%2F%2Fstatic.news.bitcoin.com%2Fwp-content%2Fuploads%2F2026%2F06%2F1win_nwmk.jpg&w=1080",
+        "source_url": "https://news.bitcoin.com/fr/1win-recrute-l-integralite-de-l-equipe-tundra-sous-la-banniere-de-l-equipe-1win/",
+        "source_name": "1win roster signing report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_TRANSFER_ROSTER",
+        "note": "Photo of the former Tundra five after moving to 1w Team on 2026-06-01; not presented as an active Tundra lineup."
+      },
+      "players": [],
+      "legacy_players": [
+        {
+          "player_id": "player:33",
+          "nickname": "33",
+          "real_name": {
+            "first_name": "Neta",
+            "last_name": "Shapira",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/33"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://liquipedia.net/dota2/33",
+          "roster_status": "TRANSFERRED_TO_1W",
+          "transferred_to": "1w Team",
+          "photo": {
+            "url": "https://liquipedia.net/commons/images/0/02/33_2025_Tundra_Esports.png",
+            "source_url": "https://liquipedia.net/dota2/33",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
+        },
+        {
+          "player_id": "player:pure",
+          "nickname": "Pure",
+          "real_name": {
+            "first_name": "Ivan",
+            "last_name": "Moskalenko",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Pure"
+          },
+          "position": "CARRY",
+          "profile_url": "https://liquipedia.net/dota2/Pure",
+          "roster_status": "TRANSFERRED_TO_1W",
+          "transferred_to": "1w Team",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/331855530.png",
+            "source_url": "https://stratz.com/players/331855530-pure",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
+        },
+        {
+          "player_id": "player:bzm",
+          "nickname": "bzm",
+          "real_name": {
+            "first_name": "Bozhidar",
+            "last_name": "Bogdanov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Bzm"
+          },
+          "position": "MID",
+          "profile_url": "https://liquipedia.net/dota2/Bzm",
+          "roster_status": "TRANSFERRED_TO_1W",
+          "transferred_to": "1w Team",
+          "photo": {
+            "url": "https://liquipedia.net/commons/images/f/f3/Bzm_BLAST_Slam_II_Dota.jpg",
+            "source_url": "https://liquipedia.net/dota2/Bzm",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
+        },
+        {
+          "player_id": "player:ari",
+          "nickname": "Ari",
+          "real_name": {
+            "first_name": "Matthew",
+            "last_name": "Walker",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Ari"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Ari",
+          "roster_status": "TRANSFERRED_TO_1W",
+          "transferred_to": "1w Team",
+          "photo": {
+            "url": "https://www.offstage.ru/img/e9b3d33844423238e559bc4ca.jpg",
+            "source_url": "https://www.offstage.ru/dota2/news/ari-podtverdil-chto-vyol-peregovory-o-prisoedinenii-k-aurora-gaming",
+            "source_name": "Offstage player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
+        },
+        {
+          "player_id": "player:whitemon",
+          "nickname": "Whitemon",
+          "real_name": {
+            "first_name": "Matthew",
+            "last_name": "Filemon",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Whitemon"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Whitemon",
+          "roster_status": "TRANSFERRED_TO_1W",
+          "transferred_to": "1w Team",
+          "photo": {
+            "url": "https://ggscore.com/media/logo/p24753.png",
+            "source_url": "https://ggscore.com/en/dota-2/player/whitemon",
+            "source_name": "GGScore player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "1w Team",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Former Tundra roster listed for 1w Team at DreamLeague Season 30."
+        }
+      ],
+      "status_note": "Dota 2 division exited on 2026-06-01; its five-player lineup transferred to 1w Team. These are historical Tundra profiles, not an active Tundra roster.",
+      "status_source_url": "https://dotesports.com/dota-2/news/tundra-esports-exits-dota-2"
+    },
+    {
+      "team_id": "betboom-team",
+      "rank": 7,
+      "name": "BetBoom Team",
+      "ranking_points": 24229,
+      "aliases": [
+        "BetBoom",
+        "BB Team"
+      ],
+      "team_status": "PAUSED",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus",
+      "logo": {
+        "url": "https://sqady.com/c/betboom-team.png",
+        "source_url": "https://liquipedia.net/dota2/BetBoom_Team",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://game-tournaments.com/media/news/n78361.jpeg",
+        "source_url": "https://game-tournaments.com/dota-2/news/78361",
+        "source_name": "Game-Tournaments event report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_LAST_ROSTER",
+        "note": "BetBoom roster photo from The International 2026; historical image because the Dota 2 division went on hiatus on 2026-11-02."
+      },
+      "players": [],
+      "status_note": "Dota 2 division placed on hiatus on 2026-11-02 and moved its five-player roster to inactive status. Kiritych, MieRo, Save- and Kataomi later formed the independent DO KONCA stack with kiyotaka; swedenstrong was replaced and no subsequent team is confirmed here.",
+      "status_source_url": "https://www.gosugamers.net/dota2/news/79467-betboom-team-puts-its-dota-2-division-on-hiatus",
+      "legacy_players": [
+        {
+          "player_id": "player:kiritych",
+          "nickname": "Kiritych~",
+          "real_name": {
+            "first_name": "Ilya",
+            "last_name": "Ulyanov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Kiritych"
+          },
+          "position": "CARRY",
+          "profile_url": "https://liquipedia.net/dota2/Kiritych",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
+          "inactive_at": "2026-11-02",
+          "photo": {
+            "url": "https://cdn.akamai.steamstatic.com/apps/dota2/players/172099728.png",
+            "source_url": "https://stratz.com/players/172099728-kiritych~",
+            "source_name": "STRATZ Dota 2 player profile / Valve player portrait",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
+        },
+        {
+          "player_id": "player:save",
+          "nickname": "Save-",
+          "real_name": {
+            "first_name": "Vitalie",
+            "last_name": "Melnic",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Save-"
+          },
+          "position": "MID",
+          "profile_url": "https://liquipedia.net/dota2/Save-",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
+          "inactive_at": "2026-11-02",
+          "photo": {
+            "url": "https://game-tournaments.com/media/news/n73094.jpeg",
+            "source_url": "https://game-tournaments.com/dota-2/news/73094",
+            "source_name": "Game-Tournaments player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
+        },
+        {
+          "player_id": "player:miero",
+          "nickname": "MieRo`",
+          "real_name": {
+            "first_name": "Matvey",
+            "last_name": "Vasyunin",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/MieRo"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://liquipedia.net/dota2/MieRo",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
+          "inactive_at": "2026-11-02",
+          "photo": {
+            "url": "https://liquipedia.net/commons/images/5/50/MieRo_2023_9Pandas.jpg",
+            "source_url": "https://liquipedia.net/dota2/MieRo",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
+        },
+        {
+          "player_id": "player:swedenstrong",
+          "nickname": "swedenstrong",
+          "real_name": {
+            "first_name": "Georgii",
+            "last_name": "Zainalabidov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Swedenstrong"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Swedenstrong",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
+          "inactive_at": "2026-11-02",
+          "photo": {
+            "url": "https://escorenews.com/media/logo/p64352.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/swedenstrong",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": null,
+          "current_team_status": "NOT_CONFIRMED",
+          "membership_note": "Replaced by kiyotaka in the DO KONCA lineup; no subsequent team confirmed in the sources checked."
+        },
+        {
+          "player_id": "player:kataomi",
+          "nickname": "Kataomi`",
+          "real_name": {
+            "first_name": "Vladislav",
+            "last_name": "Semenov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Kataomi"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Kataomi",
+          "roster_status": "FORMER_BETBOOM_ROSTER",
+          "inactive_at": "2026-11-02",
+          "photo": {
+            "url": "https://escorenews.com/media/logo/p44135.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/kataomi",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
+          },
+          "current_team_name": "DO KONCA",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08",
+          "membership_note": "Four former BetBoom players formed the independent DO KONCA stack on 2026-11-06."
+        }
+      ],
+      "related_current_stack": {
+        "name": "DO KONCA",
+        "created_at": "2026-11-06",
+        "current_roster": [
+          "Kiritych~",
+          "kiyotaka",
+          "MieRo",
+          "Save-",
+          "Kataomi`"
+        ],
+        "source_url": "https://liquipedia.net/dota2/DO_KONCA"
+      }
+    },
+    {
+      "team_id": "natus-vincere",
+      "rank": 8,
+      "name": "Natus Vincere",
+      "ranking_points": 21907,
+      "aliases": [
+        "NAVI",
+        "Na'Vi"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://statradar.gg/ru/team/dota2/natus-vincere",
+      "logo": {
+        "url": "https://sqady.com/c/natus-vincere.png",
+        "source_url": "https://sqady.com/dota2/teams/natus-vincere/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://img.navi.gg/publications/2026/09/publications-12084/preview/64117/Site_548x400-%285%29.png",
+        "source_url": "https://navi.gg/en/tournaments/blast-slam-ix",
+        "source_name": "Natus Vincere official website",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "CURRENT_SEASON_TEAM_PHOTO",
+        "note": "NAVI lineup photo from the official BLAST Slam IX tournament page, September 2026."
+      },
+      "players": [
+        {
+          "player_id": "player:gotthejuice",
+          "nickname": "gotthejuice",
+          "real_name": {
+            "first_name": "Taras",
+            "last_name": "Linnikov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://navi.gg/ua/dota2/gotthejuice"
+          },
+          "position": "CARRY",
+          "profile_url": "https://navi.gg/ua/dota2/gotthejuice",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://img.navi.gg/players/2026/06/players-4754/navi_portrait/62733/gotthejuice-840x1044.png",
+            "source_url": "https://navi.gg/ua/dota2/gotthejuice",
+            "source_name": "Natus Vincere official player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:niku",
+          "nickname": "Niku",
+          "real_name": {
+            "first_name": "Artem",
+            "last_name": "Bachkur",
+            "verification_status": "VERIFIED",
+            "source_url": "https://navi.gg/en/dota2/niku-djr"
+          },
+          "position": "MID",
+          "profile_url": "https://navi.gg/en/dota2/niku-djr",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://d3dwep9z8m8y9r.cloudfront.net/players/2026/02/players-8118/navi_portrait/59800/niku_840x1044.png",
+            "source_url": "https://navi.gg/en/dota2/niku-djr",
+            "source_name": "Natus Vincere official player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:pma",
+          "nickname": "pma",
+          "real_name": {
+            "first_name": "Yurii",
+            "last_name": "Prots",
+            "verification_status": "VERIFIED",
+            "source_url": "https://navi.gg/en/dota2/pma"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://navi.gg/en/dota2/pma",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://d3dwep9z8m8y9r.cloudfront.net/players/2026/02/players-4757/navi_portrait/59796/pma_840x1044.png",
+            "source_url": "https://navi.gg/en/dota2/pma",
+            "source_name": "Natus Vincere official player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:daze",
+          "nickname": "daze",
+          "real_name": {
+            "first_name": "Tamir",
+            "last_name": "Tokpanov",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Daze"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Daze",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.akamai.steamstatic.com/apps/dota2/players/919735867.png",
+            "source_url": "https://navi.gg/en/dota2/daze",
+            "source_name": "Valve Dota 2 player portrait / NAVI official profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:riddys",
+          "nickname": "Riddys",
+          "real_name": {
+            "first_name": "Stanislav",
+            "last_name": "Mitroshkyn",
+            "verification_status": "VERIFIED",
+            "source_url": "https://navi.gg/en/dota2/riddys"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://navi.gg/en/dota2/riddys",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://d3dwep9z8m8y9r.cloudfront.net/players/2026/01/players-4756/navi_portrait/59493/Riddys_840x1044.png",
+            "source_url": "https://navi.gg/en/dota2/riddys",
+            "source_name": "Natus Vincere official player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "xtreme-gaming",
+      "rank": 9,
+      "name": "Xtreme Gaming",
+      "ranking_points": 18336,
+      "aliases": [
+        "XG"
+      ],
+      "team_status": "ACTIVE",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://sqady.com/dota2/teams/xtreme-gaming/",
+      "logo": {
+        "url": "https://sqady.com/c/xtreme-gaming.png",
+        "source_url": "https://sqady.com/dota2/teams/xtreme-gaming/",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": null,
+      "players": [
+        {
+          "player_id": "player:ame",
+          "nickname": "Ame",
+          "real_name": {
+            "first_name": "Wang",
+            "last_name": "Chunyu",
+            "verification_status": "VERIFIED",
+            "source_url": "https://rdy.gg/en/dota2/players/4937"
+          },
+          "position": "CARRY",
+          "profile_url": "https://rdy.gg/en/dota2/players/4937",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.rdy.gg/assets/players/4937.webp",
+            "source_url": "https://rdy.gg/en/dota2/players/4937",
+            "source_name": "RDY player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:xm",
+          "nickname": "Xm",
+          "real_name": {
+            "first_name": "Guo",
+            "last_name": "Hongcheng",
+            "verification_status": "VERIFIED",
+            "source_url": "https://stratz.com/players/137129583-xm"
+          },
+          "position": "MID",
+          "profile_url": "https://stratz.com/players/137129583-xm",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.stratz.com/images/dota2/players/137129583.png",
+            "source_url": "https://stratz.com/players/137129583-xm",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:zeal",
+          "nickname": "zeal",
+          "real_name": {
+            "first_name": "Nicholas",
+            "last_name": "Lim Eng Han",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Zeal"
+          },
+          "position": "OFFLANE",
+          "profile_url": "https://liquipedia.net/dota2/Zeal",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://liquipedia.net/commons/images/b/b8/Zeal.png",
+            "source_url": "https://liquipedia.net/dota2/Zeal",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:xinq",
+          "nickname": "XinQ",
+          "real_name": {
+            "first_name": "Zhao",
+            "last_name": "Zixing",
+            "verification_status": "VERIFIED",
+            "source_url": "https://rdy.gg/en/dota2/players/5722"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://rdy.gg/en/dota2/players/5722",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://cdn.rdy.gg/assets/players/5722.webp",
+            "source_url": "https://rdy.gg/en/dota2/players/5722",
+            "source_name": "RDY player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:boboka",
+          "nickname": "BoBoKa",
+          "real_name": {
+            "first_name": "Ye",
+            "last_name": "Zhibiao",
+            "verification_status": "VERIFIED",
+            "source_url": "https://escorenews.com/en/dota-2/player/boboka"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://escorenews.com/en/dota-2/player/boboka",
+          "roster_status": "ACTIVE",
+          "photo": {
+            "url": "https://escorenews.com/media/logo/p6926.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/boboka",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        }
+      ]
+    },
+    {
+      "team_id": "team-falcons",
+      "rank": 10,
+      "name": "Team Falcons",
+      "ranking_points": 17338,
+      "aliases": [
+        "Falcons"
+      ],
+      "team_status": "EXITED_DOTA",
+      "roster_as_of": "2026-12-08",
+      "roster_source": "DreamLeague Season 30 / Liquipedia roster, cross-checked with team or player profile pages",
+      "roster_source_url": "https://www.gosugamers.net/dota2/news/79066-dota-2-post-the-international-2026-roster-shuffle-tracker",
+      "logo": {
+        "url": "https://sqady.com/c/team-falcons.png",
+        "source_url": "https://liquipedia.net/dota2/Team_Falcons",
+        "source_name": "Sqady team logo directory",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED"
+      },
+      "banner": {
+        "url": "https://newcdn.igromania.ru/editor/images/64/3c0cce33-0016-4e10-9333-1a0bdd277ae7.png",
+        "source_url": "https://www.igromania.ru/news/158276/saudovskaya-team-falcons-stala-chempionom-fissure-playground-2-po-dota-2/",
+        "source_name": "Igromania tournament report",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "asset_status": "HISTORICAL_FORMER_ROSTER_2025",
+        "note": "Former Team Falcons championship lineup photo; the Dota 2 division later exited the scene in September 2026."
+      },
+      "players": [],
+      "legacy_players": [
+        {
+          "player_id": "player:crit",
+          "nickname": "Cr1t-",
+          "real_name": {
+            "first_name": "Andreas",
+            "last_name": "Nielsen",
+            "verification_status": "VERIFIED",
+            "source_url": "https://ggscore.com/en/dota-2/player/cr1t"
+          },
+          "position": "SOFT_SUPPORT",
+          "profile_url": "https://ggscore.com/en/dota-2/player/cr1t",
+          "roster_status": "INDEFINITE_BREAK",
+          "photo": {
+            "url": "https://ggscore.com/media/logo/p57.png",
+            "source_url": "https://ggscore.com/en/dota-2/player/cr1t",
+            "source_name": "GGScore player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          }
+        },
+        {
+          "player_id": "player:sneyking",
+          "nickname": "Sneyking",
+          "real_name": {
+            "first_name": "Jingjun",
+            "last_name": "Wu",
+            "verification_status": "VERIFIED",
+            "source_url": "https://liquipedia.net/dota2/Sneyking"
+          },
+          "position": "HARD_SUPPORT",
+          "profile_url": "https://liquipedia.net/dota2/Sneyking",
+          "roster_status": "FORMER_PLAYER",
+          "photo": {
+            "url": "https://liquipedia.net/commons/images/5/59/Sneyking_2025_Team_Falcons.webp",
+            "source_url": "https://liquipedia.net/dota2/Sneyking",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED"
+          },
+          "current_team_name": "LGD Gaming",
+          "current_team_status": "ACTIVE_AS_OF_2026-12-08"
+        }
+      ],
+      "former_roster_player_ids": [
+        "player:skiter",
+        "player:malr1ne",
+        "player:atf",
+        "player:crit",
+        "player:sneyking"
+      ],
+      "status_note": "Organization exited competitive Dota 2 on 2026-09-06. skiter, Malr1ne and ATF are linked to their current individual profiles in Aurora Gaming, Team Liquid and Team Yandex; Cr1t- and Sneyking remain legacy-only profiles.",
+      "status_source_url": "https://dotesports.com/dota-2/news/team-falcons-dota-2-exit"
+    }
+  ]
+}
