@@ -1,4 +1,4 @@
-name: Dota 2 Top-150 historical calibration
+name: Dota 2 Top-10 full-history calibration
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   backfill-and-calibrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 240
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -39,17 +39,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dota2.txt
 
-      - name: Backfill Top-150 team matches and calibrate
+      - name: Backfill deepest available pro-match history and calibrate Top-10
         env:
           DATA_DIR: data/backfill
           PYTHONUNBUFFERED: "1"
         run: |
           python -m dota2.historical_calibration \
             --data-dir data/backfill \
-            --lookback-days 365 \
+            --lookback-days 7300 \
             --warmup-days 180 \
-            --team-limit 150 \
-            --max-pages 400 \
+            --team-limit 10 \
+            --max-pages 5000 \
             --pause-seconds 1.2
 
       - name: Print compact calibration summary
@@ -81,6 +81,11 @@ jobs:
               "maps_including_warmup": dataset.get("maps_including_warmup"),
               "history_complete": report.get("history_complete"),
               "history_stop_reason": dataset.get("stop_reason"),
+              "history_mode": dataset.get("history_mode"),
+              "provider_history_start_utc": dataset.get("provider_history_start_utc"),
+              "earliest_match_utc": dataset.get("earliest_match_utc"),
+              "latest_match_utc": dataset.get("latest_match_utc"),
+              "history_span_days": dataset.get("history_span_days"),
               "history_completeness_gate": history_gate,
               "calibration_selection": report.get("calibration_selection"),
               "holdout_calibration_diagnostic": (report.get("metrics", {}).get("holdout_calibration_diagnostic") or {}),
@@ -91,12 +96,12 @@ jobs:
           PY
 
       - name: Upload reusable historical data and calibration report
-        if: success() && hashFiles('data/backfill/historical/top150_map_history.json.gz') != ''
+        if: success() && hashFiles('data/backfill/historical/top10_map_history.json.gz') != ''
         uses: actions/upload-artifact@v4
         with:
           name: dota2-historical-calibration
           path: |
-            data/backfill/historical/top150_map_history.json.gz
+            data/backfill/historical/top10_map_history.json.gz
             data/backfill/calibration/model.json
             data/backfill/calibration/report.json
           if-no-files-found: error

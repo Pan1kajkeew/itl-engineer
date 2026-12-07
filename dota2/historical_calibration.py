@@ -16,14 +16,16 @@ from .quality import parse_time
 from .team_universe import normalize_top_teams
 
 
-LOOKBACK_DAYS = 365
+LOOKBACK_DAYS = 7300  # 20 years: effectively all OpenDota pro-match history available for Dota 2.
 WARMUP_DAYS = 180
+DEFAULT_TEAM_LIMIT = 10
+MAX_PRO_MATCH_PAGES = 5000
 REFIT_EVERY_NEW_MAPS = 10
 MIN_TOTAL_SAMPLES = 800
 MIN_CALIBRATION_SAMPLES = 100
 MIN_TEST_SAMPLES = 100
 FEATURE_NAMES = ("elo_diff_400", "form_diff_20", "activity_diff_90_log")
-HISTORY_FILENAME = "historical/top150_map_history.json.gz"
+HISTORY_FILENAME = "historical/top10_map_history.json.gz"
 MODEL_FILENAME = "calibration/model.json"
 REPORT_FILENAME = "calibration/report.json"
 
@@ -238,7 +240,7 @@ def collect_paginated_pro_history(
     start_timestamp,
     end_timestamp,
     page_fetcher=None,
-    max_pages=200,
+    max_pages=MAX_PRO_MATCH_PAGES,
     pause_seconds=1.2,
     sleep_fn=time.sleep,
     page_size=100,
@@ -252,6 +254,7 @@ def collect_paginated_pro_history(
     cursor = None
     seen_cursors = set()
     reached_time_boundary = False
+    full_history_mode = int(start_timestamp) <= 0
     stop_reason = "MAX_PAGES_REACHED"
 
     for page_index in range(max(1, int(max_pages))):
@@ -303,10 +306,15 @@ def collect_paginated_pro_history(
                 normalized_rows.append(normalized)
 
         if not source_rows:
-            # Empty means the upstream feed is exhausted, but it does not prove
-            # that the requested 545-day boundary was reached.
-            reached_time_boundary = False
-            stop_reason = "EMPTY_PAGE_BEFORE_DATE_BOUNDARY"
+            # In full-history mode an empty, successful page means the upstream
+            # cursor has been exhausted. For bounded windows it only proves
+            # completeness when the requested date boundary was reached.
+            reached_time_boundary = bool(full_history_mode)
+            stop_reason = (
+                "SOURCE_EXHAUSTED"
+                if full_history_mode
+                else "EMPTY_PAGE_BEFORE_DATE_BOUNDARY"
+            )
             break
 
         # The API orders rows by descending match_id. Continue until the entire
@@ -318,16 +326,21 @@ def collect_paginated_pro_history(
             break
 
         if len(source_rows) < int(page_size):
-            # A short last page proves source exhaustion, not by itself that the
-            # source contains the entire requested window. Require at least one
-            # valid timestamp at or older than the warm-up boundary.
+            # A short successful page exhausts the cursor. In full-history mode
+            # that is the deepest history the provider exposes; for bounded
+            # windows we still require proof that the date boundary was crossed.
             reached_time_boundary = bool(
-                page_timestamps and min(page_timestamps) <= int(start_timestamp)
+                full_history_mode
+                or (page_timestamps and min(page_timestamps) <= int(start_timestamp))
             )
             stop_reason = (
-                "SHORT_FINAL_PAGE_AFTER_DATE_BOUNDARY"
-                if reached_time_boundary
-                else "SOURCE_EXHAUSTED_BEFORE_DATE_BOUNDARY"
+                "SOURCE_EXHAUSTED"
+                if full_history_mode
+                else (
+                    "SHORT_FINAL_PAGE_AFTER_DATE_BOUNDARY"
+                    if reached_time_boundary
+                    else "SOURCE_EXHAUSTED_BEFORE_DATE_BOUNDARY"
+                )
             )
             break
 
@@ -466,8 +479,10 @@ def build_history_team_universe(
         row["rank"] = rank
     return selected
 
-def merge_history_and_official_teams(history_teams, official_teams=None, limit=150):
-    """Merge history-ranked teams with current OpenDota directory identities."""
+def merge_history_and_official_teams(
+    history_teams, official_teams=None, limit=150, include_official_only=True
+):
+    """Enrich history-ranked teams; optionally append directory-only teams."""
     by_name = {
         str(_team_name(row.get("name")) or "").casefold(): dict(row)
         for row in (history_teams if isinstance(history_teams, list) else [])
@@ -485,6 +500,8 @@ def merge_history_and_official_teams(history_teams, official_teams=None, limit=1
             by_name[key]["opendota_team_id"] = str(official.get("team_id") or "")
             if not by_name[key].get("team_id"):
                 by_name[key]["team_id"] = str(official.get("team_id") or "") or None
+            continue
+        if not include_official_only:
             continue
         row = dict(official)
         row.update({
@@ -875,7 +892,7 @@ def _select_platt_regularization(raw_logits, labels, timestamps):
 
 
 def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_ts, end_ts):
-    """Report coverage for every requested Top-150 team using one shared pooled model."""
+    """Report coverage for each selected Top-N team using one shared pooled model."""
     history_counts = defaultdict(int)
     for match in matches:
         stamp = int(match.get("start_time") or 0)
@@ -930,18 +947,18 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
 
     active = [row for row in team_rows if row["activity_status"] == "ACTIVE"]
     return {
-        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_FOR_DISCOVERED_PRO_TEAMS",
+        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_WITH_TOP_N_TEAM_HOLDOUT_DIAGNOSTICS",
         "individual_team_models": 0,
         "individual_calibrators": 0,
         "minimum_team_holdout_maps_for_diagnostic": MIN_TEAM_HOLDOUT_DIAGNOSTIC,
-        "top150_requested": len(team_rows),
-        "top150_active": len(active),
-        "top150_recent_365d": sum(
+        "top_n_requested": len(team_rows),
+        "top_n_active": len(active),
+        "top_n_recent_365d": sum(
             row["activity_status"] in {"ACTIVE", "RECENT_365D"}
             for row in team_rows
         ),
-        "top150_with_lookback_history": sum(row["history_maps_lookback"] > 0 for row in team_rows),
-        "top150_with_minimum_holdout_sample": sum(
+        "top_n_with_lookback_history": sum(row["history_maps_lookback"] > 0 for row in team_rows),
+        "top_n_with_minimum_holdout_sample": sum(
             row["holdout_maps"] >= MIN_TEAM_HOLDOUT_DIAGNOSTIC for row in team_rows
         ),
         "teams": team_rows,
@@ -1223,22 +1240,25 @@ def run_initial_backfill(
     data_dir=None,
     lookback_days=LOOKBACK_DAYS,
     warmup_days=WARMUP_DAYS,
-    team_limit=150,
+    team_limit=DEFAULT_TEAM_LIMIT,
     pause_seconds=1.2,
     now=None,
     team_fetcher=None,
     match_fetcher=None,
     sleep_fn=time.sleep,
     history_page_fetcher=None,
-    max_pages=400,
+    max_pages=MAX_PRO_MATCH_PAGES,
 ):
-    """Build the historical model from the paginated professional-match feed."""
+    """Build the historical model from the deepest available pro-match feed."""
     now_dt = parse_time(now) if now is not None else _utc_now()
     if now_dt is None:
         now_dt = _utc_now()
     end_ts = int(now_dt.timestamp())
     training_start = now_dt - timedelta(days=lookback_days)
     warmup_start = training_start - timedelta(days=warmup_days)
+    # Start cursor pagination at the Unix epoch so the provider's entire
+    # available pro-match history can be exhausted, not merely a recent window.
+    warmup_start_ts = 0
 
     # Keep /teams as a secondary current-rating/identity source, but never let
     # its short directory response limit the historical match universe.
@@ -1256,7 +1276,7 @@ def run_initial_backfill(
     ) if isinstance(raw_teams, list) else []
 
     collected = collect_paginated_pro_history(
-        int(warmup_start.timestamp()),
+        warmup_start_ts,
         end_ts,
         page_fetcher=history_page_fetcher,
         max_pages=max_pages,
@@ -1271,7 +1291,7 @@ def run_initial_backfill(
 
     _, latest_state, _ = build_walk_forward_features(
         collected["matches"],
-        int(warmup_start.timestamp()),
+        warmup_start_ts,
         end_ts,
     )
     history_teams = build_history_team_universe(
@@ -1282,11 +1302,14 @@ def run_initial_backfill(
         limit=team_limit,
     )
 
-    # Include current directory identities, but keep their absent history explicit.
+    # The operational Top-10 must be selected from historical match evidence.
+    # The current directory may enrich matching IDs/metadata but must not inject
+    # teams with no history into the ranking.
     teams = merge_history_and_official_teams(
         history_teams,
         official_teams=official_teams,
         limit=team_limit,
+        include_official_only=False,
     )
 
     if not teams:
@@ -1310,15 +1333,29 @@ def run_initial_backfill(
         "team_limit": int(team_limit),
         "history_complete": bool(collected.get("history_complete")),
         "history_stop_reason": collected.get("stop_reason"),
+        "history_mode": "PROVIDER_EXHAUSTION" if warmup_start_ts == 0 else "BOUNDED_DATE_WINDOW",
+        "provider_history_start_utc": datetime.fromtimestamp(warmup_start_ts, timezone.utc).isoformat(),
+        "earliest_match_utc": (
+            datetime.fromtimestamp(collected["matches"][0]["start_time"], timezone.utc).isoformat()
+            if collected.get("matches") else None
+        ),
+        "latest_match_utc": (
+            datetime.fromtimestamp(collected["matches"][-1]["start_time"], timezone.utc).isoformat()
+            if collected.get("matches") else None
+        ),
+        "history_span_days": round(
+            (collected["matches"][-1]["start_time"] - collected["matches"][0]["start_time"]) / 86400,
+            2,
+        ) if len(collected.get("matches") or []) >= 2 else 0.0,
         "training_start_utc": training_start.isoformat(),
-        "warmup_start_utc": warmup_start.isoformat(),
+        "warmup_start_utc": datetime.fromtimestamp(warmup_start_ts, timezone.utc).isoformat(),
     }
     dataset = {
         "schema_version": 2,
         "source": "OpenDota /proMatches with less_than_match_id pagination",
         "created_at_utc": now_dt.isoformat(),
         "training_start_utc": training_start.isoformat(),
-        "warmup_start_utc": warmup_start.isoformat(),
+        "warmup_start_utc": datetime.fromtimestamp(warmup_start_ts, timezone.utc).isoformat(),
         "training_end_utc": now_dt.isoformat(),
         "lookback_days": lookback_days,
         "warmup_days": warmup_days,
@@ -1384,20 +1421,10 @@ def update_from_recent_pro_matches(
 
     existing = dataset.get("matches") or []
     existing_ids = {str(row.get("match_id")) for row in existing}
-    top_team_names = {
-        str(_team_name(item.get("name")) or "").casefold()
-        for item in (dataset.get("top_teams") or [])
-        if isinstance(item, dict) and item.get("name")
-    }
     additions = []
     for raw in pro_matches if isinstance(pro_matches, list) else []:
         row = normalize_pro_match(raw)
         if not row or row["match_id"] in existing_ids:
-            continue
-        if top_team_names and not (
-            row["radiant_name"].casefold() in top_team_names
-            or row["dire_name"].casefold() in top_team_names
-        ):
             continue
         if warmup_start_ts <= row["start_time"] <= training_end:
             additions.append(row)
@@ -1442,12 +1469,13 @@ def update_from_recent_pro_matches(
             latest_state,
             now=now_dt,
             lookback_start_timestamp=history_start_ts,
-            limit=int(dataset.get("team_limit", 150)),
+            limit=int(dataset.get("team_limit", DEFAULT_TEAM_LIMIT)),
         )
         refreshed_teams = merge_history_and_official_teams(
             history_teams,
             official_teams=dataset.get("official_opendota_teams") or [],
-            limit=int(dataset.get("team_limit", 150)),
+            limit=int(dataset.get("team_limit", DEFAULT_TEAM_LIMIT)),
+            include_official_only=False,
         )
         if refreshed_teams:
             dataset["top_teams"] = refreshed_teams
@@ -1479,7 +1507,7 @@ def update_from_recent_pro_matches(
         }
         report["team_universe"] = {
             "ranking_method": (dataset.get("collection") or {}).get("ranking_method"),
-            "top_n_requested": int(dataset.get("team_limit", 150)),
+            "top_n_requested": int(dataset.get("team_limit", DEFAULT_TEAM_LIMIT)),
             "team_count_returned": len(dataset.get("top_teams") or []),
             "active_180d_count": sum(
                 row.get("activity_status") == "ACTIVE"
@@ -1531,13 +1559,13 @@ def update_from_recent_pro_matches(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Top-150 historical Dota 2 calibration")
+    parser = argparse.ArgumentParser(description="Top-10 full-history Dota 2 calibration")
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--lookback-days", type=int, default=LOOKBACK_DAYS)
     parser.add_argument("--warmup-days", type=int, default=WARMUP_DAYS)
-    parser.add_argument("--team-limit", type=int, default=150)
+    parser.add_argument("--team-limit", type=int, default=DEFAULT_TEAM_LIMIT)
     parser.add_argument("--pause-seconds", type=float, default=1.2)
-    parser.add_argument("--max-pages", type=int, default=400)
+    parser.add_argument("--max-pages", type=int, default=MAX_PRO_MATCH_PAGES)
     args = parser.parse_args()
     report = run_initial_backfill(
         data_dir=args.data_dir,

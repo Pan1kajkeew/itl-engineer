@@ -213,7 +213,7 @@ class HistoricalCalibrationTests(unittest.TestCase):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            history_path = root / "historical/top150_map_history.json.gz"
+            history_path = root / "historical/top10_map_history.json.gz"
             report_path = root / "calibration/report.json"
             history_path.parent.mkdir(parents=True)
             report_path.parent.mkdir(parents=True)
@@ -244,23 +244,16 @@ class HistoricalCalibrationTests(unittest.TestCase):
                 }
                 for i in range(9)
             ]
-            nine.append({
-                "match_id": "external-only",
-                "start_time": int((now - timedelta(minutes=2)).timestamp()),
-                "radiant_win": True,
-                "radiant_name": "Team C",
-                "dire_name": "Team D",
-            })
             first = update_from_recent_pro_matches(tmp, nine, store=store, now=now)
             self.assertFalse(first["refit_triggered"])
             self.assertEqual(first["new_maps_since_last_fit"], 9)
 
             tenth = [{
-                "match_id": "10",
+                "match_id": "external-only",
                 "start_time": int((now - timedelta(minutes=20)).timestamp()),
                 "radiant_win": True,
-                "radiant_name": "Team A",
-                "dire_name": "Team B",
+                "radiant_name": "Team C",
+                "dire_name": "Team D",
             }]
             second = update_from_recent_pro_matches(tmp, tenth, store=store, now=now)
             self.assertTrue(second["refit_triggered"])
@@ -318,10 +311,10 @@ class HistoricalCalibrationTests(unittest.TestCase):
             1_800_000_000,
             1_800_000_100,
         )
-        self.assertEqual(coverage["top150_requested"], 3)
+        self.assertEqual(coverage["top_n_requested"], 3)
         self.assertEqual(coverage["individual_team_models"], 0)
-        self.assertEqual(coverage["top150_with_lookback_history"], 2)
-        self.assertEqual(coverage["top150_with_minimum_holdout_sample"], 2)
+        self.assertEqual(coverage["top_n_with_lookback_history"], 2)
+        self.assertEqual(coverage["top_n_with_minimum_holdout_sample"], 2)
         statuses = {row["name"]: row["status"] for row in coverage["teams"]}
         self.assertEqual(statuses["Team Alpha"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
         self.assertEqual(statuses["Team Beta"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
@@ -463,6 +456,22 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertFalse(report["numeric_probabilities_allowed"])
 
 
+    def test_history_only_top_n_does_not_append_directory_only_teams(self):
+        history = [
+            {"name": "Team Alpha", "team_id": "1", "rating": 1650,
+             "history_maps_lookback": 90, "activity_status": "ACTIVE"},
+        ]
+        official = [
+            {"name": "Team Alpha", "team_id": "101", "rating": 1700},
+            {"name": "Team Directory Only", "team_id": "2", "rating": 1900},
+        ]
+        rows = merge_history_and_official_teams(
+            history, official, limit=10, include_official_only=False
+        )
+        self.assertEqual([row["name"] for row in rows], ["Team Alpha"])
+        self.assertEqual(rows[0]["team_id"], "1")
+        self.assertEqual(rows[0]["opendota_team_id"], "101")
+
     def test_merge_history_roster_uses_history_elo_and_fills_official_team_ids(self):
         history = [
             {"name": "Team Alpha", "team_id": None, "rating": 1650,
@@ -534,11 +543,40 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(result["stop_reason"], "EMPTY_PAGE_BEFORE_DATE_BOUNDARY")
 
 
-    def test_default_history_backfill_page_limit_is_400(self):
-        self.assertEqual(
-            inspect.signature(run_initial_backfill).parameters["max_pages"].default,
-            400,
+    def test_default_backfill_uses_top10_and_deep_history_limits(self):
+        parameters = inspect.signature(run_initial_backfill).parameters
+        self.assertEqual(parameters["max_pages"].default, 5000)
+        self.assertEqual(parameters["team_limit"].default, 10)
+        self.assertEqual(parameters["lookback_days"].default, 7300)
+
+    def test_full_history_mode_marks_short_final_page_as_source_exhausted(self):
+        rows = [
+            {"match_id": 20, "start_time": 300, "radiant_win": True,
+             "radiant_name": "Team A", "dire_name": "Team B"},
+            {"match_id": 19, "start_time": 250, "radiant_win": False,
+             "radiant_name": "Team C", "dire_name": "Team D"},
+        ]
+        result = collect_paginated_pro_history(
+            start_timestamp=0,
+            end_timestamp=400,
+            page_fetcher=lambda cursor: {"status": "OK", "matches": rows},
+            max_pages=10,
+            pause_seconds=0,
+            page_size=100,
         )
+        self.assertTrue(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "SOURCE_EXHAUSTED")
+
+    def test_full_history_mode_marks_empty_page_as_source_exhausted(self):
+        result = collect_paginated_pro_history(
+            start_timestamp=0,
+            end_timestamp=400,
+            page_fetcher=lambda cursor: {"status": "OK", "matches": []},
+            max_pages=10,
+            pause_seconds=0,
+        )
+        self.assertTrue(result["history_complete"])
+        self.assertEqual(result["stop_reason"], "SOURCE_EXHAUSTED")
 
 
 if __name__ == "__main__":
