@@ -21,6 +21,7 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
+from .map_forecast import audit_completed_map, format_map_audit_caption
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
 )
@@ -771,6 +772,8 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             delivered_ids.append(map_id)
             continue
 
+        archived_forecast = store.get_map_forecast(map_id)
+        forecast_audit = audit_completed_map(row, archived_forecast)
         payload = {
             "schema_version": 1,
             "report_type": "DOTA2_POSTMATCH_MAP_RESULT",
@@ -787,7 +790,8 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             "league": row.get("league_name"),
             "quality_grade": row.get("quality_grade", "C"),
             "bookmaker_data_used": False,
-            "game_forecast_audit": "No stored calibrated probability; accuracy score not computed.",
+            "game_forecast_audit": forecast_audit.get("status"),
+            "forecast_audit": forecast_audit,
             "decision": "NOT_APPLICABLE",
         }
         path = _write_event_file("maps", f"postmatch_{map_id}.json", payload)
@@ -796,8 +800,7 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
             f"⚔️ {' — '.join(row.get('teams') or [])}\n"
             f"🏆 Победитель карты: {row.get('map_winner')}\n"
             f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
-            "Аудит прогноза будет возможен только при наличии сохранённой исходной оценки.\n"
-            "ℹ️ Это post-match факт; прогноз на эту карту задним числом не формировался."
+            f"{format_map_audit_caption(forecast_audit)}"
         )
         if _deliver(path, caption):
             store.mark_event_once(key, datetime.now(timezone.utc).isoformat())
