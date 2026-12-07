@@ -1,0 +1,13 @@
+{
+  "request_id": "test-yandex-parivision-20261208",
+  "mode": "DEMO_ONLY",
+  "teams": [
+    "Team Yandex",
+    "PARIVISION"
+  ],
+  "report_type": "DOTA2_TEST_SIGNAL",
+  "decision": "WAIT",
+  "decision_label": "НЕ СТАВИТЬ",
+  "reason": "Тестовый пример оформления сигнала. Это не подтверждённая предматчевая рекомендация: модель победителя серии не откалибрована, подтверждённый матч/старт и свежие данные по конкретной серии не установлены.",
+  "created_at_utc": "2026-12-08T00:00:00Z"
+}
