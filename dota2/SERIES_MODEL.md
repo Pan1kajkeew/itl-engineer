@@ -6,7 +6,7 @@ This is a separate series-level model. A BO3/BO5 is one training observation, ne
 
 ## Historical collection
 
-The pipeline reads the existing historical OpenDota `/proMatches` archive. It selects completed BO3/BO5 series from the last 1,095 days, then incrementally requests `/matches/{match_id}` details for maps in each series. It reuses any relevant details already fetched by the main collector and makes at most four additional detail requests per five-minute collector cycle by default.
+The pipeline reads the existing historical OpenDota `/proMatches` archive. It selects completed BO3/BO5 series from the last 1,095 days, then incrementally requests `/matches/{match_id}` details for maps in each series. It reuses any relevant details already fetched by the main collector and makes at most four additional detail requests per five-minute collector cycle by default. Failed or unparseable map details are persisted with exponential retry backoff, so one unavailable old match cannot consume every subsequent collection slot.
 
 Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features.
 
@@ -49,6 +49,7 @@ Team changes are reconstructed from observed player lineups; they are not labell
 - Chronological 70/15/15 train/calibration/test split.
 - Minimum 1,500 usable series, 225 calibration series, 225 holdout test series.
 - At least three chronological folds are required for Platt regularization selection.
+- At least 50 holdout series must fall within the last 365 days; an old-only test set cannot enable current numeric probabilities.
 - Calibration gates: ECE ≤ 0.12, Brier ≤ 0.25, log loss ≤ 0.70, slope 0.5–1.5, absolute intercept ≤ 0.35, and complete match-history gate.
 - No numeric probability is enabled unless every gate passes.
 - Current prediction additionally requires exactly five confirmed player IDs per team and sufficient pre-series player history.
