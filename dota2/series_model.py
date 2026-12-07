@@ -996,16 +996,17 @@ def update_series_model(
         1 for row in targets if str(row.get("first_match_id") or "") in observed_ids
     )
     expected_maps = sum(len(row.get("map_rows") or []) for row in targets)
+    observed_map_count = sum(
+        1 for row in targets
+        for map_row in (row.get("map_rows") or [])
+        if str(map_row.get("match_id") or "") in observed_ids
+    )
     report["collection"] = {
         "completed_series_in_window": len(targets),
         "first_map_details_collected": first_map_count,
-        "all_map_details_collected": sum(
-            1 for row in targets
-            for map_row in (row.get("map_rows") or [])
-            if str(map_row.get("match_id") or "") in observed_ids
-        ),
+        "all_map_details_collected": observed_map_count,
         "map_details_available_in_window": expected_maps,
-        "maps_waiting_for_details": max(0, expected_maps - len(observations)),
+        "maps_waiting_for_details": max(0, expected_maps - observed_map_count),
         "detail_fetches_this_cycle": fetched,
         "detail_fetch_errors_this_cycle": errors,
         "detail_ids_in_retry_backoff": sum(
