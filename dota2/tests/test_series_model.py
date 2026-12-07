@@ -167,6 +167,7 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(len(examples), 1)
         self.assertEqual(examples[0]["series_id"], "78")
         self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
+        self.assertEqual(skipped.get("NO_PRIOR_PLAYER_HISTORY_WARMUP"), 1)
         self.assertNotIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
 
     def test_partial_series_detail_history_still_updates_future_players(self):
