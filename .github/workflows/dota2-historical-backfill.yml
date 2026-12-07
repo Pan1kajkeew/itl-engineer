@@ -1,3 +1,4 @@
+# This workflow intentionally backfills the provider cursor to exhaustion before fitting.
 name: Dota 2 Top-10 full-history calibration
 
 on:
