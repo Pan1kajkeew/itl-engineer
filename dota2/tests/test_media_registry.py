@@ -1,0 +1,137 @@
+import unittest
+
+from dota2.media_registry import (
+    PLAYER_PLACEHOLDER,
+    player_photo_url,
+    validate_media_registry,
+)
+
+
+def verified_photo(url, sha, phash):
+    return {
+        "url": url,
+        "source_url": "https://liquipedia.net/dota2/Example",
+        "source_name": "Liquipedia",
+        "verified_at_utc": "2026-12-08T00:00:00Z",
+        "verification_status": "VERIFIED",
+        "sha256": sha,
+        "perceptual_hash": phash,
+    }
+
+
+def player(player_id, nickname, photo):
+    return {
+        "player_id": player_id,
+        "nickname": nickname,
+        "real_name": {"first_name": "First", "last_name": "Last"},
+        "photo": photo,
+    }
+
+
+def team(team_id, name, players):
+    return {
+        "team_id": team_id,
+        "name": name,
+        "logo": None,
+        "banner": None,
+        "players": players,
+    }
+
+
+class MediaRegistryTests(unittest.TestCase):
+    def test_distinct_verified_player_photos_pass(self):
+        payload = {
+            "teams": [
+                team("team-a", "Team A", [
+                    player("steam:100", "player_a", verified_photo(
+                        "https://cdn.example/a.jpg", "a" * 64, "a1b2c3"
+                    )),
+                    player("steam:200", "player_b", verified_photo(
+                        "https://cdn.example/b.jpg", "b" * 64, "d4e5f6"
+                    )),
+                ])
+            ]
+        }
+
+        result = validate_media_registry(payload)
+
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertEqual(result["player_count"], 2)
+        self.assertEqual(result["verified_player_photo_count"], 2)
+
+    def test_same_photo_url_with_tracking_query_is_rejected(self):
+        first = verified_photo("https://cdn.example/player.jpg?utm_source=one", "a" * 64, "a1b2")
+        second = verified_photo("https://CDN.example/player.jpg?utm_source=two", "b" * 64, "b3c4")
+        payload = {"teams": [team("team-a", "Team A", [
+            player("steam:100", "player_a", first),
+            player("steam:200", "player_b", second),
+        ])]}
+
+        result = validate_media_registry(payload)
+
+        self.assertFalse(result["valid"])
+        self.assertIn("DUPLICATE_PLAYER_PHOTO", {item["code"] for item in result["errors"]})
+
+    def test_same_binary_hash_is_rejected_even_with_different_urls(self):
+        first = verified_photo("https://cdn.example/one.jpg", "c" * 64, "111aaa")
+        second = verified_photo("https://cdn.example/two.jpg", "c" * 64, "222bbb")
+        payload = {"teams": [team("team-a", "Team A", [
+            player("steam:100", "player_a", first),
+            player("steam:200", "player_b", second),
+        ])]}
+
+        result = validate_media_registry(payload)
+
+        duplicates = [item for item in result["errors"] if item["code"] == "DUPLICATE_PLAYER_PHOTO"]
+        self.assertTrue(duplicates)
+
+    def test_same_perceptual_hash_is_rejected_across_teams(self):
+        first = verified_photo("https://cdn.example/one.jpg", "a" * 64, "same-image-hash")
+        second = verified_photo("https://cdn.example/two.jpg", "b" * 64, "same-image-hash")
+        payload = {"teams": [
+            team("team-a", "Team A", [player("steam:100", "player_a", first)]),
+            team("team-b", "Team B", [player("steam:200", "player_b", second)]),
+        ]}
+
+        result = validate_media_registry(payload)
+
+        self.assertIn("DUPLICATE_PLAYER_PHOTO", {item["code"] for item in result["errors"]})
+
+    def test_unverified_photo_always_uses_placeholder(self):
+        item = player("steam:100", "player_a", {
+            "url": "https://cdn.example/unverified.jpg",
+            "verification_status": "PENDING",
+        })
+
+        self.assertEqual(player_photo_url(item), PLAYER_PLACEHOLDER)
+        result = validate_media_registry({"teams": [team("team-a", "Team A", [item])]})
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertIn("PLAYER_PHOTO_NOT_VERIFIED", {warning["code"] for warning in result["warnings"]})
+
+    def test_verified_photo_requires_source_and_timestamp(self):
+        photo = {
+            "url": "https://cdn.example/player.jpg",
+            "verification_status": "VERIFIED",
+            "sha256": "a" * 64,
+        }
+        payload = {"teams": [team("team-a", "Team A", [player("steam:100", "player_a", photo)])]}
+
+        result = validate_media_registry(payload)
+
+        error_codes = {item["code"] for item in result["errors"]}
+        self.assertIn("MISSING_PHOTO_SOURCE", error_codes)
+        self.assertIn("INVALID_PHOTO_VERIFIED_AT", error_codes)
+
+    def test_duplicate_player_id_is_rejected(self):
+        payload = {"teams": [
+            team("team-a", "Team A", [player("steam:100", "player_a", None)]),
+            team("team-b", "Team B", [player("steam:100", "player_b", None)]),
+        ]}
+
+        result = validate_media_registry(payload)
+
+        self.assertIn("DUPLICATE_PLAYER_ID", {item["code"] for item in result["errors"]})
+
+
+if __name__ == "__main__":
+    unittest.main()
