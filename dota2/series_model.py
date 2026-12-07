@@ -380,7 +380,16 @@ def _player_summary(history, current_team, cutoff):
         if int(row.get("start_time") or 0) >= cutoff - 180 * 86400
     ]
     positions = [row.get("position") for row in recent if row.get("position") in (1, 2, 3, 4, 5)]
-    primary_position = Counter(positions).most_common(1)[0][0] if positions else None
+    position_counts = Counter(positions)
+    # Break frequency ties in favor of the most recently played position.
+    last_position_index = {
+        position: max(index for index, value in enumerate(positions) if value == position)
+        for position in position_counts
+    }
+    primary_position = (
+        max(position_counts, key=lambda position: (position_counts[position], last_position_index[position]))
+        if positions else None
+    )
     primary_sources = [
         row.get("position_source") for row in recent
         if row.get("position") == primary_position and row.get("position_source")
