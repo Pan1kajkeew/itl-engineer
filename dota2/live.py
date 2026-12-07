@@ -45,9 +45,15 @@ def normalize_live_game(
     tracked = [canonical_team(x) for x in (radiant_raw, dire_raw)]
     tracked = [x for x in tracked if x]
     match_id = _first(game, "match_id", "id")
+    source_start_time = _first(game, "start_time", "activate_time")
+    try:
+        source_start_time = int(source_start_time) if source_start_time is not None else None
+    except (TypeError, ValueError):
+        source_start_time = None
 
     return {
         "match_id": str(match_id) if match_id is not None else None,
+        "source_start_time": source_start_time,
         "map_id": str(match_id) if match_id is not None else None,
         "league_id": game.get("league_id"),
         "radiant_team": radiant,
