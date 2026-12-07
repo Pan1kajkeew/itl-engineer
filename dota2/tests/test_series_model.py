@@ -20,7 +20,7 @@ class SeriesModelTests(unittest.TestCase):
              "radiant_win": True},
             {"match_id": "102", "series_id": "77", "series_type": 1, "leagueid": 9,
              "start_time": 110, "radiant_name": "Team Beta", "dire_name": "Team Alpha",
-             "radiant_win": False},
+             "radiant_win": True},
             {"match_id": "103", "series_id": "77", "series_type": 1, "leagueid": 9,
              "start_time": 120, "radiant_name": "Team Alpha", "dire_name": "Team Beta",
              "radiant_win": False},
