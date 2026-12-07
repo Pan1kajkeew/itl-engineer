@@ -892,7 +892,7 @@ def _select_platt_regularization(raw_logits, labels, timestamps):
 
 
 def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_ts, end_ts):
-    """Report coverage for every requested Top-150 team using one shared pooled model."""
+    """Report coverage for each selected Top-N team using one shared pooled model."""
     history_counts = defaultdict(int)
     for match in matches:
         stamp = int(match.get("start_time") or 0)
@@ -1469,12 +1469,13 @@ def update_from_recent_pro_matches(
             latest_state,
             now=now_dt,
             lookback_start_timestamp=history_start_ts,
-            limit=int(dataset.get("team_limit", 150)),
+            limit=int(dataset.get("team_limit", DEFAULT_TEAM_LIMIT)),
         )
         refreshed_teams = merge_history_and_official_teams(
             history_teams,
             official_teams=dataset.get("official_opendota_teams") or [],
-            limit=int(dataset.get("team_limit", 150)),
+            limit=int(dataset.get("team_limit", DEFAULT_TEAM_LIMIT)),
+            include_official_only=False,
         )
         if refreshed_teams:
             dataset["top_teams"] = refreshed_teams
