@@ -106,7 +106,12 @@
           "profile_url": "https://liquipedia.net/dota2/Saksa",
           "roster_status": "ACTIVE",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://escorenews.com/media/logo/p7156.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/saksa",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -334,7 +339,12 @@
           "profile_url": "https://liquipedia.net/dota2/Batyuk",
           "roster_status": "ACTIVE",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://media.cyberscore.live/static/posts/2026/4/6c1b1cbc-9807-41bd-9a85-b7af272d1af8.webp",
+            "source_url": "https://cyberscore.live/news/batyuk-will-temporarily-replace-collapse-on-team-spirit/",
+            "source_name": "CyberScore player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -661,7 +671,12 @@
           "roster_status": "TRANSFERRED_TO_1W",
           "transferred_to": "1w Team",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://liquipedia.net/commons/images/0/02/33_2025_Tundra_Esports.png",
+            "source_url": "https://liquipedia.net/dota2/33",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -678,7 +693,12 @@
           "roster_status": "TRANSFERRED_TO_1W",
           "transferred_to": "1w Team",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://cdn.stratz.com/images/dota2/players/331855530.png",
+            "source_url": "https://stratz.com/players/331855530-pure",
+            "source_name": "STRATZ player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -695,7 +715,12 @@
           "roster_status": "TRANSFERRED_TO_1W",
           "transferred_to": "1w Team",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://liquipedia.net/commons/images/f/f3/Bzm_BLAST_Slam_II_Dota.jpg",
+            "source_url": "https://liquipedia.net/dota2/Bzm",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -712,7 +737,12 @@
           "roster_status": "TRANSFERRED_TO_1W",
           "transferred_to": "1w Team",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://www.offstage.ru/img/e9b3d33844423238e559bc4ca.jpg",
+            "source_url": "https://www.offstage.ru/dota2/news/ari-podtverdil-chto-vyol-peregovory-o-prisoedinenii-k-aurora-gaming",
+            "source_name": "Offstage player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -729,7 +759,12 @@
           "roster_status": "TRANSFERRED_TO_1W",
           "transferred_to": "1w Team",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://ggscore.com/media/logo/p24753.png",
+            "source_url": "https://ggscore.com/en/dota-2/player/whitemon",
+            "source_name": "GGScore player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         }
       ],
@@ -789,7 +824,12 @@
           "roster_status": "INACTIVE",
           "inactive_at": "2026-11-02",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://game-tournaments.com/media/news/n73094.jpeg",
+            "source_url": "https://game-tournaments.com/dota-2/news/73094",
+            "source_name": "Game-Tournaments player feature",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -806,7 +846,12 @@
           "roster_status": "INACTIVE",
           "inactive_at": "2026-11-02",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://liquipedia.net/commons/images/5/50/MieRo_2023_9Pandas.jpg",
+            "source_url": "https://liquipedia.net/dota2/MieRo",
+            "source_name": "Liquipedia player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -823,7 +868,12 @@
           "roster_status": "INACTIVE",
           "inactive_at": "2026-11-02",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://escorenews.com/media/logo/p64352.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/swedenstrong",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         },
         {
@@ -840,7 +890,12 @@
           "roster_status": "INACTIVE",
           "inactive_at": "2026-11-02",
           "photo": {
-            "verification_status": "PENDING"
+            "url": "https://escorenews.com/media/logo/p44135.png",
+            "source_url": "https://escorenews.com/en/dota-2/player/kataomi",
+            "source_name": "EsportsNews player profile",
+            "verified_at_utc": "2026-12-08T00:00:00Z",
+            "verification_status": "VERIFIED",
+            "roster_photo_note": "Player-specific sourced portrait; image may show a prior team jersey."
           }
         }
       ],
