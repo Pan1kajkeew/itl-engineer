@@ -20,9 +20,10 @@ MODEL_FILENAME = "calibration/series_model.json"
 REPORT_FILENAME = "calibration/series_report.json"
 SERIES_LOOKBACK_DAYS = 1095
 SERIES_DETAIL_BUDGET_PER_CYCLE = 4
-MIN_SERIES_SAMPLES = 600
-MIN_CALIBRATION_SAMPLES = 90
-MIN_TEST_SAMPLES = 90
+MIN_SERIES_SAMPLES = 1500
+MIN_CALIBRATION_SAMPLES = 225
+MIN_TEST_SAMPLES = 225
+MIN_PLATT_CV_FOLDS = 3
 FEATURE_NAMES = (
     "history_coverage_diff",
     "player_history_depth_diff",
@@ -43,6 +44,12 @@ FEATURE_NAMES = (
     "new_players_diff",
     "direct_role_coverage_diff",
     "inferred_role_coverage_diff",
+    "primary_role_gpm_diff",
+    "primary_role_xpm_diff",
+    "primary_role_kda_diff",
+    "primary_role_winrate_diff",
+    "post_transfer_gpm_delta_diff",
+    "post_transfer_games_diff",
 )
 
 
@@ -148,6 +155,17 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
             "dire_name": _team(first.get("dire_name")),
             "first_match_id": str(first.get("match_id") or ""),
             "map_count": len(games),
+            "map_rows": [
+                {
+                    "match_id": str(game.get("match_id") or ""),
+                    "start_time": int(game.get("start_time") or 0),
+                    "radiant_name": _team(game.get("radiant_name")),
+                    "dire_name": _team(game.get("dire_name")),
+                    "radiant_win": game.get("radiant_win"),
+                }
+                for game in games
+                if game.get("match_id") is not None
+            ],
             "series_type": first.get("series_type"),
             "best_of": best_of,
             "winner_team": winner,
@@ -368,9 +386,34 @@ def _player_summary(history, current_team, cutoff):
         if str(row.get("team_name") or "").casefold() != str(current_team).casefold():
             break
         same_team_rows.append(row)
+    current_team_rows = same_team_rows[-20:]
+    previous_team_rows = prior[:-len(same_team_rows)] if same_team_rows else prior
+    previous_team_rows = [
+        row for row in previous_team_rows
+        if row.get("team_name") and str(row.get("team_name")).casefold() != str(current_team).casefold()
+    ][-20:]
     tenure_days = (
         max(0.0, (cutoff - min(int(row["start_time"]) for row in same_team_rows)) / 86400)
         if same_team_rows else 0.0
+    )
+    role_rows = [
+        row for row in recent
+        if primary_position is not None and row.get("position") == primary_position
+    ]
+    role_kdas = [
+        (float(row["kills"]) + float(row["assists"])) / max(1.0, float(row["deaths"]))
+        for row in role_rows
+        if row.get("kills") is not None and row.get("assists") is not None and row.get("deaths") is not None
+    ]
+    role_wins = [
+        int(row["won_map"]) for row in role_rows
+        if isinstance(row.get("won_map"), bool)
+    ]
+    current_team_gpm = _mean([row.get("gold_per_min") for row in current_team_rows], None)
+    previous_team_gpm = _mean([row.get("gold_per_min") for row in previous_team_rows], None)
+    transfer_gpm_delta = (
+        current_team_gpm - previous_team_gpm
+        if current_team_gpm is not None and previous_team_gpm is not None else None
     )
     wins = [row.get("won_map") for row in recent if isinstance(row.get("won_map"), bool)]
     rank_values = [row.get("rank_tier") for row in recent if row.get("rank_tier") is not None]
@@ -390,9 +433,15 @@ def _player_summary(history, current_team, cutoff):
         "mmr": _mean(mmr_values, None),
         "primary_position": primary_position,
         "primary_position_source": primary_position_source,
+        "role_gpm": _mean([row.get("gold_per_min") for row in role_rows], None),
+        "role_xpm": _mean([row.get("xp_per_min") for row in role_rows], None),
+        "role_kda": _mean(role_kdas, None),
+        "role_win_rate": _mean(role_wins, None),
         "role_switches_90d": role_switches,
         "team_changes_180d": team_changes + int(bool(last_team and last_team.casefold() != current_team.casefold())),
         "tenure_days": tenure_days if same_team_rows else 0.0,
+        "post_transfer_games": len(same_team_rows),
+        "post_transfer_gpm_delta": transfer_gpm_delta,
         "history_rows": len(recent),
     }
 
@@ -414,6 +463,9 @@ def _team_summary(team_name, roster, player_history, roster_history, cutoff):
     )
     inferred_role_players = sum(
         item.get("primary_position_source") == "INFERRED" for item in summaries
+    )
+    known_role_players = sum(
+        item.get("primary_position") in (1, 2, 3, 4, 5) for item in summaries
     )
     ids = {player["account_id"] for player in roster}
     prior_lineups = [
@@ -449,10 +501,16 @@ def _team_summary(team_name, roster, player_history, roster_history, cutoff):
         "tenure_days": _mean([item["tenure_days"] for item in summaries]),
         "team_changes": _mean([item["team_changes_180d"] for item in summaries]),
         "role_switches": _mean([item["role_switches_90d"] for item in summaries]),
-        "role_coverage": len(roles) / 5.0,
+        "role_coverage": known_role_players / 5.0,
         "direct_role_coverage": direct_role_players / 5.0,
         "inferred_role_coverage": inferred_role_players / 5.0,
         "role_fit": len(roles) / 5.0,
+        "role_gpm": _mean([item["role_gpm"] for item in summaries], None),
+        "role_xpm": _mean([item["role_xpm"] for item in summaries], None),
+        "role_kda": _mean([item["role_kda"] for item in summaries], None),
+        "role_win_rate": _mean([item["role_win_rate"] for item in summaries], None),
+        "post_transfer_gpm_delta": _mean([item["post_transfer_gpm_delta"] for item in summaries], None),
+        "post_transfer_games": _mean([item["post_transfer_games"] for item in summaries]),
         "synergy": _mean(pair_counts),
         "new_players": sum(value == 0 for value in history_values),
         "summary_count": len(summaries),
@@ -495,6 +553,12 @@ def _build_features_for_series(series, observation, player_history, roster_histo
         ("new_players", 5.0),
         ("direct_role_coverage", 1.0),
         ("inferred_role_coverage", 1.0),
+        ("role_gpm", 1000.0),
+        ("role_xpm", 1000.0),
+        ("role_kda", 10.0),
+        ("role_win_rate", 1.0),
+        ("post_transfer_gpm_delta", 1000.0),
+        ("post_transfer_games", 20.0),
     )
     features = [
         round((float(a.get(name) or 0.0) - float(b.get(name) or 0.0)) / divisor, 8)
@@ -649,6 +713,14 @@ def _fit_series_model(examples, now=None, history_complete=True):
     )
     slope, intercept = diagnostic[1], diagnostic[0]
     checks = {
+        "platt_temporal_cv": {
+            "value": calibration_selection.get("fold_count", 0),
+            "passed": (
+                calibration_selection.get("status") == "SELECTED"
+                and calibration_selection.get("fold_count", 0) >= MIN_PLATT_CV_FOLDS
+            ),
+            "minimum_folds": MIN_PLATT_CV_FOLDS,
+        },
         "history_completeness": {"value": bool(history_complete), "passed": bool(history_complete), "required": True},
         "test_ece": {"value": metrics.get("ece_10_bins"), "passed": metrics.get("ece_10_bins", 1.0) <= 0.12, "maximum": 0.12},
         "test_brier": {"value": metrics.get("brier_score"), "passed": metrics.get("brier_score", 1.0) <= 0.25, "maximum": 0.25},
@@ -782,7 +854,11 @@ def update_series_model(
     observations = _read_observations(observation_path)
     by_match_id = {str(row.get("match_id")): row for row in observations if row.get("match_id")}
     targets = select_completed_series(historical_matches, now=now)
-    target_by_match = {row["first_match_id"]: row for row in targets if row.get("first_match_id")}
+    target_by_map = {}
+    for series_row in targets:
+        for map_row in series_row.get("map_rows") or []:
+            if map_row.get("match_id"):
+                target_by_map[str(map_row["match_id"])] = (series_row, map_row)
     fetched = 0
     errors = 0
 
@@ -795,10 +871,18 @@ def update_series_model(
         if not isinstance(match, dict):
             continue
         match_id = str(match.get("match_id") or "")
-        series_row = target_by_match.get(match_id)
-        if not series_row or match_id in by_match_id:
+        target = target_by_map.get(match_id)
+        if not target or match_id in by_match_id:
             continue
-        normalized = normalize_series_match_detail(match, series_row)
+        series_row, map_row = target
+        map_context = {
+            **series_row,
+            **map_row,
+            "series_key": series_row["series_key"],
+            "series_id": series_row["series_id"],
+            "first_match_id": series_row["first_match_id"],
+        }
+        normalized = normalize_series_match_detail(match, map_context)
         if normalized:
             observations.append(normalized)
             by_match_id[match_id] = normalized
@@ -808,38 +892,57 @@ def update_series_model(
     for series_row in targets:
         if fetched >= budget:
             break
-        match_id = series_row["first_match_id"]
-        if not match_id or match_id in by_match_id:
-            continue
-        try:
-            response = fetcher(match_id)
-        except Exception:
-            errors += 1
-            continue
-        if isinstance(response, dict) and response.get("status") == "OK":
-            match = response.get("match")
-        elif isinstance(response, dict) and response.get("match_id"):
-            match = response
-        else:
-            match = None
-        normalized = normalize_series_match_detail(match, series_row) if match else None
-        if normalized:
-            observations.append(normalized)
-            by_match_id[match_id] = normalized
-        else:
-            errors += 1
-        fetched += 1
+        for map_row in series_row.get("map_rows") or []:
+            if fetched >= budget:
+                break
+            match_id = str(map_row.get("match_id") or "")
+            if not match_id or match_id in by_match_id:
+                continue
+            try:
+                response = fetcher(match_id)
+            except Exception:
+                errors += 1
+                fetched += 1
+                continue
+            if isinstance(response, dict) and response.get("status") == "OK":
+                match = response.get("match")
+            elif isinstance(response, dict) and response.get("match_id"):
+                match = response
+            else:
+                match = None
+            map_context = {
+                **series_row,
+                **map_row,
+                "series_key": series_row["series_key"],
+                "series_id": series_row["series_id"],
+                "first_match_id": series_row["first_match_id"],
+            }
+            normalized = normalize_series_match_detail(match, map_context) if match else None
+            if normalized:
+                observations.append(normalized)
+                by_match_id[match_id] = normalized
+            else:
+                errors += 1
+            fetched += 1
 
     observations.sort(key=lambda row: (int(row.get("start_time") or 0), str(row.get("match_id") or "")))
     _write_observations(observation_path, observations)
     examples, skipped = build_series_examples(targets, observations)
     report = _fit_series_model(examples, now=now, history_complete=history_complete)
+    observed_ids = set(by_match_id)
+    first_map_count = sum(
+        1 for row in targets if str(row.get("first_match_id") or "") in observed_ids
+    )
+    expected_maps = sum(len(row.get("map_rows") or []) for row in targets)
     report["collection"] = {
         "completed_series_in_window": len(targets),
-        "first_map_details_collected": len(observations),
+        "first_map_details_collected": first_map_count,
+        "all_map_details_collected": len(observations),
+        "map_details_available_in_window": expected_maps,
+        "maps_waiting_for_details": max(0, expected_maps - len(observations)),
         "detail_fetches_this_cycle": fetched,
         "detail_fetch_errors_this_cycle": errors,
-        "series_waiting_for_details": max(0, len(targets) - len(observations)),
+        "series_waiting_for_details": max(0, len(targets) - first_map_count),
         "usable_series_examples": len(examples),
         "skipped_examples": skipped,
         "detail_budget_per_cycle": budget,
