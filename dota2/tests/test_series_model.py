@@ -34,6 +34,7 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(rows[0]["first_match_id"], "101")
         self.assertEqual(rows[0]["winner_team"], "Team Alpha")
         self.assertEqual(rows[0]["map_count"], 3)
+        self.assertEqual([row["match_id"] for row in rows[0]["map_rows"]], ["101", "102", "103"])
 
     def test_never_infers_missing_series_identity(self):
         rows = self._series_maps()
@@ -120,7 +121,7 @@ class SeriesModelTests(unittest.TestCase):
         # With one earlier observation per player at the second series, the
         # minimum history gate still blocks it; the third series is the first
         # eligible sample and uses only the first two histories.
-        self.assertGreater(examples[0]["features"][2], 0.0)
+        self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
         self.assertIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
 
     def test_model_never_emits_probability_with_small_dataset(self):
