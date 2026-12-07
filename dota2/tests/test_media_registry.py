@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 from dota2.media_registry import (
     PLAYER_PLACEHOLDER,
@@ -176,6 +178,29 @@ class MediaRegistryTests(unittest.TestCase):
 
         self.assertIn("DUPLICATE_PLAYER_PHOTO", {item["code"] for item in result["errors"]})
         self.assertEqual(result["player_count"], 2)
+
+
+    def test_seeded_top10_registry_has_unique_player_ids_and_media(self):
+        registry_path = Path(__file__).parents[1] / "config" / "media_registry.json"
+        payload = json.loads(registry_path.read_text(encoding="utf-8"))
+
+        result = validate_media_registry(payload)
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertEqual(result["team_count"], 10)
+        self.assertEqual(result["player_count"], 47)
+        self.assertEqual(result["verified_player_photo_count"], 34)
+
+        photo_urls = player_photo_urls(payload)
+        self.assertEqual(len(photo_urls), 47)
+        self.assertEqual(sum(url != PLAYER_PLACEHOLDER for url in photo_urls.values()), 34)
+        self.assertEqual(len({url for url in photo_urls.values() if url != PLAYER_PLACEHOLDER}), 34)
+
+        team_ids = {team["team_id"] for team in payload["teams"]}
+        self.assertEqual(len(team_ids), 10)
+        statuses = {team["team_id"]: team["team_status"] for team in payload["teams"]}
+        self.assertEqual(statuses["tundra-esports"], "EXITED_DOTA")
+        self.assertEqual(statuses["team-falcons"], "EXITED_DOTA")
+        self.assertEqual(statuses["betboom-team"], "PAUSED")
 
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
