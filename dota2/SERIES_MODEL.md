@@ -2,52 +2,57 @@
 
 ## Purpose
 
-This is a separate series-level model. It does not reuse map outcomes as independent series samples. Every training row represents one completed BO3/BO5 series with an explicit provider series ID, a verified pair of teams, a completed result, and the first map's player identities.
+This is a separate series-level model. A BO3/BO5 is one training observation, never three or five supposedly independent observations. A sample is admitted only when OpenDota supplies an explicit series ID, league context, consistent team pair, completed result, and enough player-identity evidence on map one.
 
-## Evidence collected
+## Historical collection
 
-The pipeline reads the existing historical OpenDota `/proMatches` archive and incrementally backfills the first map of each completed series using `/matches/{match_id}`. The worker fetches at most four additional first-map details per five-minute collector cycle by default. The current snapshot's already-fetched details are reused where they match the first map.
+The pipeline reads the existing historical OpenDota `/proMatches` archive. It selects completed BO3/BO5 series from the last 1,095 days, then incrementally requests `/matches/{match_id}` details for maps in each series. It reuses any relevant details already fetched by the main collector and makes at most four additional detail requests per five-minute collector cycle by default.
+
+Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features.
 
 The encrypted Actions runtime artifact persists:
 
-- `historical/player_series_observations.json.gz` — first-map lineups and time-stamped player observations;
-- `calibration/series_model.json` — model weights when a model has been fitted;
-- `calibration/series_report.json` — data coverage, skipped rows, quality gates and holdout diagnostics.
+- `historical/player_series_observations.json.gz` — time-stamped map and player observations;
+- `calibration/series_model.json` — fitted model weights;
+- `calibration/series_report.json` — sample coverage, skipped rows, quality gates and holdout diagnostics.
 
 The same files are restored on the next scheduled cycle. They are not published to the public bridge branch.
 
 ## Player and roster features
 
-For each series, features are assembled strictly from observations with timestamps earlier than the series start:
+For each candidate series, only observations with timestamps earlier than its start are used:
 
 - recent player form: GPM, XPM, KDA, map win rate and prior professional-map count;
-- historical OpenDota medal/rank snapshot (`rank_tier`);
-- exact numeric MMR only when a source explicitly supplies an MMR field;
-- five-player identity coverage, lineup continuity and observed tenure;
-- player changes between teams as observed in prior lineups;
+- OpenDota medal/rank snapshot (`rank_tier`);
+- exact numeric MMR only when an explicit numeric MMR field exists;
+- five-player identity coverage, lineup continuity, teammate co-appearance and team tenure;
+- player movements between teams as observed in historical lineups;
 - observed role/position history, role switches over 90 days and unique role coverage;
-- prior teammate co-appearance/synergy.
+- performance specifically on the player's most common historical role: GPM, XPM, KDA and win rate;
+- change in GPM after a player appears for a new team, plus number of maps observed since joining;
+- direct-versus-inferred role coverage, so weak lane/farm-based role evidence cannot silently look like confirmed position data.
 
-A first-map player identity is used to establish the series lineup, but statistics and the role played in that same map are excluded from that series' pre-match features. The map can contribute to the player's history only for later series.
+This lets the model compare, for example, a player who historically performed as position 1 but has recently been fielded in position 5, while also measuring whether that role transition coincided with changes in personal output and team results.
 
 ## MMR and role semantics
 
-`rank_tier` is a medal/rank proxy, not numeric MMR. It is never converted into an invented MMR value. Missing MMR is null and has a separate coverage indicator.
+`rank_tier` is a medal/rank proxy, not numeric MMR. It is never converted into invented MMR. Missing exact MMR remains null and has a separate coverage indicator. The OpenDota rank history endpoint reports timestamped rank-tier/medal changes, not a continuous numeric MMR history.
 
-A direct position field in the source is tagged `DIRECT`. If it is absent, the pipeline cautiously infers position from lane and team GPM ordering and records the inference source. OpenDota lane role is not silently treated as an official 1–5 role label. Unknown positions remain unknown.
+A direct position field in a source is tagged `DIRECT`. If it is absent, the current OpenDota fallback cautiously infers position from lane classification and team GPM ordering, with an explicit `INFERRED` provenance tag. OpenDota lane role is not silently treated as an official 1–5 position. Unknown positions remain unknown. STRATZ exposes match-level `position`, `lane` and `role` fields and is a potential higher-confidence role source, but this repository's current collector does not yet call STRATZ; no STRATZ data is claimed to be in this training set.
 
-Team changes are reconstructed from observed player lineups; they are not labelled official transfer announcements. Confirmed transfer dates and role announcements can be merged later from an attributed roster-history source, without overwriting match-observed evidence.
+Team changes are reconstructed from observed player lineups; they are not labelled official transfer announcements. Confirmed transfer dates and official role-change records can be merged later from an attributed roster-history source without overwriting match-observed evidence.
 
 ## Training and release gates
 
 - One record per completed series, grouped by explicit series ID, league and the same two teams.
 - BO3/BO5 result and winner must be internally consistent.
 - Chronological 70/15/15 train/calibration/test split.
-- Minimum 600 usable series, 90 calibration series and 90 holdout test series.
+- Minimum 1,500 usable series, 225 calibration series, 225 holdout test series.
+- At least three chronological folds are required for Platt regularization selection.
 - Calibration gates: ECE ≤ 0.12, Brier ≤ 0.25, log loss ≤ 0.70, slope 0.5–1.5, absolute intercept ≤ 0.35, and complete match-history gate.
 - No numeric probability is enabled unless every gate passes.
 - Current prediction additionally requires exactly five confirmed player IDs per team and sufficient pre-series player history.
 
 ## Explicitly excluded
 
-Bookmaker feeds, odds, market probabilities and market benchmarks are prohibited from collection, features, training, calibration and output. A model that has insufficient roster history remains `COLLECTING_PLAYER_HISTORY`; it does not turn a candidate into a BET signal.
+Bookmaker feeds, odds, market probabilities and market benchmarks are prohibited from collection, features, training, calibration and output. A model with insufficient roster history remains `COLLECTING_PLAYER_HISTORY`; it does not turn a candidate into a BET signal.
