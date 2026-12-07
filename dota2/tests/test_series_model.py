@@ -82,6 +82,8 @@ class SeriesModelTests(unittest.TestCase):
                 "account_id": slot + 1,
                 "player_slot": slot if slot < 5 else slot + 123,
                 "rank_tier": 75,
+                "computed_mmr": 7100 if slot == 0 else None,
+                "position": 2 if slot == 0 else None,
                 "gold_per_min": 600 - slot * 10,
                 "xp_per_min": 700,
                 "lane_role": (slot % 5) + 1 if slot % 5 < 4 else 4,
@@ -91,8 +93,22 @@ class SeriesModelTests(unittest.TestCase):
             {"radiant_name": "Team Alpha", "dire_name": "Team Beta"},
         )
         self.assertEqual(len(parsed), 10)
-        self.assertTrue(all(row["mmr"] is None for row in parsed))
+        self.assertEqual(parsed[0]["mmr"], 7100.0)
+        self.assertEqual(
+            parsed[0]["field_provenance"]["mmr"],
+            "OpenDotaMatchDetails.players.computed_mmr",
+        )
+        self.assertEqual(
+            parsed[0]["field_provenance"]["position"],
+            "OpenDotaMatchDetails.players.position",
+        )
         self.assertTrue(all(row["rank_tier"] == 75 for row in parsed))
+        self.assertTrue(all(
+            row["field_provenance"]["rank_tier"] == "OpenDotaMatchDetails.players.rank_tier"
+            for row in parsed
+        ))
+        self.assertTrue(all(row["mmr"] is None for row in parsed[1:]))
+        self.assertTrue(all(row["field_provenance"]["mmr"] is None for row in parsed[1:]))
 
     def test_missing_means_remain_unknown(self):
         self.assertIsNone(_mean([None, None], None))
@@ -151,7 +167,8 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(len(examples), 1)
         self.assertEqual(examples[0]["series_id"], "78")
         self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
-        self.assertEqual(skipped.get("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY"), 1)
+        self.assertEqual(skipped.get("NO_PRIOR_PLAYER_HISTORY_WARMUP"), 1)
+        self.assertNotIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
 
     def test_partial_series_detail_history_still_updates_future_players(self):
         old_key = "1:77:team alpha:team beta"

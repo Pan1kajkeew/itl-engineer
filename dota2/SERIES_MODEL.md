@@ -8,15 +8,15 @@ This is a separate series-level model. A BO3/BO5 is one training observation, ne
 
 The pipeline reads the existing historical OpenDota `/proMatches` archive. It selects completed BO3/BO5 series from the last 1,095 days, then incrementally requests `/matches/{match_id}` details for maps in each series. It reuses any relevant details already fetched by the main collector and makes at most four additional detail requests per five-minute collector cycle by default. Failed or unparseable map details are persisted with exponential retry backoff, so one unavailable old match cannot consume every subsequent collection slot.
 
-Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features.
+Map one provides the roster snapshot used to build the pre-series training row. Every successfully collected map in that series may contribute individual player performance history for later series. A map from the target series is never included in the target series' own pre-match features. The first chronological series with no earlier player observations is counted as a normal history warm-up (`NO_PRIOR_PLAYER_HISTORY_WARMUP`), separately from later candidates that have some but insufficient prior player history (`INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY`).
 
-All three series-model runtime files are included in the encrypted Actions state archive and restored on the next run. The encrypted Actions runtime artifact persists:
+The encrypted Actions runtime artifact persists:
 
 - `historical/player_series_observations.json.gz` — time-stamped map and player observations;
 - `calibration/series_model.json` — fitted model weights;
 - `calibration/series_report.json` — sample coverage, skipped rows, quality gates and holdout diagnostics.
 
-These files are not published to the public bridge branch.
+The same files are restored on the next scheduled cycle. They are not published to the public bridge branch.
 
 ## Player and roster features
 
@@ -29,10 +29,25 @@ For each candidate series, only observations with timestamps earlier than its st
 - player movements between teams as observed in historical lineups;
 - observed role/position history, role switches over 90 days and unique role coverage;
 - performance specifically on the player's most common historical role: GPM, XPM, KDA and win rate;
-- change in GPM, XPM, KDA and win rate after a player appears for a new team, plus number of maps observed since joining;
+- change in GPM after a player appears for a new team, plus number of maps observed since joining;
 - direct-versus-inferred role coverage, so weak lane/farm-based role evidence cannot silently look like confirmed position data.
 
 This lets the model compare, for example, a player who historically performed as position 1 but has recently been fielded in position 5, while also measuring whether that role transition coincided with changes in personal output and team results.
+
+## Roster evidence and data-quality diagnostics
+
+Every newly normalized player observation carries field-level provenance for the player ID, display name, direct position, rank tier, exact numeric MMR (when supplied), and available match statistics. The map observation records the OpenDota match-detail endpoint pattern and the collector fetch timestamp. The fetch timestamp is not presented as an upstream provider update time; OpenDota match details do not expose a reliable update timestamp in this pipeline.
+
+Each series-model report includes a `roster_data_quality` diagnostic with:
+- map-observation and duplicate-map-ID counts;
+- player-ID coverage and the number of complete 5-versus-5 lineups;
+- first-map lineup coverage for candidate series;
+- direct, inferred, and unknown role evidence separately;
+- exact numeric MMR and `rank_tier` coverage as separate measures;
+- per-field source attribution and player-stat coverage;
+- missing/invalid timestamps and legacy observations without field-level provenance.
+
+Older records are not retrospectively assigned field-level source claims. They remain visible as legacy/unattributed observations until they are naturally refreshed from the source. These diagnostics do not silently change the training sample, calibrate a model, or override the existing release gates.
 
 ## MMR and role semantics
 
