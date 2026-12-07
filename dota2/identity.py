@@ -58,6 +58,9 @@ def _aliases() -> dict[str, str]:
 _dynamic_teams: tuple[dict, ...] = ()
 _dynamic_aliases: dict[str, str] = {}
 
+_model_top_teams: tuple[dict, ...] = ()
+_model_top_aliases: dict[str, str] = {}
+
 
 def set_dynamic_teams(rows) -> None:
     """Install the latest external team directory without overriding pinned aliases."""
@@ -91,14 +94,53 @@ def set_dynamic_teams(rows) -> None:
     _dynamic_aliases = dynamic_aliases
 
 
+def set_model_top_teams(rows) -> None:
+    """Install the calibrated historical Top-10 without polluting the live Top-150 directory."""
+    global _model_top_teams, _model_top_aliases
+    clean = []
+    aliases = {}
+    seen = set()
+    static = _aliases()
+    dynamic = dict(_dynamic_aliases)
+
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "").strip()
+        if not name:
+            continue
+        name_key = normalize_name(name)
+        canonical = static.get(name_key) or dynamic.get(name_key) or name
+        canonical_key = normalize_name(canonical)
+        if canonical_key in seen:
+            continue
+        seen.add(canonical_key)
+        clean.append(dict(row, name=canonical))
+
+        candidates = [name, row.get("tag")]
+        extra_aliases = row.get("aliases") or []
+        if isinstance(extra_aliases, list):
+            candidates.extend(extra_aliases)
+        for candidate in candidates:
+            alias_key = normalize_name(candidate)
+            if alias_key and alias_key not in static and alias_key not in dynamic:
+                aliases[alias_key] = canonical
+
+    _model_top_teams = tuple(clean)
+    _model_top_aliases = aliases
+
+
 def tracked_team_names(tier: str | None = None) -> list[str]:
     static_rows = list(_team_config())
     dynamic_rows = list(_dynamic_teams)
+    model_rows = list(_model_top_teams)
     if tier == "top150":
         return list(dict.fromkeys(
             canonical_team(row["name"]) or row["name"]
             for row in dynamic_rows
         ))
+    if tier in {"historical_top10", "model_top10"}:
+        return [row["name"] for row in model_rows]
     if tier is not None:
         return [row["name"] for row in static_rows if row["tier"] == tier]
 
@@ -110,6 +152,12 @@ def tracked_team_names(tier: str | None = None) -> list[str]:
             names.append(row["name"])
             seen.add(key)
     for row in dynamic_rows:
+        canonical = canonical_team(row["name"]) or row["name"]
+        key = normalize_name(canonical)
+        if key not in seen:
+            names.append(canonical)
+            seen.add(key)
+    for row in model_rows:
         canonical = canonical_team(row["name"]) or row["name"]
         key = normalize_name(canonical)
         if key not in seen:
@@ -137,12 +185,13 @@ def tracked_teams_by_tier() -> dict[str, list[str]]:
         grouped["top150"] = top
     else:
         grouped["top150"] = []
+    grouped["historical_top10"] = [row["name"] for row in _model_top_teams]
     return grouped
 
 
 def canonical_team(value: object) -> str | None:
     key = normalize_name(value)
-    return _aliases().get(key) or _dynamic_aliases.get(key)
+    return _aliases().get(key) or _dynamic_aliases.get(key) or _model_top_aliases.get(key)
 
 
 def is_tracked_match(names: list[str]) -> bool:
