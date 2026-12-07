@@ -36,7 +36,7 @@ FEATURE_NAMES = (
     "exact_mmr_diff_10000",
     "exact_mmr_coverage_diff",
     "roster_continuity_diff",
-    "team_tenure_log_diff",
+    "team_tenure_years_diff",
     "observed_team_changes_diff",
     "role_switches_90d_diff",
     "role_coverage_diff",
@@ -50,6 +50,9 @@ FEATURE_NAMES = (
     "primary_role_kda_diff",
     "primary_role_winrate_diff",
     "post_transfer_gpm_delta_diff",
+    "post_transfer_xpm_delta_diff",
+    "post_transfer_kda_delta_diff",
+    "post_transfer_win_rate_delta_diff",
     "post_transfer_games_diff",
 )
 
@@ -353,7 +356,8 @@ def _player_summary(history, current_team, cutoff):
             "primary_position": None, "primary_position_source": "UNKNOWN",
             "role_gpm": None, "role_xpm": None, "role_kda": None,
             "role_win_rate": None, "post_transfer_games": 0,
-            "post_transfer_gpm_delta": None,
+            "post_transfer_gpm_delta": None, "post_transfer_xpm_delta": None,
+            "post_transfer_kda_delta": None, "post_transfer_win_rate_delta": None,
             "role_switches_90d": 0,
             "team_changes_180d": 0, "tenure_days": None, "history_rows": 0,
         }
@@ -419,9 +423,29 @@ def _player_summary(history, current_team, cutoff):
     ]
     current_team_gpm = _mean([row.get("gold_per_min") for row in current_team_rows], None)
     previous_team_gpm = _mean([row.get("gold_per_min") for row in previous_team_rows], None)
-    transfer_gpm_delta = (
-        current_team_gpm - previous_team_gpm
-        if current_team_gpm is not None and previous_team_gpm is not None else None
+    current_team_xpm = _mean([row.get("xp_per_min") for row in current_team_rows], None)
+    previous_team_xpm = _mean([row.get("xp_per_min") for row in previous_team_rows], None)
+
+    def transfer_kda(rows):
+        values = [
+            (float(row["kills"]) + float(row["assists"])) / max(1.0, float(row["deaths"]))
+            for row in rows
+            if row.get("kills") is not None and row.get("assists") is not None and row.get("deaths") is not None
+        ]
+        return _mean(values, None)
+
+    def transfer_win_rate(rows):
+        values = [int(row["won_map"]) for row in rows if isinstance(row.get("won_map"), bool)]
+        return _mean(values, None)
+
+    def delta(current, previous):
+        return current - previous if current is not None and previous is not None else None
+
+    transfer_gpm_delta = delta(current_team_gpm, previous_team_gpm)
+    transfer_xpm_delta = delta(current_team_xpm, previous_team_xpm)
+    transfer_kda_delta = delta(transfer_kda(current_team_rows), transfer_kda(previous_team_rows))
+    transfer_win_rate_delta = delta(
+        transfer_win_rate(current_team_rows), transfer_win_rate(previous_team_rows)
     )
     wins = [row.get("won_map") for row in recent if isinstance(row.get("won_map"), bool)]
     rank_values = [row.get("rank_tier") for row in recent if row.get("rank_tier") is not None]
@@ -450,6 +474,9 @@ def _player_summary(history, current_team, cutoff):
         "tenure_days": tenure_days if same_team_rows else 0.0,
         "post_transfer_games": len(same_team_rows),
         "post_transfer_gpm_delta": transfer_gpm_delta,
+        "post_transfer_xpm_delta": transfer_xpm_delta,
+        "post_transfer_kda_delta": transfer_kda_delta,
+        "post_transfer_win_rate_delta": transfer_win_rate_delta,
         "history_rows": len(recent),
     }
 
@@ -518,6 +545,9 @@ def _team_summary(team_name, roster, player_history, roster_history, cutoff):
         "role_kda": _mean([item["role_kda"] for item in summaries], None),
         "role_win_rate": _mean([item["role_win_rate"] for item in summaries], None),
         "post_transfer_gpm_delta": _mean([item["post_transfer_gpm_delta"] for item in summaries], None),
+        "post_transfer_xpm_delta": _mean([item["post_transfer_xpm_delta"] for item in summaries], None),
+        "post_transfer_kda_delta": _mean([item["post_transfer_kda_delta"] for item in summaries], None),
+        "post_transfer_win_rate_delta": _mean([item["post_transfer_win_rate_delta"] for item in summaries], None),
         "post_transfer_games": _mean([item["post_transfer_games"] for item in summaries]),
         "synergy": _mean(pair_counts),
         "new_players": sum(value == 0 for value in history_values),
@@ -566,6 +596,9 @@ def _build_features_for_series(series, observation, player_history, roster_histo
         ("role_kda", 10.0),
         ("role_win_rate", 1.0),
         ("post_transfer_gpm_delta", 1000.0),
+        ("post_transfer_xpm_delta", 1000.0),
+        ("post_transfer_kda_delta", 10.0),
+        ("post_transfer_win_rate_delta", 1.0),
         ("post_transfer_games", 20.0),
     )
     features = [
