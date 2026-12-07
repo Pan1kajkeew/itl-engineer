@@ -24,6 +24,11 @@ from .store import Store
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
 )
+from .series_model import (
+    HISTORY_FILENAME as SERIES_PLAYER_HISTORY_FILENAME,
+    MODEL_FILENAME as SERIES_MODEL_FILENAME,
+    REPORT_FILENAME as SERIES_REPORT_FILENAME,
+)
 from .access import authorized_chat_ids, admin_chat_ids as authorized_admin_chat_ids
 from .telegram_bot import (
     BOT_TOKEN,
@@ -48,6 +53,9 @@ LATEST_PATH = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "latest.json"
 HISTORY_PATH = RUNTIME_DIR / HISTORY_FILENAME
 CALIBRATION_MODEL_PATH = RUNTIME_DIR / MODEL_FILENAME
 CALIBRATION_REPORT_PATH = RUNTIME_DIR / REPORT_FILENAME
+SERIES_PLAYER_HISTORY_PATH = RUNTIME_DIR / SERIES_PLAYER_HISTORY_FILENAME
+SERIES_MODEL_PATH = RUNTIME_DIR / SERIES_MODEL_FILENAME
+SERIES_REPORT_PATH = RUNTIME_DIR / SERIES_REPORT_FILENAME
 
 
 class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -134,7 +142,10 @@ def restore_runtime_state() -> bool:
         return False
 
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
-    optional_members = {HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME}
+    optional_members = {
+        HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
+        SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
+    }
     selected_artifact = None
     restored_files = None
     last_error = None
@@ -201,6 +212,9 @@ def restore_runtime_state() -> bool:
         HISTORY_FILENAME: HISTORY_PATH,
         MODEL_FILENAME: CALIBRATION_MODEL_PATH,
         REPORT_FILENAME: CALIBRATION_REPORT_PATH,
+        SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
+        SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
+        SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
     for name, payload_bytes in restored_files.items():
         target = destinations[name]
