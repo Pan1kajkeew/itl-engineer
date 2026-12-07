@@ -659,6 +659,51 @@ def _fit_series_model(examples, now=None, history_complete=True):
     return report
 
 
+MAP_HISTORY_FILENAME = "historical/top10_map_history.json.gz"
+
+
+def update_series_model_from_history(
+    data_dir,
+    existing_detail_payloads=None,
+    detail_budget=SERIES_DETAIL_BUDGET_PER_CYCLE,
+    now=None,
+):
+    """Load the archived pro-match history and run one bounded series-model cycle."""
+    root = Path(data_dir)
+    map_history_path = root / MAP_HISTORY_FILENAME
+    if not map_history_path.is_file():
+        return {
+            "model_status": "NOT_INITIALIZED",
+            "numeric_probabilities_allowed": False,
+            "sample_counts": {"total": 0, "train": 0, "calibration": 0, "test": 0},
+            "collection": {"detail_fetches_this_cycle": 0, "series_waiting_for_details": 0},
+            "blockers": ["Сначала требуется полная или частичная историческая база proMatches."],
+            "bookmaker_data_used": False,
+        }
+    try:
+        with gzip.open(map_history_path, "rt", encoding="utf-8") as stream:
+            dataset = json.load(stream)
+    except (OSError, EOFError, ValueError, TypeError):
+        return {
+            "model_status": "HISTORY_READ_ERROR",
+            "numeric_probabilities_allowed": False,
+            "sample_counts": {"total": 0, "train": 0, "calibration": 0, "test": 0},
+            "blockers": ["Не удалось прочитать историческую базу карт."],
+            "bookmaker_data_used": False,
+        }
+    matches = dataset.get("matches") if isinstance(dataset, dict) else None
+    if not isinstance(matches, list):
+        matches = []
+    return update_series_model(
+        data_dir,
+        matches,
+        existing_detail_payloads=existing_detail_payloads,
+        detail_budget=detail_budget,
+        now=now,
+        history_complete=bool(dataset.get("history_complete")),
+    )
+
+
 def _read_observations(path):
     if not path.is_file():
         return []
