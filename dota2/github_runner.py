@@ -24,7 +24,7 @@ from .store import Store
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
 )
-from .access import authorized_chat_ids
+from .access import authorized_chat_ids, admin_chat_ids as authorized_admin_chat_ids
 from .telegram_bot import (
     BOT_TOKEN,
     _handle_callback,
@@ -964,6 +964,10 @@ def main():
     try:
         run_cycle()
         cycle_succeeded = True
+        try:
+            deliver_one_shot_test_signal()
+        except Exception as test_exc:
+            print("TEST SIGNAL ERROR:", type(test_exc).__name__, str(test_exc)[:180])
     except Exception as exc:
         error = exc
         print("GITHUB SCHEDULER ERROR:", type(exc).__name__, str(exc)[:300])
