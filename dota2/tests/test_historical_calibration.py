@@ -313,8 +313,8 @@ class HistoricalCalibrationTests(unittest.TestCase):
         )
         self.assertEqual(coverage["top_n_requested"], 3)
         self.assertEqual(coverage["individual_team_models"], 0)
-        self.assertEqual(coverage["top150_with_lookback_history"], 2)
-        self.assertEqual(coverage["top150_with_minimum_holdout_sample"], 2)
+        self.assertEqual(coverage["top_n_with_lookback_history"], 2)
+        self.assertEqual(coverage["top_n_with_minimum_holdout_sample"], 2)
         statuses = {row["name"]: row["status"] for row in coverage["teams"]}
         self.assertEqual(statuses["Team Alpha"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
         self.assertEqual(statuses["Team Beta"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
@@ -455,6 +455,22 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(report["model_status"], "CALIBRATION_FAILED")
         self.assertFalse(report["numeric_probabilities_allowed"])
 
+
+    def test_history_only_top_n_does_not_append_directory_only_teams(self):
+        history = [
+            {"name": "Team Alpha", "team_id": "1", "rating": 1650,
+             "history_maps_lookback": 90, "activity_status": "ACTIVE"},
+        ]
+        official = [
+            {"name": "Team Alpha", "team_id": "101", "rating": 1700},
+            {"name": "Team Directory Only", "team_id": "2", "rating": 1900},
+        ]
+        rows = merge_history_and_official_teams(
+            history, official, limit=10, include_official_only=False
+        )
+        self.assertEqual([row["name"] for row in rows], ["Team Alpha"])
+        self.assertEqual(rows[0]["team_id"], "1")
+        self.assertEqual(rows[0]["opendota_team_id"], "101")
 
     def test_merge_history_roster_uses_history_elo_and_fills_official_team_ids(self):
         history = [
