@@ -121,6 +121,8 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
             continue
         first = games[0]
         best_of = _best_of(first.get("series_type"))
+        if not best_of:
+            continue
         if best_of and len(games) > best_of:
             continue
         if best_of and len(games) < (best_of // 2 + 1):
@@ -140,7 +142,9 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
         winner, winner_maps = wins.most_common(1)[0]
         loser_maps = sum(value for team_name, value in wins.items() if team_name != winner)
         required = (best_of // 2 + 1) if best_of else (len(games) // 2 + 1)
-        if winner_maps < required or winner_maps <= loser_maps:
+        if winner_maps != required or winner_maps <= loser_maps:
+            # A BO3 cannot continue after either side reaches two map wins;
+            # a BO5 cannot continue after either side reaches three.
             continue
 
         try:
