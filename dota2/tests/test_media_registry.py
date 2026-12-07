@@ -163,7 +163,7 @@ class MediaRegistryTests(unittest.TestCase):
 
     def test_duplicate_photo_between_current_and_legacy_rosters_is_rejected(self):
         current = verified_photo("https://cdn.example/current.jpg", "a" * 64, "11112222")
-        legacy = verified_photo("https://cdn.example/legacy.jpg", "b" * 64, "33334444")
+        legacy = verified_photo("https://cdn.example/legacy.jpg", "b" * 64, "33347444")
         # Same binary content, different URLs, different roster collections.
         legacy["sha256"] = current["sha256"]
         payload = {"teams": [
@@ -188,12 +188,12 @@ class MediaRegistryTests(unittest.TestCase):
         self.assertTrue(result["valid"], result["errors"])
         self.assertEqual(result["team_count"], 10)
         self.assertEqual(result["player_count"], 47)
-        self.assertEqual(result["verified_player_photo_count"], 34)
+        self.assertEqual(result["verified_player_photo_count"], 47)
 
         photo_urls = player_photo_urls(payload)
         self.assertEqual(len(photo_urls), 47)
-        self.assertEqual(sum(url != PLAYER_PLACEHOLDER for url in photo_urls.values()), 34)
-        self.assertEqual(len({url for url in photo_urls.values() if url != PLAYER_PLACEHOLDER}), 34)
+        self.assertEqual(sum(url != PLAYER_PLACEHOLDER for url in photo_urls.values()), 47)
+        self.assertEqual(len({url for url in photo_urls.values() if url != PLAYER_PLACEHOLDER}), 47)
 
         team_ids = {team["team_id"] for team in payload["teams"]}
         self.assertEqual(len(team_ids), 10)
@@ -201,6 +201,11 @@ class MediaRegistryTests(unittest.TestCase):
         self.assertEqual(statuses["tundra-esports"], "EXITED_DOTA")
         self.assertEqual(statuses["team-falcons"], "EXITED_DOTA")
         self.assertEqual(statuses["betboom-team"], "PAUSED")
+        betboom = next(team for team in payload["teams"] if team["team_id"] == "betboom-team")
+        self.assertEqual(betboom["players"], [])
+        self.assertEqual(len(betboom["legacy_players"]), 5)
+        self.assertEqual(betboom["related_current_stack"]["name"], "DO KONCA")
+        self.assertEqual(sum(bool(team.get("banner")) for team in payload["teams"]), 4)
 
     def test_duplicate_player_id_is_rejected(self):
         payload = {"teams": [
