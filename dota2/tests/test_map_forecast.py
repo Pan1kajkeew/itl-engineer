@@ -77,7 +77,7 @@ class MapForecastTests(unittest.TestCase):
             1.0,
             places=5,
         )
-        self.assertEqual(row["forecast_type"], "PREMATCH_TEAM_FORM_BASELINE_FOR_CONFIRMED_LIVE_MAP")
+        self.assertEqual(row["forecast_type"], "LIVE_MAP_TEAM_FORM_BASELINE")
         self.assertFalse(row["live_state_used"])
         self.assertFalse(row["bet_allowed"])
         self.assertEqual(row["decision"], "WAIT")
