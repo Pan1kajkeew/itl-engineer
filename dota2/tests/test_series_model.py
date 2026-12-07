@@ -24,7 +24,7 @@ class SeriesModelTests(unittest.TestCase):
              "radiant_win": True},
             {"match_id": "103", "series_id": "77", "series_type": 1, "leagueid": 9,
              "start_time": 120, "radiant_name": "Team Alpha", "dire_name": "Team Beta",
-             "radiant_win": False},
+             "radiant_win": True},
         ]
 
     def _observation(self, match_id, series_key, start, alpha_gpm=600, beta_gpm=300):
@@ -234,6 +234,9 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(summary["post_transfer_games"], 2)
         self.assertAlmostEqual(summary["role_gpm"], 475.0)
         self.assertAlmostEqual(summary["post_transfer_gpm_delta"], -125.0)
+        self.assertAlmostEqual(summary["post_transfer_xpm_delta"], -240.0)
+        self.assertIsNotNone(summary["post_transfer_kda_delta"])
+        self.assertAlmostEqual(summary["post_transfer_win_rate_delta"], 0.0) if summary["post_transfer_win_rate_delta"] is not None else self.fail("transfer win-rate delta missing")
 
     def test_model_never_emits_probability_with_small_dataset(self):
         report = _fit_series_model([], now="2026-12-08T00:00:00Z")
