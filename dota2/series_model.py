@@ -13,6 +13,7 @@ from .historical_calibration import (
     fit_logistic, split_by_timestamp,
 )
 from .quality import parse_time
+from .roster_quality import build_roster_quality_report
 
 
 HISTORY_FILENAME = "historical/player_series_observations.json.gz"
@@ -205,6 +206,17 @@ def _direct_position(player):
             return number
     return None
 
+def _direct_position_field(player):
+    for key in ("position", "position_id", "positionId", "stratz_position"):
+        value = player.get(key)
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if number in (1, 2, 3, 4, 5):
+            return key
+    return None
+
 
 def _lane_role(player):
     try:
@@ -223,7 +235,11 @@ def _normalize_players(match, map_row):
     for player in players:
         if not isinstance(player, dict):
             continue
-        account_id = _positive_id(player.get("account_id") or player.get("steamAccountId"))
+        account_key = next(
+            (key for key in ("account_id", "steamAccountId") if player.get(key) not in (None, "", 0, "0")),
+            None,
+        )
+        account_id = _positive_id(player.get(account_key)) if account_key else None
         if not account_id:
             continue
         try:
@@ -233,17 +249,33 @@ def _normalize_players(match, map_row):
         team_name = _team(map_row.get("radiant_name") if slot < 128 else map_row.get("dire_name"))
         if not team_name:
             continue
+
         mmr = None
+        mmr_key = None
         for key in ("computed_mmr", "estimated_mmr", "mmr"):
-            mmr = _number(player.get(key))
-            if mmr is not None and mmr > 0:
+            candidate = _number(player.get(key))
+            if candidate is not None and candidate > 0:
+                mmr = candidate
+                mmr_key = key
                 break
         rank_tier = _number(player.get("rank_tier"))
         if rank_tier is not None and not 0 <= rank_tier <= 80:
             rank_tier = None
         direct_position = _direct_position(player)
+        direct_position_key = _direct_position_field(player)
         lane_role = _lane_role(player)
-        output.append({
+        name_key = "name" if player.get("name") else "personaname" if player.get("personaname") else None
+        field_provenance = {
+            "account_id": f"OpenDotaMatchDetails.players.{account_key}",
+            "player_name": f"OpenDotaMatchDetails.players.{name_key}" if name_key else None,
+            "position": (
+                f"OpenDotaMatchDetails.players.{direct_position_key}"
+                if direct_position_key else None
+            ),
+            "rank_tier": "OpenDotaMatchDetails.players.rank_tier" if rank_tier is not None else None,
+            "mmr": f"OpenDotaMatchDetails.players.{mmr_key}" if mmr_key else None,
+        }
+        player_row = {
             "account_id": account_id,
             "player_name": str(player.get("name") or player.get("personaname") or "")[:80],
             "team_name": team_name,
@@ -264,7 +296,15 @@ def _normalize_players(match, map_row):
             "last_hits": _number(player.get("last_hits")),
             "net_worth": _number(player.get("net_worth")),
             "hero_id": player.get("hero_id"),
-        })
+            "field_provenance": field_provenance,
+        }
+        for field in (
+            "gold_per_min", "xp_per_min", "kills", "deaths", "assists",
+            "last_hits", "net_worth", "hero_id",
+        ):
+            if player_row.get(field) is not None:
+                field_provenance[field] = f"OpenDotaMatchDetails.players.{field}"
+        output.append(player_row)
 
     # OpenDota's lane_role is a lane classification, not the official 1-5
     # position. For records without explicit position, infer cautiously from
@@ -284,6 +324,7 @@ def _normalize_players(match, map_row):
             if position not in assigned and candidates:
                 candidates[0]["position"] = position
                 candidates[0]["position_source"] = "INFERRED_LANE_GPM"
+                candidates[0]["field_provenance"]["position"] = "INFERRED_LANE_GPM"
                 assigned.add(position)
         remaining = [p for p in team_players if p["position"] is None]
         remaining.sort(key=lambda p: p.get("gold_per_min") or 0, reverse=True)
@@ -293,11 +334,13 @@ def _normalize_players(match, map_row):
             for chosen, position in zip(remaining, missing_support_positions):
                 chosen["position"] = position
                 chosen["position_source"] = "INFERRED_TEAM_FARM_ORDER"
+                chosen["field_provenance"]["position"] = "INFERRED_TEAM_FARM_ORDER"
         elif len(remaining) == 1 and len(missing_support_positions) == 2:
             roaming = remaining[0].get("is_roaming")
             if roaming is True:
                 remaining[0]["position"] = 4
                 remaining[0]["position_source"] = "INFERRED_ROAMING_FLAG"
+                remaining[0]["field_provenance"]["position"] = "INFERRED_ROAMING_FLAG"
             elif roaming is False:
                 remaining[0]["position"] = 5
                 remaining[0]["position_source"] = "INFERRED_ROAMING_FLAG"
@@ -346,6 +389,9 @@ def normalize_series_match_detail(match, series_row):
         "dire_name": series_row["dire_name"],
         "players": players,
         "source": "OpenDotaMatchDetails",
+        "source_endpoint": "OpenDota /matches/{match_id}",
+        "source_capture_semantics": "captured_at_utc is the collector fetch time; no provider update timestamp is exposed",
+        "provider_updated_at_utc": None,
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -1077,6 +1123,11 @@ def update_series_model(
         "all_collected_series_maps_update_future_player_history": True,
         "no_series_id_inference": True,
     }
+    report["roster_data_quality"] = build_roster_quality_report(
+        observations,
+        expected_series=targets,
+        generated_at_utc=now_dt.isoformat(),
+    )
     report["data_sources"] = [
         "OpenDota /proMatches (series identity and results)",
         "OpenDota /matches/{match_id} (lineup, match-time player statistics and rank_tier snapshots)",
