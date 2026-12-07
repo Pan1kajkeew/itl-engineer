@@ -891,7 +891,9 @@ def update_series_model_from_history(
         existing_detail_payloads=existing_detail_payloads,
         detail_budget=detail_budget,
         now=now,
-        history_complete=bool(dataset.get("history_complete")),
+        history_complete=(
+            bool(dataset.get("history_complete")) if isinstance(dataset, dict) else False
+        ),
     )
 
 
@@ -949,7 +951,7 @@ def update_series_model(
     now=None,
     history_complete=True,
 ):
-    """Incrementally backfill first-map lineups and refit the independent series model."""
+    """Backfill map-level player history and refit one-example-per-series winner model."""
     from .providers.opendota import fetch_match_details
 
     root = Path(data_dir)
