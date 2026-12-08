@@ -108,3 +108,6 @@ This is diagnostic reporting only:
 The incremental collector does not retrain the global map model on every five-minute cycle. When it opens a legacy report that predates owner-selected diagnostics, it reconstructs the original chronological train/calibration/holdout rows inside that report's saved training period, applies the saved base and Platt weights, and writes only the missing owner Top-10 diagnostic block.
 
 This refresh does not fit weights, change model gates, move split boundaries, or use maps recorded after the saved training-period end. Subsequent collector snapshots expose the saved diagnostic block; a new model fit regenerates it from that fit's own split.
+
+
+Each accepted series training row carries the first map's `match_id` as its stable example identifier. This is required by the shared chronological splitter, which orders rows by `(start_time, match_id)`; it does not change the target, feature vector, or pre-series cutoff.
