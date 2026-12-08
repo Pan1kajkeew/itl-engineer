@@ -12,6 +12,8 @@ from dota2.historical_calibration import (
     deduplicate_matches,
     _select_platt_regularization,
     _team_holdout_coverage,
+    _owner_top10_holdout_coverage,
+    _load_owner_top10_teams,
     fit_temporal_calibration,
     collect_paginated_pro_history,
     build_history_team_universe,
@@ -391,6 +393,85 @@ class HistoricalCalibrationTests(unittest.TestCase):
         )
         self.assertFalse(result["history_complete"])
         self.assertEqual(result["stop_reason"], "MAX_PAGES_REACHED")
+
+    def test_owner_top10_holdout_diagnostics_use_exact_provider_ids(self):
+        start_ts = 100
+        end_ts = 1000
+        owner_teams = [{
+            "dota2ty_team_key": "team-yandex",
+            "canonical_name": "Team Yandex",
+            "source_rank": 1,
+            "cito_team_id": "56702",
+            "opendota_team_id": "9823272",
+            "mapping_status": "MATCH_LINKED",
+        }]
+        matches = [
+            {"start_time": 150 + index, "radiant_team_id": "9823272",
+             "dire_team_id": "20", "radiant_name": "Old Team Name",
+             "dire_name": "Opponent"}
+            for index in range(35)
+        ]
+        train_rows = [
+            {"radiant_team_id": "9823272", "dire_team_id": "20"}
+            for _ in range(8)
+        ]
+        calibration_rows = [
+            {"radiant_team_id": "20", "dire_team_id": "9823272"}
+            for _ in range(4)
+        ]
+        test_rows = []
+        probabilities = []
+        for index in range(30):
+            if index % 2 == 0:
+                test_rows.append({
+                    "radiant_team_id": "9823272", "dire_team_id": "20",
+                    "label": 1, "radiant_name": "Different Historical Alias",
+                    "dire_name": "Opponent",
+                })
+                probabilities.append(0.8)
+            else:
+                test_rows.append({
+                    "radiant_team_id": "20", "dire_team_id": "9823272",
+                    "label": 0, "radiant_name": "Opponent",
+                    "dire_name": "Team Yandex",
+                })
+                probabilities.append(0.2)
+
+        report = _owner_top10_holdout_coverage(
+            matches, train_rows, calibration_rows, test_rows, probabilities,
+            start_ts, end_ts, owner_teams=owner_teams,
+        )
+        self.assertEqual(report["scope"],
+                         "ONE_SHARED_GLOBAL_MAP_MODEL_WITH_OWNER_SELECTED_TOP10_HOLDOUT_DIAGNOSTICS")
+        self.assertEqual(report["top_n_requested"], 1)
+        team = report["teams"][0]
+        self.assertEqual(team["canonical_name"], "Team Yandex")
+        self.assertEqual(team["history_maps_lookback"], 35)
+        self.assertEqual(team["train_maps"], 8)
+        self.assertEqual(team["calibration_maps"], 4)
+        self.assertEqual(team["holdout_maps"], 30)
+        self.assertEqual(team["status"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
+        self.assertFalse(team["individual_calibrator_trained"])
+        self.assertAlmostEqual(team["holdout_metrics"]["brier_score"], 0.04, places=6)
+
+        unfit = _owner_top10_holdout_coverage(
+            matches, train_rows, calibration_rows, test_rows, [],
+            start_ts, end_ts, owner_teams=owner_teams,
+        )
+        self.assertEqual(unfit["teams"][0]["holdout_maps"], 30)
+        self.assertEqual(
+            unfit["teams"][0]["status"],
+            "MODEL_NOT_FIT_OR_INCOMPLETE_HOLDOUT_OUTPUT",
+        )
+        self.assertIsNone(unfit["teams"][0]["holdout_metrics"])
+
+    def test_owner_top10_identity_map_loads_ten_distinct_provider_ids(self):
+        teams = _load_owner_top10_teams()
+        self.assertEqual(len(teams), 10)
+        self.assertEqual(len({row["opendota_team_id"] for row in teams}), 10)
+        self.assertEqual(teams[0]["source_rank"], 1)
+        self.assertEqual(teams[6]["source_rank"], 7)
+        self.assertEqual(teams[7]["source_rank"], 7)
 
     def test_history_team_universe_ranks_teams_and_marks_180d_activity(self):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)

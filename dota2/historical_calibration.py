@@ -28,6 +28,7 @@ FEATURE_NAMES = ("elo_diff_400", "form_diff_20", "activity_diff_90_log")
 HISTORY_FILENAME = "historical/top10_map_history.json.gz"
 MODEL_FILENAME = "calibration/model.json"
 REPORT_FILENAME = "calibration/report.json"
+OWNER_TOP10_IDENTITY_MAP_PATH = Path(__file__).with_name("config") / "owner_top10_identity_map.json"
 
 
 def _utc_now():
@@ -585,6 +586,8 @@ def build_walk_forward_features(matches, training_start, training_end):
                     "label": 1 if match["radiant_win"] else 0,
                     "radiant_name": radiant,
                     "dire_name": dire,
+                    "radiant_team_id": str(match.get("radiant_team_id") or ""),
+                    "dire_team_id": str(match.get("dire_team_id") or ""),
                 })
 
             expected_radiant = 1.0 / (
@@ -964,6 +967,121 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
         "teams": team_rows,
     }
 
+
+
+def _load_owner_top10_teams():
+    """Load the owner-selected Top-10 identity map without changing the model cohort."""
+    try:
+        payload = json.loads(OWNER_TOP10_IDENTITY_MAP_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return []
+    teams = payload.get("teams") if isinstance(payload, dict) else None
+    return [row for row in teams if isinstance(row, dict)] if isinstance(teams, list) else []
+
+
+def _owner_top10_holdout_coverage(
+    matches,
+    train_rows,
+    calibration_rows,
+    test_rows,
+    probabilities,
+    start_ts,
+    end_ts,
+    owner_teams=None,
+):
+    """Diagnose the shared global map model on the owner's exact OpenDota Top-10 IDs."""
+    owner_teams = owner_teams if isinstance(owner_teams, list) else _load_owner_top10_teams()
+    history_counts = defaultdict(int)
+    for match in matches if isinstance(matches, list) else []:
+        try:
+            stamp = int(match.get("start_time") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not (start_ts <= stamp <= end_ts):
+            continue
+        for field in ("radiant_team_id", "dire_team_id"):
+            team_id = str(match.get(field) or "").strip()
+            if team_id:
+                history_counts[team_id] += 1
+
+    def split_counts(rows):
+        counts = defaultdict(int)
+        for row in rows if isinstance(rows, list) else []:
+            for field in ("radiant_team_id", "dire_team_id"):
+                team_id = str(row.get(field) or "").strip()
+                if team_id:
+                    counts[team_id] += 1
+        return counts
+
+    train_counts = split_counts(train_rows)
+    calibration_counts = split_counts(calibration_rows)
+    test_counts = split_counts(test_rows)
+    results = defaultdict(lambda: {"labels": [], "probabilities": []})
+    for row, radiant_probability in zip(test_rows, probabilities):
+        radiant_id = str(row.get("radiant_team_id") or "").strip()
+        dire_id = str(row.get("dire_team_id") or "").strip()
+        if radiant_id:
+            results[radiant_id]["labels"].append(int(row["label"]))
+            results[radiant_id]["probabilities"].append(float(radiant_probability))
+        if dire_id:
+            results[dire_id]["labels"].append(1 - int(row["label"]))
+            results[dire_id]["probabilities"].append(1.0 - float(radiant_probability))
+
+    team_rows = []
+    seen_ids = set()
+    for team in owner_teams:
+        team_id = str(team.get("opendota_team_id") or "").strip()
+        if not team_id or team_id in seen_ids:
+            continue
+        seen_ids.add(team_id)
+        labels = results[team_id]["labels"]
+        team_probabilities = results[team_id]["probabilities"]
+        holdout_count = test_counts.get(team_id, 0)
+        probabilities_complete = len(labels) == holdout_count
+        if holdout_count == 0:
+            status = "NO_HOLDOUT_OBSERVATIONS"
+        elif not probabilities_complete:
+            status = "MODEL_NOT_FIT_OR_INCOMPLETE_HOLDOUT_OUTPUT"
+        elif holdout_count < MIN_TEAM_HOLDOUT_DIAGNOSTIC:
+            status = "INSUFFICIENT_TEAM_HOLDOUT"
+        else:
+            status = "SHARED_MODEL_DIAGNOSTIC_ONLY"
+        team_rows.append({
+            "dota2ty_team_key": team.get("dota2ty_team_key"),
+            "canonical_name": team.get("canonical_name"),
+            "source_rank": team.get("source_rank"),
+            "cito_team_id": str(team.get("cito_team_id") or ""),
+            "opendota_team_id": team_id,
+            "mapping_status": team.get("mapping_status", "UNKNOWN"),
+            "identity_scope": "EXACT_OPENDOTA_ID_CURRENT_CROSSWALK_HISTORICAL_VALIDITY_UNPROVEN",
+            "history_maps_lookback": history_counts.get(team_id, 0),
+            "train_maps": train_counts.get(team_id, 0),
+            "calibration_maps": calibration_counts.get(team_id, 0),
+            "holdout_maps": holdout_count,
+            "status": status,
+            "individual_calibrator_trained": False,
+            "holdout_metrics": (
+                _metrics(labels, team_probabilities, bins=5)
+                if probabilities_complete and holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
+                else None
+            ),
+        })
+
+    return {
+        "scope": "ONE_SHARED_GLOBAL_MAP_MODEL_WITH_OWNER_SELECTED_TOP10_HOLDOUT_DIAGNOSTICS",
+        "identity_key": "exact_opendota_team_id",
+        "individual_team_models": 0,
+        "individual_calibrators": 0,
+        "minimum_team_holdout_maps_for_diagnostic": MIN_TEAM_HOLDOUT_DIAGNOSTIC,
+        "top_n_requested": len(team_rows),
+        "top_n_with_lookback_history": sum(row["history_maps_lookback"] > 0 for row in team_rows),
+        "top_n_with_minimum_holdout_sample": sum(
+            row["holdout_maps"] >= MIN_TEAM_HOLDOUT_DIAGNOSTIC for row in team_rows
+        ),
+        "teams": team_rows,
+    }
+
+
 def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top_teams=None, history_complete=True):
     """Train on older data, calibrate on the next block, and test on the newest block."""
     now_dt = parse_time(now) if now is not None else _utc_now()
@@ -1011,6 +1129,7 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
         "metrics": {},
         "calibration_selection": None,
         "team_coverage": None,
+        "owner_team_coverage": None,
         "latest_team_state": latest_state,
         "model": None,
         "blockers": [],
@@ -1023,6 +1142,10 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
     ):
         report["blockers"].append(
             "Недостаточно исторических карт для временного train/calibration/test-разбиения."
+        )
+        report["owner_team_coverage"] = _owner_top10_holdout_coverage(
+            matches, train_rows, calibration_rows, test_rows, [],
+            start_ts, end_ts,
         )
         return report
 
@@ -1120,6 +1243,15 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
         test_rows,
         calibrated_probabilities,
         top_teams,
+        start_ts,
+        end_ts,
+    )
+    report["owner_team_coverage"] = _owner_top10_holdout_coverage(
+        matches,
+        train_rows,
+        calibration_rows,
+        test_rows,
+        calibrated_probabilities,
         start_ts,
         end_ts,
     )

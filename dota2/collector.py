@@ -265,6 +265,7 @@ class SnapshotCollector:
                 key: value for key, value in team_universe.items() if key != "teams"
             },
             "historical_top10_teams": historical_top10,
+            "owner_top10_team_coverage": calibration_report.get("owner_team_coverage") or {},
             "series_calibration_model": {
                 "status": series_calibration_report.get("model_status", "NOT_INITIALIZED"),
                 "numeric_probabilities_allowed": series_calibration_report.get("numeric_probabilities_allowed", False),
@@ -282,6 +283,10 @@ class SnapshotCollector:
                 "history_complete": calibration_report.get("history_complete", False),
                 "team_scope_count": len(historical_top10),
                 "team_scope": "ONE_SHARED_GLOBAL_MAP_MODEL_WITH_TOP_10_HOLDOUT_DIAGNOSTICS",
+                "owner_top10_scope_count": (
+                    (calibration_report.get("owner_team_coverage") or {}).get("top_n_requested", 0)
+                ),
+                "owner_top10_holdout_diagnostics": True,
                 "individual_team_models": 0,
             },
             "bookmaker_data_used": False,
