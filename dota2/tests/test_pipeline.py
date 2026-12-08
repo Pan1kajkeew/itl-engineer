@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 
 from dota2.checkpoints import due_game_checkpoints, pre_match_checkpoint
+from dota2.collector import _series_collection_error
 from dota2.fixtures import upcoming_fixtures
 from dota2.identity import canonical_team
 from dota2.live import normalize_live_game
@@ -16,6 +17,14 @@ from dota2.schedule import normalize_pandascore_fixture, sync_pandascore_fixture
 
 
 class PipelineTests(unittest.TestCase):
+    def test_series_collection_error_preserves_keyerror_detail(self):
+        report = _series_collection_error(KeyError("first_match_id"))
+        self.assertEqual(report["model_status"], "COLLECTION_ERROR")
+        self.assertFalse(report["numeric_probabilities_allowed"])
+        self.assertEqual(report["error"]["type"], "KeyError")
+        self.assertEqual(report["error"]["message"], "'first_match_id'")
+        self.assertIn("KeyError: 'first_match_id'", report["blockers"][0])
+
     def test_team_identity(self):
         self.assertEqual(canonical_team("Yandex"), "Team Yandex")
         self.assertEqual(canonical_team("Team Liquid"), "Team Liquid")
