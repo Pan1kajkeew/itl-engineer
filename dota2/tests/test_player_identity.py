@@ -1,0 +1,239 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from dota2.player_identity import (
+    build_player_identity_history,
+    read_player_identity_history,
+    write_player_identity_history,
+)
+
+
+def observation(match_id, start, players, captured=None):
+    return {
+        "match_id": str(match_id),
+        "series_id": "series-1",
+        "series_key": "league:series-1:team yandex:team liquid",
+        "start_time": start,
+        "captured_at_utc": captured or "2026-12-08T12:05:00Z",
+        "source": "OpenDotaMatchDetails",
+        "source_endpoint": "OpenDota /matches/{match_id}",
+        "players": players,
+    }
+
+
+def player(account_id, name, team, team_id, **extra):
+    row = {
+        "account_id": account_id,
+        "player_name": name,
+        "team_name": team,
+        "team_id": str(team_id) if team_id is not None else None,
+        "team_id_provenance": "OpenDotaProMatches.match.team_id" if team_id else None,
+        "player_slot": 0,
+        "position": None,
+        "position_source": "UNKNOWN",
+        "lane_role": None,
+        "is_roaming": None,
+        "rank_tier": None,
+        "mmr": None,
+        "field_provenance": {
+            "account_id": "OpenDotaMatchDetails.players.account_id",
+            "player_name": "OpenDotaMatchDetails.players.personaname",
+            "position": None,
+            "rank_tier": None,
+            "mmr": None,
+        },
+    }
+    row.update(extra)
+    return row
+
+
+class PlayerIdentityHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.owner_rows = [
+            {
+                "canonical_name": "Team Yandex",
+                "opendota_display_name": "Team Yandex",
+                "mapping_status": "MATCH_LINKED",
+            },
+            {
+                "canonical_name": "Team Liquid",
+                "opendota_display_name": "Team Liquid",
+                "mapping_status": "MATCH_LINKED",
+            },
+            {
+                "canonical_name": "Team Falcons",
+                "opendota_display_name": "Team Falcons",
+                "mapping_status": "DIRECTORY_NAME_MATCH_ONLY",
+            },
+        ]
+
+    def test_same_nickname_with_different_account_ids_creates_separate_players(self):
+        rows = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", 9823272),
+                player(222, "Ace", "Team Liquid", 2163),
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        self.assertEqual(len(report["players"]), 2)
+        self.assertEqual(
+            {row["player_id"] for row in report["players"]},
+            {"opendota-account:111", "opendota-account:222"},
+        )
+        self.assertTrue(report["identity_policy"]["nicknames_are_never_used_to_merge_players"])
+
+    def test_same_account_id_preserves_nickname_alias_history(self):
+        rows = [
+            observation("100", "2026-12-01T10:00:00Z", [
+                player(111, "Ace", "Team Yandex", 9823272)
+            ]),
+            observation("200", "2026-12-05T10:00:00Z", [
+                player(111, "Ace New", "Team Yandex", 9823272)
+            ]),
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        self.assertEqual(len(report["players"]), 1)
+        aliases = report["players"][0]["aliases"]
+        self.assertEqual(
+            {value for alias in aliases for value in alias["observed_values"]},
+            {"Ace", "Ace New"},
+        )
+        self.assertTrue(all(alias["valid_from_utc"] is None for alias in aliases))
+        self.assertTrue(all(alias["valid_to_utc"] is None for alias in aliases))
+        self.assertTrue(
+            all(alias["validity_status"] == "OBSERVATION_BOUNDS_ONLY_NOT_OFFICIAL_ALIAS_INTERVAL"
+                for alias in aliases)
+        )
+
+    def test_team_change_is_an_observation_boundary_not_an_official_transfer_date(self):
+        rows = [
+            observation("100", "2026-12-01T10:00:00Z", [
+                player(111, "Ace", "Team Yandex", 9823272)
+            ]),
+            observation("200", "2026-12-05T10:00:00Z", [
+                player(111, "Ace New", "Team Liquid", 2163)
+            ]),
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        changes = report["observed_team_changes"]
+        self.assertEqual(len(changes), 1)
+        change = changes[0]
+        self.assertEqual(change["event_type"], "OBSERVED_TEAM_CHANGE")
+        self.assertEqual(change["from_team_observation"]["team_name"], "Team Yandex")
+        self.assertEqual(change["to_team_observation"]["team_name"], "Team Liquid")
+        self.assertIsNone(change["official_transfer_date_utc"])
+        self.assertIsNone(change["valid_from_utc"])
+        self.assertIsNone(change["valid_to_utc"])
+        memberships = report["players"][0]["membership_intervals"]
+        self.assertEqual({row["team_name"] for row in memberships}, {"Team Yandex", "Team Liquid"})
+        self.assertTrue(all(row["valid_from_utc"] is None for row in memberships))
+        self.assertTrue(all(row["valid_to_utc"] is None for row in memberships))
+        self.assertEqual(report["coverage"]["official_transfer_event_count"], 0)
+
+    def test_role_observations_keep_direct_and_inferred_evidence_separate(self):
+        rows = [
+            observation("100", "2026-12-01T10:00:00Z", [
+                player(111, "Ace", "Team Yandex", 9823272,
+                       position=1, position_source="DIRECT",
+                       field_provenance={
+                           "account_id": "OpenDotaMatchDetails.players.account_id",
+                           "player_name": "OpenDotaMatchDetails.players.personaname",
+                           "position": "OpenDotaMatchDetails.players.position",
+                       })
+            ]),
+            observation("200", "2026-12-05T10:00:00Z", [
+                player(111, "Ace", "Team Yandex", 9823272,
+                       position=2, position_source="INFERRED_LANE_GPM",
+                       lane_role=2,
+                       field_provenance={
+                           "account_id": "OpenDotaMatchDetails.players.account_id",
+                           "player_name": "OpenDotaMatchDetails.players.personaname",
+                           "position": "INFERRED_LANE_GPM",
+                       })
+            ]),
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        roles = report["players"][0]["role_observations"]
+        self.assertEqual([row["position"] for row in roles], [1, 2])
+        self.assertEqual(roles[0]["evidence_status"], "DIRECT_SOURCE_POSITION")
+        self.assertEqual(roles[1]["evidence_status"], "INFERRED_ROLE")
+        self.assertEqual(roles[0]["provenance"], "OpenDotaMatchDetails.players.position")
+        self.assertEqual(roles[1]["provenance"], "INFERRED_LANE_GPM")
+
+    def test_missing_account_id_is_unresolved_and_not_merged_by_nickname(self):
+        rows = [
+            observation("100", 1000, [
+                player(None, "Ace", "Team Yandex", 9823272),
+                player(111, "Ace", "Team Yandex", 9823272),
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        self.assertEqual(len(report["players"]), 1)
+        self.assertEqual(report["coverage"]["unresolved_rows_without_stable_id"], 1)
+        unresolved = report["unresolved_player_rows"][0]
+        self.assertFalse(unresolved["nickname_used_as_identity"])
+        self.assertEqual(unresolved["identity_status"], "UNRESOLVED_NO_STABLE_ACCOUNT_ID")
+
+    def test_exact_team_ids_and_owner_top10_display_name_coverage_are_preserved(self):
+        rows = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", 9823272),
+                player(222, "Boxi", "Team Liquid", 2163),
+                player(333, "Player", "Team Falcons", 9247354),
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        yandex = next(row for row in report["roster_observations"] if row["team_name"] == "Team Yandex")
+        self.assertEqual(yandex["team_id"], "9823272")
+        self.assertEqual(yandex["lineup_status"], "PARTIAL_LINEUP")
+        yandex_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Yandex")
+        self.assertEqual(yandex_coverage["unique_player_count"], 1)
+        falcons_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Falcons")
+        self.assertEqual(falcons_coverage["evidence_status"], "NO_MATCH_LINEUP_EVIDENCE")
+
+    def test_duplicate_account_map_observations_are_deduplicated(self):
+        rows = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", 9823272),
+                player(111, "Ace Duplicate", "Team Yandex", 9823272),
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        self.assertEqual(report["coverage"]["duplicate_player_map_rows"], 1)
+        self.assertEqual(report["coverage"]["players_with_stable_account_id"], 1)
+        self.assertEqual(report["players"][0]["observed_match_count"], 1)
+
+    def test_missing_match_timestamp_does_not_create_valid_interval(self):
+        rows = [
+            observation("100", None, [
+                player(111, "Ace", "Team Yandex", 9823272)
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        membership = report["players"][0]["membership_intervals"][0]
+        self.assertIsNone(membership["first_observed_at_utc"])
+        self.assertIsNone(membership["valid_from_utc"])
+        self.assertIsNone(membership["valid_to_utc"])
+        self.assertEqual(report["coverage"]["observations_with_valid_match_time"], 0)
+
+    def test_compressed_registry_round_trips_atomically(self):
+        rows = [
+            observation("100", "2026-12-01T10:00:00Z", [
+                player(111, "Ace", "Team Yandex", 9823272)
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "historical" / "player_identity_history.json.gz"
+            write_player_identity_history(path, report)
+            restored = read_player_identity_history(path)
+        self.assertEqual(restored["schema_version"], 1)
+        self.assertEqual(restored["players"][0]["player_id"], "opendota-account:111")
+        self.assertEqual(restored["coverage"], report["coverage"])
+
+
+if __name__ == "__main__":
+    unittest.main()
