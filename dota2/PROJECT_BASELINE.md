@@ -143,3 +143,33 @@ It is an ingestion seed and schema reference, not a complete training set. It re
 - Use chronological evaluation and prevent target leakage.
 - Preserve roster intervals, player transfers/stand-ins, MMR/rank snapshots, patch versions, and source provenance when available.
 - Bookmaker odds, lines, market probabilities, CLV, and bookmaker benchmarks are excluded from all model inputs and reporting.
+
+
+## 7. Owner-selected Top-10 cross-provider identity map
+
+A versioned, source-backed crosswalk is stored in [config/owner_top10_identity_map.json](config/owner_top10_identity_map.json). It preserves the workbook's source ranks and Cito IDs and records the corresponding current OpenDota IDs.
+
+The Cito IDs were checked with Cito team search and team statistics. Nine OpenDota mappings have direct Cito-series → OpenDota-map → OpenDota-match-detail evidence. Team Falcons currently has a Cito ID and an exact-name OpenDota directory match, but its match-level link remains unverified. The file records that distinction explicitly.
+
+| Owner-selected team | Cito ID | OpenDota ID | Current evidence |
+|---|---:|---:|---|
+| Team Yandex | 56702 | 9823272 | Match-linked |
+| PARIVISION | 54707 | 9824702 | Match-linked |
+| Team Spirit | 14009 | 7119388 | Match-linked |
+| Team Liquid | 4517 | 2163 | Match-linked |
+| Natus Vincere | 2590 | 36 | Match-linked |
+| Aurora Gaming | 51604 | 9467224 | Match-linked |
+| BetBoom Team | 44755 | 8255888 | Match-linked |
+| Team Falcons | 51572 | 9247354 | Directory-name match only |
+| 1W Team | 52570 | 10182357 | Match-linked as OpenDota display name `1win` |
+| LGD Gaming | 2933 | 15 | Match-linked |
+
+### Identity safeguards
+
+- Cito IDs and OpenDota IDs are provider-specific; they must never be treated as equal.
+- The crosswalk reflects current/observed matches, not a proven all-time identity mapping. All `valid_from_utc` and `valid_to_utc` fields are deliberately null pending historical evidence.
+- OpenDota has multiple similar identities: Aurora.1xBet (9255706), a second LGD Gaming entry (10150538), and BB Team (9131584) are not silently merged into the owner-selected Aurora, LGD Gaming, or BetBoom Team records.
+- Cito displays the mapped 1W entity as `1W Team`; OpenDota displays it as `1win`. Only the supplied map-level crosswalk is established so far.
+- Team Falcons is not yet match-linked across providers. Its current OpenDota ID is supported by the exact-name directory record and the historical calibration report, but that is weaker than a Cito map link.
+- Current Cito team aggregates are snapshots and do not have a specified observation window in the provider contract. The workbook values differ by one loss from current Cito snapshots for Team Yandex, Team Liquid and LGD Gaming; treat this as snapshot drift, not as a source to backfill training labels.
+- Do not use this crosswalk to rewrite all historical rows until provider-specific IDs, historical name transitions, and team-identity validity intervals have been checked against actual matches.

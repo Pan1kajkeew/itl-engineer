@@ -1,0 +1,530 @@
+{
+  "schema_version": 1,
+  "purpose": "Owner-selected Top-10 cross-provider identity map for Dota2ty",
+  "checked_on_utc": "2026-12-08",
+  "source_workbook": "Dota2_Historical_Base_Seed_2026-12-08.xlsx",
+  "source_sheet": "Top10_Teams",
+  "identity_policy": {
+    "canonical_key": "dota2ty_team_key",
+    "provider_ids_are_not_interchangeable": true,
+    "source_rank_is_preserved_exactly": true,
+    "no_global_historical_validity_claim": true,
+    "historical_use": "Do not rewrite historical match team IDs from this current crosswalk until team identity validity intervals are established. Prefer per-match source linkage when available.",
+    "aggregate_stats_use": "Cito team-stats aggregates are a current snapshot, not training rows and not a dated historical record."
+  },
+  "providers": {
+    "cito": {
+      "team_identity": "Cito dota2/search and dota2/team-stats",
+      "match_linkage": "Cito dota2/match games[].dotaMatchId",
+      "aggregate_window": "Not specified by provider contract; do not assume a fixed 90-day or lifetime window."
+    },
+    "opendota": {
+      "directory": "https://api.opendota.com/api/teams",
+      "match_detail": "https://api.opendota.com/api/matches/{match_id}",
+      "directory_checked_on_utc": "2026-12-08"
+    }
+  },
+  "teams": [
+    {
+      "dota2ty_team_key": "team-yandex",
+      "canonical_name": "Team Yandex",
+      "source_rank": 1,
+      "cito_team_id": "56702",
+      "opendota_team_id": "9823272",
+      "opendota_display_name": "Team Yandex",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 66,
+        "wins": 51,
+        "losses": 15,
+        "win_rate": 0.772727
+      },
+      "workbook_snapshot": {
+        "matches": 65,
+        "wins": 51,
+        "losses": 14,
+        "win_rate": 0.784615
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "56702"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664286",
+          "opendota_match_id": "9125817212"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9125817212",
+          "radiant_team_id": "9823272",
+          "radiant_name": "Team Yandex",
+          "dire_team_id": "10182357",
+          "dire_name": "1win"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY"
+    },
+    {
+      "dota2ty_team_key": "parivision",
+      "canonical_name": "PARIVISION",
+      "source_rank": 2,
+      "cito_team_id": "54707",
+      "opendota_team_id": "9824702",
+      "opendota_display_name": "PARIVISION",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 75,
+        "wins": 57,
+        "losses": 18,
+        "win_rate": 0.76
+      },
+      "workbook_snapshot": {
+        "matches": 75,
+        "wins": 57,
+        "losses": 18,
+        "win_rate": 0.76
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "54707"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664293",
+          "opendota_match_id": "9126695790"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9126695790",
+          "radiant_team_id": "15",
+          "radiant_name": "LGD Gaming",
+          "dire_team_id": "9824702",
+          "dire_name": "PARIVISION"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664277",
+          "opendota_match_id": "9124031375"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9124031375",
+          "radiant_team_id": "9467224",
+          "radiant_name": "Aurora Gaming",
+          "dire_team_id": "9824702",
+          "dire_name": "PARIVISION"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY"
+    },
+    {
+      "dota2ty_team_key": "team-spirit",
+      "canonical_name": "Team Spirit",
+      "source_rank": 3,
+      "cito_team_id": "14009",
+      "opendota_team_id": "7119388",
+      "opendota_display_name": "Team Spirit",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 78,
+        "wins": 51,
+        "losses": 27,
+        "win_rate": 0.653846
+      },
+      "workbook_snapshot": {
+        "matches": 78,
+        "wins": 51,
+        "losses": 27,
+        "win_rate": 0.653846
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "14009"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664289",
+          "opendota_match_id": "9126222762"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9126222762",
+          "radiant_team_id": "2586976",
+          "radiant_name": "OG",
+          "dire_team_id": "7119388",
+          "dire_name": "Team Spirit"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY"
+    },
+    {
+      "dota2ty_team_key": "team-liquid",
+      "canonical_name": "Team Liquid",
+      "source_rank": 4,
+      "cito_team_id": "4517",
+      "opendota_team_id": "2163",
+      "opendota_display_name": "Team Liquid",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 69,
+        "wins": 39,
+        "losses": 30,
+        "win_rate": 0.565217
+      },
+      "workbook_snapshot": {
+        "matches": 68,
+        "wins": 39,
+        "losses": 29,
+        "win_rate": 0.573529
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "4517"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664234",
+          "opendota_match_id": "9116500587"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9116500587",
+          "radiant_team_id": "15",
+          "radiant_name": "LGD Gaming",
+          "dire_team_id": "2163",
+          "dire_name": "Team Liquid"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664285",
+          "opendota_match_id": "9125817235"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY"
+    },
+    {
+      "dota2ty_team_key": "natus-vincere",
+      "canonical_name": "Natus Vincere",
+      "source_rank": 5,
+      "cito_team_id": "2590",
+      "opendota_team_id": "36",
+      "opendota_display_name": "Natus Vincere",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 54,
+        "wins": 37,
+        "losses": 17,
+        "win_rate": 0.685185
+      },
+      "workbook_snapshot": {
+        "matches": 54,
+        "wins": 37,
+        "losses": 17,
+        "win_rate": 0.685185
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "2590"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664285",
+          "opendota_match_id": "9125817235"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9125817235",
+          "radiant_team_id": "36",
+          "radiant_name": "Natus Vincere",
+          "dire_team_id": "2163",
+          "dire_name": "Team Liquid"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY"
+    },
+    {
+      "dota2ty_team_key": "aurora-gaming",
+      "canonical_name": "Aurora Gaming",
+      "source_rank": 6,
+      "cito_team_id": "51604",
+      "opendota_team_id": "9467224",
+      "opendota_display_name": "Aurora Gaming",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 69,
+        "wins": 37,
+        "losses": 32,
+        "win_rate": 0.536232
+      },
+      "workbook_snapshot": {
+        "matches": 69,
+        "wins": 37,
+        "losses": 32,
+        "win_rate": 0.536232
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "51604"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664277",
+          "opendota_match_id": "9124031375"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9124031375",
+          "radiant_team_id": "9467224",
+          "radiant_name": "Aurora Gaming",
+          "dire_team_id": "9824702",
+          "dire_name": "PARIVISION"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY",
+      "conflicts": [
+        {
+          "opendota_team_id": "9255706",
+          "display_name": "Aurora.1xBet",
+          "action": "DO_NOT_MERGE_WITHOUT_HISTORICAL_MATCH_EVIDENCE"
+        }
+      ]
+    },
+    {
+      "dota2ty_team_key": "betboom-team",
+      "canonical_name": "BetBoom Team",
+      "source_rank": 7,
+      "cito_team_id": "44755",
+      "opendota_team_id": "8255888",
+      "opendota_display_name": "BETBOOM TEAM",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 55,
+        "wins": 28,
+        "losses": 27,
+        "win_rate": 0.509091
+      },
+      "workbook_snapshot": {
+        "matches": 55,
+        "wins": 28,
+        "losses": 27,
+        "win_rate": 0.509091
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "44755"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "663311",
+          "opendota_match_id": "9064490683"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9064490683",
+          "radiant_team_id": "10291652",
+          "radiant_name": "LEGION",
+          "dire_team_id": "8255888",
+          "dire_name": "BETBOOM TEAM"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "MATCH_LINK_ONLY_2026_10_27",
+      "conflicts": [
+        {
+          "opendota_team_id": "9131584",
+          "display_name": "BB Team",
+          "action": "KEEP_SEPARATE_FROM_BETBOOM_TEAM"
+        }
+      ]
+    },
+    {
+      "dota2ty_team_key": "team-falcons",
+      "canonical_name": "Team Falcons",
+      "source_rank": 7,
+      "cito_team_id": "51572",
+      "opendota_team_id": "9247354",
+      "opendota_display_name": "Team Falcons",
+      "mapping_status": "DIRECTORY_NAME_MATCH_ONLY",
+      "cito_current_snapshot": {
+        "matches": 41,
+        "wins": 26,
+        "losses": 15,
+        "win_rate": 0.634146
+      },
+      "workbook_snapshot": {
+        "matches": 41,
+        "wins": 26,
+        "losses": 15,
+        "win_rate": 0.634146
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "51572"
+        },
+        {
+          "type": "OPENDOTA_TEAM_DIRECTORY",
+          "opendota_team_id": "9247354",
+          "display_name": "Team Falcons"
+        },
+        {
+          "type": "MODEL_ARTIFACT_TEAM_COVERAGE",
+          "run_id": "47904242971",
+          "opendota_team_id": "9247354"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "NOT_MATCH_LINKED"
+    },
+    {
+      "dota2ty_team_key": "one-w-team",
+      "canonical_name": "1W Team",
+      "source_rank": 8,
+      "cito_team_id": "52570",
+      "opendota_team_id": "10182357",
+      "opendota_display_name": "1win",
+      "mapping_status": "MATCH_LINKED_ALIAS",
+      "cito_current_snapshot": {
+        "matches": 58,
+        "wins": 27,
+        "losses": 31,
+        "win_rate": 0.465517
+      },
+      "workbook_snapshot": {
+        "matches": 58,
+        "wins": 27,
+        "losses": 31,
+        "win_rate": 0.465517
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "52570"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664286",
+          "opendota_match_id": "9125817212"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9125817212",
+          "radiant_team_id": "9823272",
+          "radiant_name": "Team Yandex",
+          "dire_team_id": "10182357",
+          "dire_name": "1win"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664286",
+          "opendota_match_id": "9125915525"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9125915525",
+          "radiant_team_id": "10182357",
+          "radiant_name": "1win",
+          "dire_team_id": "9823272",
+          "dire_name": "Team Yandex"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY",
+      "notes": [
+        "OpenDota displays the team as '1win'; Cito displays it as '1W Team'. Treat as a cross-source display-name alias, not a proof of all-time organization identity."
+      ]
+    },
+    {
+      "dota2ty_team_key": "lgd-gaming",
+      "canonical_name": "LGD Gaming",
+      "source_rank": 9,
+      "cito_team_id": "2933",
+      "opendota_team_id": "15",
+      "opendota_display_name": "LGD Gaming",
+      "mapping_status": "MATCH_LINKED",
+      "cito_current_snapshot": {
+        "matches": 69,
+        "wins": 40,
+        "losses": 29,
+        "win_rate": 0.57971
+      },
+      "workbook_snapshot": {
+        "matches": 68,
+        "wins": 40,
+        "losses": 28,
+        "win_rate": 0.588235
+      },
+      "evidence": [
+        {
+          "type": "CITO_TEAM_SEARCH_AND_STATS",
+          "cito_team_id": "2933"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664234",
+          "opendota_match_id": "9116500587"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9116500587",
+          "radiant_team_id": "15",
+          "radiant_name": "LGD Gaming",
+          "dire_team_id": "2163",
+          "dire_name": "Team Liquid"
+        },
+        {
+          "type": "CITO_SERIES_TO_OPENDOTA_MAP",
+          "cito_series_id": "664293",
+          "opendota_match_id": "9126695790"
+        },
+        {
+          "type": "OPENDOTA_MATCH_DETAIL",
+          "opendota_match_id": "9126695790",
+          "radiant_team_id": "15",
+          "radiant_name": "LGD Gaming",
+          "dire_team_id": "9824702",
+          "dire_name": "PARIVISION"
+        }
+      ],
+      "valid_from_utc": null,
+      "valid_to_utc": null,
+      "historical_mapping_status": "CURRENT_MATCH_LINK_ONLY",
+      "conflicts": [
+        {
+          "opendota_team_id": "10150538",
+          "display_name": "LGD Gaming",
+          "action": "KEEP_SEPARATE_UNTIL_HISTORICAL_ID_TRANSITION_IS_PROVEN"
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    "OpenDota match-level confirmation is still required for Team Falcons Cito 51572 <-> OpenDota 9247354.",
+    "Historical validity intervals have not been established for any provider crosswalk.",
+    "Duplicate/related OpenDota identities for Aurora and LGD must remain distinct until match-level lineage resolves them.",
+    "Provider aggregate windows differ or are unspecified; current aggregates must not be used as historical training samples."
+  ]
+}
