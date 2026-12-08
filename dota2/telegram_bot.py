@@ -24,6 +24,7 @@ from .access import (
 from .export import build_analysis_bundle
 from .identity import canonical_team, tracked_team_names, tracked_teams_by_tier
 from .live_worker import start_live_monitor
+from .scheduler_watchdog import start_watchdog_thread
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 from .store import Store
@@ -272,6 +273,9 @@ def _scheduler_status_line(scheduler):
     trigger = scheduler.get("observed_trigger", "UNKNOWN")
     reason = scheduler.get("reason_code", "UNKNOWN")
     lookup = scheduler.get("remote_lookup_status", "UNKNOWN")
+    native_status = scheduler.get("native_schedule_status", "UNKNOWN")
+    fallback_status = scheduler.get("fallback_dispatch_status", "UNKNOWN")
+    cadence_source = scheduler.get("effective_cadence_source", "UNKNOWN")
     latest_number = scheduler.get("latest_schedule_run_number")
     latest_status = scheduler.get("latest_schedule_run_status")
     latest_conclusion = scheduler.get("latest_schedule_run_conclusion")
@@ -280,8 +284,9 @@ def _scheduler_status_line(scheduler):
         if latest_number is not None else "UNKNOWN"
     )
     return (
-        f"GitHub Actions schedule: {status} · source: {scheduler.get('authoritative_source', 'UNKNOWN')} · "
-        f"trigger: {trigger} · lookup: {lookup} · latest: {latest_label} · "
+        f"Collector cadence: {status} · last source: {cadence_source} · "
+        f"native schedule: {native_status} · fallback: {fallback_status} · "
+        f"trigger: {trigger} · lookup: {lookup} · latest native: {latest_label} · "
         f"last success: {last_success} · "
         f"age: {age_label} · missed: {missed_label} · reason: {reason}"
     )
@@ -1098,6 +1103,9 @@ def run_bot():
             )
         except Exception as exc:
             print("Startup panel delivery failed:", type(exc).__name__)
+    # Start the schedule watchdog after the existing Render worker has completed
+    # its normal startup path. It never participates in Telegram getUpdates.
+    watchdog_thread = start_watchdog_thread(STOP_EVENT)
     offset = _load_offset()
     while not STOP_EVENT.is_set():
         try:
