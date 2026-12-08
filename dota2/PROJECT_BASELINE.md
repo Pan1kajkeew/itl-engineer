@@ -208,3 +208,10 @@ Per-team overlap counts in the verified archive (series / map-detail records; ro
 | LGD Gaming | 65 | 151 |
 
 These rows are per-team intersections and must not be summed to infer the unique 1,343 series or 3,374 map-detail records.
+
+
+## 9. Owner-selected Top-10 holdout diagnostics
+
+The map calibration report now includes `owner_team_coverage`, and the collector snapshot exposes it as `owner_top10_team_coverage`. Diagnostics are keyed by exact OpenDota ID from the source-backed owner identity map, with source rank, Cito ID and mapping status retained.
+
+The block reports each team's appearances in the chronological train, calibration and holdout splits. Per-team metrics are emitted only after the minimum 30 holdout map threshold; smaller samples are explicitly marked insufficient. These are diagnostics of the single shared map model, not team-specific models. The complete global professional-map dataset remains eligible for training, and the existing model features and weights are unchanged by this reporting addition.
