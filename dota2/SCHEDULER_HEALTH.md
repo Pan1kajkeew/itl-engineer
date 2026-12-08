@@ -125,3 +125,32 @@ References:
 5. The separate API/dashboard consumer is tracked in issue #46. Do not claim API/dashboard parity until that API consumes this same authoritative scheduler helper/status contract.
 
 **Decision:** code-side monitoring and retry-storm protections are being completed in PR #56. The external schedule-cadence criterion remains unverified until post-merge schedule evidence exists; do not close #44 solely because CI is green.
+
+
+## Post-merge API response diagnosis — 2026-12-08 19:31 UTC
+
+After PR #56 was merged into `main` as commit `4ed71537beb5181d8953ec9cb319a9290ee5d804`, collector push run [#82](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48143003352) completed successfully and published snapshot `e3dad86d-2d5d-496e-939c-68399238e703` at `2026-12-08T19:31:26.187588Z`, plus encrypted runtime-state artifact. Both OpenDota providers returned `OK` with 100 records. However, the published scheduler status was `UNKNOWN / NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED`, even though scheduled run #79 is a known successful event.
+
+The exact GitHub Actions run-list response for #79 was inspected:
+- `event=schedule`, `status=completed`, `conclusion=success`;
+- `created_at=2026-12-08T10:27:31Z`;
+- `updated_at=2026-12-08T10:28:27Z`;
+- the list-workflow-runs payload has **no `completed_at` property**.
+
+The remote monitor previously required `completed_at` to select a successful schedule. This is inconsistent with the actual run-list payload and caused all successful schedule events to be ignored. The correct completion field for the completed run-list object is `updated_at`; use it only when `status=completed`, while preferring `completed_at` if another compatible payload supplies it. Do not use `updated_at` for an `in_progress` run.
+
+PR [#63](https://github.com/Pan1kajkeew/itl-engineer/pull/63) contains this correction and tests:
+- actual #79 response shape without `completed_at` must resolve to last-success #79 and classify the 9h02m59s gap as `STALE`;
+- in-progress schedule with a recent `updated_at` must not count as a successful heartbeat.
+
+Validation on exact PR HEAD `e956a6a7b590b81fdef4d65382f92f67f7fd0dc3`: [CI run #607](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48143575417) SUCCESS; compileall, **185 unit tests**, and Docker build all passed.
+
+The cron offset change to `4-59/5 * * * *` is now present on `main` after PR #56 merge. At this audit check, the schedule history still contained 13 events and the latest was #79; the push run #82 is not counted as schedule evidence. After PR #63 is merged, a newly published snapshot must be checked to confirm scheduler health changes from false UNKNOWN to evidence-backed STALE until real schedule events resume.
+
+Remaining acceptance:
+1. Confirm a fresh snapshot after the completion-timestamp fix reads the known last-success from the GitHub Actions run-list payload.
+2. Observe several consecutive real `event=schedule` runs with matching snapshots and encrypted runtime-state artifacts across runner restart.
+3. Confirm API/dashboard parity. The standalone API consumer is still absent from `main`; issue [#46](https://github.com/Pan1kajkeew/itl-engineer/issues/46) remains OPEN. This acceptance criterion cannot be marked complete through Telegram alone.
+4. Production schedule actor/account and Telegram polling owner remain unverified without corresponding owner/runtime evidence.
+
+Do not close #44 or start #45 solely on the basis of PR CI or push events.
