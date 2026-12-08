@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dota2.player_identity import (
     build_player_identity_history,
+    enrich_observations_with_match_team_ids,
     read_player_identity_history,
     write_player_identity_history,
 )
@@ -189,6 +190,8 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         yandex = next(row for row in report["roster_observations"] if row["team_name"] == "Team Yandex")
         self.assertEqual(yandex["team_id"], "9823272")
         self.assertEqual(yandex["lineup_status"], "PARTIAL_LINEUP")
+        self.assertEqual(yandex["team_id"], "9823272")
+        self.assertEqual(yandex_coverage["roster_observation_count"], 1)
         yandex_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Yandex")
         self.assertEqual(yandex_coverage["unique_player_count"], 1)
         falcons_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Falcons")
@@ -233,6 +236,85 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         self.assertEqual(restored["schema_version"], 1)
         self.assertEqual(restored["players"][0]["player_id"], "opendota-account:111")
         self.assertEqual(restored["coverage"], report["coverage"])
+
+
+    def test_exact_match_id_and_player_slot_enrich_legacy_team_ids(self):
+        observations = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", None, player_slot=0),
+                player(222, "Boxi", "Team Liquid", None, player_slot=128),
+                player(333, "Unknown", "Team Yandex", None, player_slot=None),
+            ])
+        ]
+        historical = [{
+            "match_id": 100,
+            "radiant_team_id": 9823272,
+            "dire_team_id": 2163,
+        }]
+        enriched, metrics = enrich_observations_with_match_team_ids(observations, historical)
+        players = {row["account_id"]: row for row in enriched[0]["players"]}
+        self.assertEqual(players[111]["team_id"], "9823272")
+        self.assertEqual(players[222]["team_id"], "2163")
+        self.assertEqual(players[111]["team_id_provenance"],
+                         "OpenDotaProMatches.exact_match_id+player_slot.radiant_team_id")
+        self.assertIsNone(players[333]["team_id"])
+        self.assertEqual(metrics["player_team_ids_added"], 2)
+        self.assertFalse(metrics["nickname_or_approximate_time_join_used"])
+
+    def test_team_id_enrichment_is_exact_and_does_not_override_existing_ids(self):
+        observations = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", 555, player_slot=0),
+            ]),
+            observation("101", 1100, [
+                player(222, "Boxi", "Team Liquid", None, player_slot=128),
+            ]),
+        ]
+        historical = [{
+            "match_id": "different-map",
+            "radiant_team_id": 9823272,
+            "dire_team_id": 2163,
+        }]
+        enriched, metrics = enrich_observations_with_match_team_ids(observations, historical)
+        self.assertEqual(enriched[0]["players"][0]["team_id"], 555)
+        self.assertIsNone(enriched[1]["players"][0]["team_id"])
+        self.assertEqual(metrics["player_team_ids_added"], 0)
+        self.assertEqual(metrics["observations_without_exact_match_link"], 2)
+
+    def test_membership_evidence_keeps_match_team_ids_and_change_edges(self):
+        rows = [
+            observation("100", "2026-12-01T10:00:00Z", [
+                player(111, "Ace", "Team Yandex", "9823272")
+            ]),
+            observation("200", "2026-12-05T10:00:00Z", [
+                player(111, "Ace", "Team Liquid", "2163")
+            ]),
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        member = {row["team_name"]: row for row in report["players"][0]["membership_intervals"]}
+        self.assertEqual(member["Team Yandex"]["team_ids_observed"], ["9823272"])
+        self.assertEqual(member["Team Liquid"]["team_ids_observed"], ["2163"])
+        edge = report["observed_team_changes"][0]
+        self.assertEqual(edge["from_team_observation"]["team_id"], "9823272")
+        self.assertEqual(edge["to_team_observation"]["team_id"], "2163")
+
+    def test_legacy_name_without_field_provenance_is_not_attributed_to_a_provider(self):
+        rows = [{
+            "match_id": "100",
+            "start_time": "2026-12-01T10:00:00Z",
+            "source": "legacy-import",
+            "players": [{
+                "account_id": 111,
+                "player_name": "Ace",
+                "team_name": "Old Team",
+                "position": None,
+                "position_source": "UNKNOWN",
+            }],
+        }]
+        report = build_player_identity_history(rows, owner_team_rows=[])
+        alias = report["players"][0]["aliases"][0]
+        self.assertEqual(alias["source_fields"], ["LEGACY_OR_UNSPECIFIED"])
+
 
 
 if __name__ == "__main__":
