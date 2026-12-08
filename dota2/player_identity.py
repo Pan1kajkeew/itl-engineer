@@ -100,6 +100,7 @@ def build_player_identity_history(
         series_key = str(observation.get("series_key") or "") or None
 
         per_match_rosters = defaultdict(set)
+        per_match_team_ids = {}
         for player in observation.get("players") or []:
             if not isinstance(player, dict):
                 continue
@@ -162,8 +163,11 @@ def build_player_identity_history(
                         alias["last_observed_at_utc"] = start_at
 
             if team_name:
+                team_id = str(player.get("team_id") or "").strip() or None
                 team_obs = {
                     "team_name": team_name,
+                    "team_id": team_id,
+                    "team_id_provenance": player.get("team_id_provenance") or "NOT_RECORDED",
                     "match_id": match_id,
                     "series_id": series_id,
                     "series_key": series_key,
@@ -180,6 +184,8 @@ def build_player_identity_history(
                 }
                 record["_team_observations"].append(team_obs)
                 per_match_rosters[team_name].add(account_id)
+                if team_id:
+                    per_match_team_ids[(match_id, _team_key(team_name))] = team_id
 
             position = player.get("position")
             if position not in (1, 2, 3, 4, 5):
@@ -218,6 +224,7 @@ def build_player_identity_history(
             key = (match_id, team_key)
             roster_observations[key] = {
                 "team_name": team_name,
+                "team_id": per_match_team_ids.get((match_id, team_key)),
                 "owner_top10_team": owner_by_name.get(team_key),
                 "match_id": match_id,
                 "series_id": series_id,
@@ -236,6 +243,8 @@ def build_player_identity_history(
     player_rows = []
     observed_team_changes = []
     team_coverage = defaultdict(lambda: {"match_ids": set(), "player_ids": set(), "roster_observations": 0})
+    owner_player_ids = defaultdict(set)
+    owner_match_ids = defaultdict(set)
     for account_id, record in players.items():
         aliases = []
         for alias in record.pop("_aliases").values():
@@ -268,6 +277,10 @@ def build_player_identity_history(
             coverage = team_coverage[item["team_name"]]
             coverage["match_ids"].add(item["match_id"])
             coverage["player_ids"].add(account_id)
+            owner_team = owner_by_name.get(_team_key(item["team_name"]))
+            if owner_team:
+                owner_player_ids[owner_team].add(account_id)
+                owner_match_ids[owner_team].add(item["match_id"])
         memberships = []
         for key, items in grouped_teams.items():
             memberships.append({
@@ -344,6 +357,9 @@ def build_player_identity_history(
         roster_observations.values(),
         key=lambda item: (item.get("observed_at_utc") or "", item["match_id"], item["team_name"]),
     )
+    for roster in roster_rows:
+        team_coverage[roster["team_name"]]["roster_observations"] += 1
+
     coverage_rows = []
     for team_name, values in sorted(team_coverage.items(), key=lambda item: _team_key(item[0])):
         coverage_rows.append({
@@ -359,12 +375,12 @@ def build_player_identity_history(
 
     owner_coverage = []
     for team in sorted(set(owner_by_name.values()), key=_team_key):
-        matching = [row for row in coverage_rows if row["owner_top10_team"] == team]
         owner_coverage.append({
             "team_name": team,
-            "observed_match_count": sum(row["observed_match_count"] for row in matching),
-            "unique_player_count": sum(row["unique_player_count"] for row in matching),
-            "evidence_status": "EXACT_DISPLAY_NAME_MATCH_IN_MATCH_LINEUPS" if matching else "NO_MATCH_LINEUP_EVIDENCE",
+            "observed_match_count": len(owner_match_ids[team]),
+            "unique_player_count": len(owner_player_ids[team]),
+            "evidence_status": "EXACT_DISPLAY_NAME_MATCH_IN_MATCH_LINEUPS"
+            if owner_match_ids[team] else "NO_MATCH_LINEUP_EVIDENCE",
             "identity_validity_intervals_established": False,
         })
 
