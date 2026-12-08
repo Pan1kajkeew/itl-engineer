@@ -1,3 +1,5 @@
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -154,21 +156,99 @@ class SchedulerHealthTests(unittest.TestCase):
 
 
 
-    def test_schedule_finalization_saves_state_after_successful_publish(self):
+    def _write_current_schedule_snapshot(self, folder, run_id="run-123", is_schedule=True):
+        path = Path(folder) / "latest.json"
+        path.write_text(json.dumps({
+            "snapshot_id": "snapshot-current",
+            "captured_at_utc": "2026-12-08T14:59:30Z",
+            "scheduler_health": {
+                "current_run_id": run_id,
+                "current_run_is_schedule": is_schedule,
+            },
+        }), encoding="utf-8")
+        return path
+
+    def test_schedule_finalization_saves_state_only_for_snapshot_from_current_run(self):
         store = MemoryStore()
         saved = []
-        result = finalize_scheduled_cycle(
-            store=store,
-            save_state=lambda: saved.append("saved"),
-            environ={"GITHUB_EVENT_NAME": "schedule"},
-            completed_at="2026-12-08T15:00:00Z",
-        )
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = self._write_current_schedule_snapshot(folder)
+            result = finalize_scheduled_cycle(
+                store=store,
+                save_state=lambda: saved.append("saved"),
+                environ={
+                    "GITHUB_EVENT_NAME": "schedule",
+                    "GITHUB_RUN_ID": "run-123",
+                },
+                completed_at="2026-12-08T15:00:00Z",
+                snapshot_path=snapshot_path,
+            )
         self.assertTrue(result)
         self.assertEqual(saved, ["saved"])
         self.assertEqual(
             store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
             "2026-12-08T15:00:00Z",
         )
+
+    def test_schedule_finalization_rejects_restored_previous_snapshot(self):
+        store = MemoryStore()
+        saved = []
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = self._write_current_schedule_snapshot(
+                folder,
+                run_id="previous-run",
+            )
+            with self.assertRaisesRegex(RuntimeError, "does not belong"):
+                finalize_scheduled_cycle(
+                    store=store,
+                    save_state=lambda: saved.append("saved"),
+                    environ={
+                        "GITHUB_EVENT_NAME": "schedule",
+                        "GITHUB_RUN_ID": "current-run",
+                    },
+                    snapshot_path=snapshot_path,
+                )
+        self.assertEqual(saved, [])
+        self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY))
+
+    def test_schedule_finalization_rejects_snapshot_not_marked_as_schedule(self):
+        store = MemoryStore()
+        saved = []
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = self._write_current_schedule_snapshot(
+                folder,
+                run_id="run-123",
+                is_schedule=False,
+            )
+            with self.assertRaisesRegex(RuntimeError, "not marked as a schedule"):
+                finalize_scheduled_cycle(
+                    store=store,
+                    save_state=lambda: saved.append("saved"),
+                    environ={
+                        "GITHUB_EVENT_NAME": "schedule",
+                        "GITHUB_RUN_ID": "run-123",
+                    },
+                    snapshot_path=snapshot_path,
+                )
+        self.assertEqual(saved, [])
+        self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY))
+
+    def test_schedule_finalization_rejects_missing_or_invalid_snapshot(self):
+        store = MemoryStore()
+        saved = []
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(RuntimeError, "missing or invalid"):
+                finalize_scheduled_cycle(
+                    store=store,
+                    save_state=lambda: saved.append("saved"),
+                    environ={
+                        "GITHUB_EVENT_NAME": "schedule",
+                        "GITHUB_RUN_ID": "run-123",
+                    },
+                    snapshot_path=Path(folder) / "missing.json",
+                )
+        self.assertEqual(saved, [])
+        self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY))
 
     def test_push_or_manual_runs_never_finalize_schedule_success(self):
         for event in ("push", "workflow_dispatch", "pull_request"):
@@ -244,6 +324,8 @@ class SchedulerHealthTests(unittest.TestCase):
         self.assertIn("DATA_DIR: data/runtime", finalize_block)
         self.assertIn("OUTPUT_DIR: dota2/output", finalize_block)
         self.assertIn("FIXTURES_PATH: data/runtime/fixtures.json", finalize_block)
+        self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", finalize_block)
+        self.assertIn("GITHUB_EVENT_NAME: ${{ github.event_name }}", finalize_block)
 
 if __name__ == "__main__":
     unittest.main()
