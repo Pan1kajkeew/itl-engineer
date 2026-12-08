@@ -373,6 +373,17 @@ OPENAPI = {
 }
 
 
+def load_api_response(path, provider, *, now=None, stale_after_seconds=900):
+    """Keep process health independent from the remote canonical snapshot."""
+    if path == "/health":
+        return build_response(path, None, now=now, stale_after_seconds=stale_after_seconds)
+    snapshot, error = provider.load()
+    return build_response(
+        path, snapshot, now=now,
+        stale_after_seconds=stale_after_seconds, load_error=error,
+    )
+
+
 class Dota2tyHandler(BaseHTTPRequestHandler):
     provider = SnapshotProvider()
 
@@ -401,12 +412,9 @@ class Dota2tyHandler(BaseHTTPRequestHandler):
             return self._send(200, DASHBOARD_HTML, "text/html; charset=utf-8")
         if path == "/openapi.json":
             return self._send(200, OPENAPI)
-        snapshot, error = self.provider.load()
-        status, payload = build_response(
-            path,
-            snapshot,
+        status, payload = load_api_response(
+            path, self.provider,
             stale_after_seconds=int(os.getenv("DOTA2_API_STALE_SECONDS", "900")),
-            load_error=error,
         )
         self._send(status, payload)
 
