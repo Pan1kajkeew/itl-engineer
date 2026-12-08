@@ -113,6 +113,24 @@ class SchedulerWatchdogTests(unittest.TestCase):
         self.assertEqual(result["last_successful_run_event"], "repository_dispatch")
         self.assertEqual(len(calls), 2)
 
+
+    def test_existing_render_github_token_is_accepted_as_fallback(self):
+        env = dict(self.env)
+        env.pop("DOTA2_SCHEDULER_GITHUB_TOKEN")
+        env["GITHUB_TOKEN"] = "existing-render-token"
+        rows = [self._run(
+            20, "schedule", "completed", "success",
+            "2026-12-08T12:15:00Z", "2026-12-08T12:15:30Z",
+        )]
+        calls = []
+        result = check_scheduler_watchdog(
+            now=self.now,
+            environ=env,
+            opener=self._opener(rows, calls),
+        )
+        self.assertEqual(result["action"], "healthy")
+        self.assertEqual(len(calls), 2)
+
     def test_api_failure_does_not_attempt_dispatch(self):
         calls = []
 
