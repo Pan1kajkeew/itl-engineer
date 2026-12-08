@@ -251,10 +251,23 @@ def _scheduler_health_for_request(scheduler_snapshot, now=None):
 def _scheduler_status_line(scheduler):
     scheduler = scheduler if isinstance(scheduler, dict) else {}
     age = scheduler.get("age_seconds")
-    age_label = "UNKNOWN" if age is None else f"{int(age)}s"
+    age_lower_bound = scheduler.get("last_successful_run_age_lower_bound_seconds")
+    if age is not None:
+        age_label = f"{int(age)}s"
+    elif age_lower_bound is not None:
+        age_label = f"≥{int(age_lower_bound)}s"
+    else:
+        age_label = "UNKNOWN"
+
     last_success = scheduler.get("last_successful_run_at_utc") or "UNKNOWN"
     missed = scheduler.get("estimated_missed_intervals")
-    missed_label = "UNKNOWN" if missed is None else str(int(missed))
+    missed_lower_bound = scheduler.get("estimated_missed_intervals_lower_bound")
+    if missed is not None:
+        missed_label = str(int(missed))
+    elif missed_lower_bound is not None:
+        missed_label = f"≥{int(missed_lower_bound)}"
+    else:
+        missed_label = "UNKNOWN"
     status = scheduler.get("status", "UNKNOWN")
     trigger = scheduler.get("observed_trigger", "UNKNOWN")
     reason = scheduler.get("reason_code", "UNKNOWN")
