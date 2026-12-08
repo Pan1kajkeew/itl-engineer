@@ -57,6 +57,55 @@ FEATURE_NAMES = (
     "post_transfer_games_diff",
 )
 
+OWNER_TOP10_IDENTITY_MAP_PATH = Path(__file__).with_name("config") / "owner_top10_identity_map.json"
+
+
+def owner_top10_opendota_ids():
+    """Load the owner-selected Top-10 OpenDota IDs without aliasing historical team names."""
+    try:
+        payload = json.loads(OWNER_TOP10_IDENTITY_MAP_PATH.read_text(encoding="utf-8"))
+        teams = payload.get("teams") if isinstance(payload, dict) else None
+    except (OSError, ValueError, TypeError):
+        teams = None
+    return frozenset(
+        str(row.get("opendota_team_id")).strip()
+        for row in (teams if isinstance(teams, list) else [])
+        if isinstance(row, dict) and str(row.get("opendota_team_id") or "").strip()
+    )
+
+
+def prioritize_owner_top10_series(series_rows, owner_team_ids=None):
+    """Prioritize exact provider-ID matches; retain all other pro series in chronological order.
+
+    This only changes detail-fetch queue order. It does not merge team identities,
+    rewrite historical names/IDs, remove non-Top-10 examples, or alter chronological
+    feature construction in build_series_examples().
+    """
+    owner_ids = set(owner_team_ids if owner_team_ids is not None else owner_top10_opendota_ids())
+    prioritized = []
+    for row in series_rows if isinstance(series_rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        item = dict(row)
+        matched_ids = set()
+        for map_row in item.get("map_rows") or []:
+            if not isinstance(map_row, dict):
+                continue
+            for field in ("radiant_team_id", "dire_team_id"):
+                team_id = str(map_row.get(field) or "").strip()
+                if team_id and team_id in owner_ids:
+                    matched_ids.add(team_id)
+        item["owner_top10_team_ids"] = sorted(matched_ids)
+        prioritized.append(item)
+    return sorted(
+        prioritized,
+        key=lambda item: (
+            0 if item.get("owner_top10_team_ids") else 1,
+            int(item.get("start_time") or 0),
+            str(item.get("series_key") or ""),
+        ),
+    )
+
 
 def _number(value):
     try:
@@ -180,6 +229,8 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
                     "start_time": int(game.get("start_time") or 0),
                     "radiant_name": _team(game.get("radiant_name")),
                     "dire_name": _team(game.get("dire_name")),
+                    "radiant_team_id": str(game.get("radiant_team_id") or ""),
+                    "dire_team_id": str(game.get("dire_team_id") or ""),
                     "radiant_win": game.get("radiant_win"),
                 }
                 for game in games
@@ -1006,6 +1057,9 @@ def update_series_model(
             "last_error": str(reason or "UNKNOWN")[:120],
         }
     targets = select_completed_series(historical_matches, now=now)
+    owner_team_ids = owner_top10_opendota_ids()
+    targets = prioritize_owner_top10_series(targets, owner_team_ids)
+    owner_targets = [row for row in targets if row.get("owner_top10_team_ids")]
     target_by_map = {}
     for series_row in targets:
         for map_row in series_row.get("map_rows") or []:
@@ -1104,6 +1158,15 @@ def update_series_model(
         for map_row in (row.get("map_rows") or [])
         if str(map_row.get("match_id") or "") in observed_ids
     )
+    owner_first_map_count = sum(
+        1 for row in owner_targets if str(row.get("first_match_id") or "") in observed_ids
+    )
+    owner_expected_maps = sum(len(row.get("map_rows") or []) for row in owner_targets)
+    owner_observed_map_count = sum(
+        1 for row in owner_targets
+        for map_row in (row.get("map_rows") or [])
+        if str(map_row.get("match_id") or "") in observed_ids
+    )
     report["collection"] = {
         "completed_series_in_window": len(targets),
         "first_map_details_collected": first_map_count,
@@ -1123,6 +1186,15 @@ def update_series_model(
         "skipped_examples": skipped,
         "detail_budget_per_cycle": budget,
         "lookback_days": SERIES_LOOKBACK_DAYS,
+        "owner_top10_priority_enabled": bool(owner_team_ids),
+        "owner_top10_opendota_ids": sorted(owner_team_ids),
+        "owner_top10_series_in_window": len(owner_targets),
+        "owner_top10_first_map_details_collected": owner_first_map_count,
+        "owner_top10_series_waiting_for_details": max(0, len(owner_targets) - owner_first_map_count),
+        "owner_top10_map_details_available": owner_expected_maps,
+        "owner_top10_map_details_collected": owner_observed_map_count,
+        "owner_top10_maps_waiting_for_details": max(0, owner_expected_maps - owner_observed_map_count),
+        "detail_queue_policy": "OWNER_TOP10_EXACT_OPENDOTA_TEAM_IDS_FIRST_THEN_ALL_OTHER_SERIES; FEATURES_STILL_BUILT_CHRONOLOGICALLY",
         "one_training_example_per_series": True,
         "first_map_lineup_identifies_the_series_roster": True,
         "all_collected_series_maps_update_future_player_history": True,
