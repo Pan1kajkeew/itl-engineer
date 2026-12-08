@@ -21,7 +21,6 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
-from .scheduler_health import record_successful_scheduled_run
 from .forecast_audit import audit_map_forecast
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
@@ -392,7 +391,19 @@ def save_runtime_state() -> Path:
 
     encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(buffer.getvalue())
     STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_ARTIFACT_PATH.write_bytes(encrypted)
+    temporary_path = STATE_ARTIFACT_PATH.with_name(STATE_ARTIFACT_PATH.name + ".tmp")
+    try:
+        with temporary_path.open("wb") as handle:
+            handle.write(encrypted)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, STATE_ARTIFACT_PATH)
+    except Exception:
+        try:
+            temporary_path.unlink()
+        except OSError:
+            pass
+        raise
 
     # Never leave the plaintext SQLite database in the workspace or artifact.
     for suffix in ("", "-wal", "-shm"):
@@ -1027,23 +1038,6 @@ def main():
             # Bridge delivery must not invalidate an otherwise successful data
             # collection cycle. The next scheduled run will retry the report.
             print("CHATGPT BRIDGE ERROR:", type(bridge_exc).__name__, str(bridge_exc)[:200])
-
-    if cycle_succeeded:
-        try:
-            recorded_schedule = record_successful_scheduled_run(
-                Store(),
-                datetime.now(timezone.utc).isoformat(),
-                os.getenv("GITHUB_EVENT_NAME", ""),
-            )
-            if recorded_schedule:
-                print(
-                    "SCHEDULED CYCLE SUCCESS RECORDED:",
-                    datetime.now(timezone.utc).isoformat(),
-                )
-        except Exception as state_exc:
-            print("SCHEDULER HEALTH STATE SAVE ERROR:", type(state_exc).__name__)
-            if error is None:
-                error = state_exc
 
     if cycle_succeeded:
         try:
