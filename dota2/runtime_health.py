@@ -89,3 +89,28 @@ def record_worker_snapshot(store, snapshot, snapshot_path, captured_at=None):
     store.set_state("render_worker_runtime", current)
     store.save_snapshot(snapshot, str(snapshot_path))
     return current
+
+
+def record_worker_publish(store, snapshot, publish_result, published_at=None):
+    """Advance the Render freshness heartbeat only after bridge confirms publication."""
+    if not isinstance(snapshot, dict) or not isinstance(publish_result, dict):
+        return False
+    snapshot_id = snapshot.get("snapshot_id")
+    if (
+        publish_result.get("status") != "PUBLISHED"
+        or not snapshot_id
+        or str(publish_result.get("snapshot_id") or "") != str(snapshot_id)
+    ):
+        return False
+    now = published_at or _utc_now()
+    store.set_state("render_worker_last_published_at_utc", now)
+    store.set_state("render_worker_last_published_snapshot_id", str(snapshot_id))
+    current = store.get_state("render_worker_runtime", {})
+    current = dict(current) if isinstance(current, dict) else {}
+    current.update({
+        "bridge_publish_status": "PUBLISHED",
+        "last_published_at_utc": now,
+        "last_published_snapshot_id": str(snapshot_id),
+    })
+    store.set_state("render_worker_runtime", current)
+    return True
