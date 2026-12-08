@@ -171,3 +171,34 @@ This is a `push` smoke-test path only. It must not update the persisted schedule
 5. Render worker state, persistent storage, and exclusive Telegram `getUpdates` poller ownership remain UNKNOWN from the available evidence. Run #83 logged `TELEGRAM_UPDATES_MODE=github-actions`, but does not establish that no Render worker is polling.
 
 **Decision:** the post-PR #62 parser integration check is now PASS. #44 remains **OPEN / BLOCKED ON REAL SCHEDULE CADENCE, RUNNER-RESTART PERSISTENCE, API/DASHBOARD PARITY, AND RENDER POLLER OWNERSHIP**. Do not start #45. No secrets, production settings, or freshness gates were changed.
+
+
+## Cross-run encrypted-state restoration verification — 2026-12-08 19:46 UTC
+
+**Runner persistence: PASS for GitHub Actions artifact handoff.** The log of collector run [#83](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48145743674), job `collect-and-notify`, contains the explicit line:
+
+`RUNTIME STATE RESTORED: 16208140811 | created: 2026-12-08T19:32:17Z`
+
+Artifact `16208140811` was uploaded by the preceding collector run [#82](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48143003352). Run #83 then restored it, continued collection, emitted a new snapshot, and uploaded successor artifact `16207942810`. GitHub-hosted Actions jobs use a newly provisioned runner environment for each run; this is direct evidence that the encrypted artifact handoff restores state across separate runs rather than relying on a runner-local filesystem.
+
+Scope limitation: this verifies GitHub Actions artifact-based state continuity. It does **not** prove Render persistent-disk durability or Render worker restart behavior; those require live Render deployment evidence.
+
+The earlier blocker statement that runner restart persistence was unverified is superseded by this evidence and should be treated as PASS for the Actions artifact path.
+
+## Telegram poller configuration discrepancy — 2026-12-08
+
+The production-shaped run #83 log reports `TELEGRAM_UPDATES_MODE=github-actions`. The current `render.yaml` sets the Render worker's environment to `TELEGRAM_UPDATES_MODE=render`. This is a configuration discrepancy, not by itself proof that two pollers were live simultaneously:
+
+- If the Render worker is live, both processes may attempt Telegram `getUpdates` unless the GitHub repository Actions variable `TELEGRAM_UPDATES_MODE` is set to `render`.
+- If the Render worker is not live, GitHub Actions remains the active poller.
+- The repository does not expose Render deployment state or the Actions variable value through the checked run logs. Actual Render worker health and exclusive poller ownership remain UNKNOWN until the Render service and repository variable are inspected.
+
+Do not change the GitHub variable or stop either poller until Render service status is confirmed; doing so could leave the bot with no active command consumer.
+
+### Updated #44 remaining blockers
+
+1. Real schedule cadence: no post-fix `event=schedule` run after run #79; multiple consecutive scheduled successes are still required.
+2. API/Dashboard parity: issue [#46](https://github.com/Pan1kajkeew/itl-engineer/issues/46) remains OPEN and `dota2/api.py` is absent from main.
+3. Render deployment and exclusive Telegram poller ownership: UNKNOWN; inspect the actual worker and the Actions repository variable before switching polling ownership.
+
+**Verified PASS:** timestamp-parser integration on run #83; snapshot publication; encrypted artifact upload; encrypted runtime state restored from run #82 on run #83. **Still BLOCKED:** actual GitHub schedule delivery and API/Dashboard parity. **Still UNKNOWN:** Render worker live state and single-poller ownership.
