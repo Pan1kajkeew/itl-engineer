@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from .quality import parse_time
 from .scheduler_health import evaluate_scheduler_health
+from .store import Store
 
 
 DEFAULT_REPOSITORY = "Pan1kajkeew/itl-engineer"
@@ -31,6 +32,61 @@ def _now_iso(now=None):
     return str(now)
 
 
+def get_render_snapshot_health(now=None, stale_after_seconds=420):
+    """Read the persistent Render collector's latest snapshot independently of Actions."""
+    captured = parse_time(_now_iso(now))
+    if captured is None:
+        return {
+            "status": "UNKNOWN",
+            "reason_code": "INVALID_RENDER_HEALTH_CAPTURE_TIME",
+            "snapshot_id": None,
+            "captured_at_utc": None,
+            "age_seconds": None,
+        }
+    try:
+        latest = Store().latest_snapshot()
+        if not latest:
+            return {
+                "status": "UNKNOWN",
+                "reason_code": "NO_RENDER_SNAPSHOT_RECORDED",
+                "snapshot_id": None,
+                "captured_at_utc": None,
+                "age_seconds": None,
+            }
+        _, payload_json = latest
+        snapshot = json.loads(payload_json)
+        captured_snapshot = parse_time(snapshot.get("captured_at_utc"))
+        if captured_snapshot is None:
+            raise ValueError("Render snapshot has no valid captured_at_utc")
+        age = int((captured - captured_snapshot).total_seconds())
+        if age < -5:
+            status = "UNKNOWN"
+            reason = "RENDER_SNAPSHOT_FROM_FUTURE"
+        elif age > max(1, int(stale_after_seconds)):
+            status = "STALE"
+            reason = "RENDER_SNAPSHOT_GAP_EXCEEDED"
+        else:
+            status = "FRESH"
+            reason = "RENDER_SNAPSHOT_WITHIN_ALLOWED_GAP"
+        return {
+            "status": status,
+            "reason_code": reason,
+            "snapshot_id": snapshot.get("snapshot_id"),
+            "captured_at_utc": captured_snapshot.isoformat().replace("+00:00", "Z"),
+            "age_seconds": max(0, age) if age >= 0 else None,
+            "stale_after_seconds": max(1, int(stale_after_seconds)),
+        }
+    except Exception as exc:
+        return {
+            "status": "UNKNOWN",
+            "reason_code": "RENDER_SNAPSHOT_LOOKUP_FAILED",
+            "snapshot_id": None,
+            "captured_at_utc": None,
+            "age_seconds": None,
+            "error_type": type(exc).__name__,
+        }
+
+
 def _unknown(now, reason, remote_status="ERROR", error_type=None):
     result = evaluate_scheduler_health(
         None,
@@ -40,6 +96,8 @@ def _unknown(now, reason, remote_status="ERROR", error_type=None):
     result.update({
         "status": "UNKNOWN",
         "reason_code": reason,
+        "render_snapshot": get_render_snapshot_health(now),
+        "render_snapshot_status": get_render_snapshot_health(now).get("status", "UNKNOWN"),
         "authoritative_source": "GitHubActionsWorkflowRuns",
         "remote_lookup_status": remote_status,
         "remote_error_type": error_type,
@@ -242,7 +300,10 @@ def _classify(summary, now, cached=False):
         trigger_event="fallback-dispatch-monitor",
     )
     result.update(summary)
+    render_snapshot = get_render_snapshot_health(now)
     result.update({
+        "render_snapshot": render_snapshot,
+        "render_snapshot_status": render_snapshot.get("status", "UNKNOWN"),
         "authoritative_source": "GitHubActionsWorkflowRuns",
         "remote_lookup_status": "CACHED" if cached else "OK",
         "remote_error_type": None,
