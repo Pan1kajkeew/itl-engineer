@@ -45,15 +45,11 @@ class SchedulerRemoteTests(unittest.TestCase):
 
 
     @patch("dota2.scheduler_remote.Store")
-    def test_render_snapshot_health_uses_persistent_collector_snapshot(self, store_class):
-        snapshot = {
-            "snapshot_id": "render-snapshot-2",
-            "captured_at_utc": "2026-12-08T12:18:00Z",
-        }
-        store_class.return_value.latest_snapshot.return_value = (
-            "snapshot.json",
-            json.dumps(snapshot),
-        )
+    def test_render_snapshot_health_uses_only_confirmed_bridge_publication(self, store_class):
+        store_class.return_value.get_state.side_effect = lambda key, default=None: {
+            "render_worker_last_published_at_utc": "2026-12-08T12:18:00Z",
+            "render_worker_last_published_snapshot_id": "render-snapshot-2",
+        }.get(key, default)
         from dota2.scheduler_remote import get_render_snapshot_health
         result = get_render_snapshot_health(
             now="2026-12-08T12:20:00Z",
@@ -62,6 +58,17 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(result["status"], "FRESH")
         self.assertEqual(result["snapshot_id"], "render-snapshot-2")
         self.assertEqual(result["age_seconds"], 120)
+
+    @patch("dota2.scheduler_remote.Store")
+    def test_local_snapshot_without_bridge_publication_is_not_fresh(self, store_class):
+        store_class.return_value.get_state.return_value = None
+        from dota2.scheduler_remote import get_render_snapshot_health
+        result = get_render_snapshot_health(
+            now="2026-12-08T12:20:00Z",
+            stale_after_seconds=420,
+        )
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertEqual(result["reason_code"], "NO_RENDER_SNAPSHOT_PUBLISHED")
 
     def test_uses_last_successful_schedule_completion_and_ignores_push_runs(self):
         payload = {
