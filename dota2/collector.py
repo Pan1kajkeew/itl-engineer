@@ -18,11 +18,24 @@ from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_targ
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
 from .scheduler_health import build_scheduler_health
+from .scheduler_remote import fetch_authoritative_scheduler_health
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
 from .series_model import update_series_model_from_history
 from .map_forecast import build_confirmed_live_map_baselines
+
+
+def _build_runtime_scheduler_health(store, captured_at, environ=None):
+    """Use local restored state for schedule runs; remote Actions history for other runtimes."""
+    env = os.environ if environ is None else environ
+    event = str(env.get("GITHUB_EVENT_NAME") or "").strip().lower()
+    if event == "schedule":
+        return build_scheduler_health(store, captured_at, environ=env)
+    return fetch_authoritative_scheduler_health(
+        now=captured_at,
+        environ=env,
+    )
 
 
 def _series_collection_error(exc):
@@ -163,7 +176,7 @@ class SnapshotCollector:
         # Capture the wall-clock timestamp after the live response has arrived.
         # This prevents valid upstream update_time values being classified as future.
         captured = datetime.now(timezone.utc).isoformat()
-        scheduler_health = build_scheduler_health(self.store, captured)
+        scheduler_health = _build_runtime_scheduler_health(self.store, captured)
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
         team_id_to_name = {
