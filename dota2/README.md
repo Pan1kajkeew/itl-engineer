@@ -44,6 +44,10 @@ Dota2ty — единая система сбора и аналитики про�
 
 Telegram `/status` получает authoritative scheduler heartbeat из GitHub Actions Workflow Runs API (workflow ID `439535751`), а не из Render-local SQLite: у GitHub runner и Render разные persistent volumes. Для публичного репозитория запрос чтения не требует токена; при наличии `GITHUB_TOKEN` он передаётся для более высокого API rate limit. Результат кешируется в памяти на 30 секунд и freshness пересчитывается при каждом запросе. Если GitHub API недоступен или ответ некорректен, scheduler status обязан быть `UNKNOWN`, а не доверять локальному snapshot. Настройки: `DOTA2_SCHEDULER_REPOSITORY`, `DOTA2_SCHEDULER_WORKFLOW_ID`, `DOTA2_SCHEDULER_CACHE_SECONDS`, `DOTA2_SCHEDULER_API_TIMEOUT_SECONDS`.
 
+## Отдельный API Dota2ty
+
+Read-only HTTP API запускается независимо от корневого приложения ITL Engineer: `python -m dota2.api`. Контракт v1, endpoints, authentication, CORS, data freshness и ограничения моделей описаны в [API.md](API.md). По умолчанию API слушает loopback; внешний bind требует `DOTA2_API_TOKEN`. Для доступа к живым данным API-процесс должен видеть тот же `DATA_DIR`/Store, что и collector.
+
 ## Источники и пределы
 
 - OpenDota `/proMatches` — профессиональные карты, результаты, команды, серия/турнир и время.
