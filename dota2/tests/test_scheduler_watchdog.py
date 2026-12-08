@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
 
 from dota2.scheduler_watchdog import check_scheduler_watchdog
 
@@ -75,6 +76,29 @@ class SchedulerWatchdogTests(unittest.TestCase):
         posts = [item for item in calls if isinstance(item, dict)]
         self.assertEqual(len(posts), 1)
         self.assertEqual(posts[0]["event_type"], "dota2-schedule-fallback")
+
+
+    @patch("dota2.scheduler_watchdog.get_render_snapshot_health")
+    def test_fresh_render_snapshot_suppresses_unneeded_actions_fallback(self, render_health):
+        render_health.return_value = {
+            "status": "FRESH",
+            "reason_code": "RENDER_SNAPSHOT_WITHIN_ALLOWED_GAP",
+            "snapshot_id": "render-snapshot-1",
+            "captured_at_utc": "2026-12-08T12:19:00Z",
+            "age_seconds": 60,
+        }
+        rows = [self._run(
+            9, "schedule", "completed", "success",
+            "2026-12-08T11:00:00Z", "2026-12-08T11:00:30Z",
+        )]
+        calls = []
+        result = check_scheduler_watchdog(self.now, self.env, self._opener(rows, calls))
+        self.assertEqual(result["action"], "healthy")
+        self.assertEqual(result["reason"], "render_persistent_snapshot_fresh")
+        self.assertEqual(result["effective_cadence_source"], "render_snapshot")
+        self.assertEqual(result["render_snapshot"]["snapshot_id"], "render-snapshot-1")
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(call.method == "GET" for call in calls))
 
     def test_active_native_run_prevents_duplicate_dispatch(self):
         rows = [self._run(
