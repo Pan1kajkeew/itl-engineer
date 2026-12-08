@@ -38,6 +38,32 @@ def _build_runtime_scheduler_health(store, captured_at, environ=None):
     )
 
 
+
+def _provider_response_health(response):
+    payload = response if isinstance(response, dict) else {}
+    records = payload.get("matches")
+    try:
+        record_count = len(records) if records is not None else 0
+    except TypeError:
+        record_count = 0
+    return {
+        "status": payload.get("status", "UNKNOWN"),
+        "meta": payload.get("meta"),
+        "records_received": record_count,
+    }
+
+
+def _build_collector_health(store, captured_at, environ, pro_response, live_response):
+    """Build provider and scheduler health side by side from independent signals."""
+    return {
+        "scheduler": _build_runtime_scheduler_health(store, captured_at, environ),
+        "providers": {
+            "OpenDotaProMatches": _provider_response_health(pro_response),
+            "OpenDotaLive": _provider_response_health(live_response),
+        },
+    }
+
+
 def _series_collection_error(exc):
     """Expose a bounded exception detail so runtime failures can be diagnosed."""
     error_type = type(exc).__name__
@@ -176,7 +202,15 @@ class SnapshotCollector:
         # Capture the wall-clock timestamp after the live response has arrived.
         # This prevents valid upstream update_time values being classified as future.
         captured = datetime.now(timezone.utc).isoformat()
-        scheduler_health = _build_runtime_scheduler_health(self.store, captured)
+        collector_health = _build_collector_health(
+            self.store,
+            captured,
+            os.environ,
+            pro,
+            live_source,
+        )
+        scheduler_health = collector_health["scheduler"]
+        provider_health = collector_health["providers"]
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
         team_id_to_name = {
@@ -349,11 +383,7 @@ class SnapshotCollector:
                     "fetched_at_utc": team_universe.get("fetched_at_utc"),
                     "returned_count": team_universe.get("returned_count", 0),
                 },
-                "OpenDotaProMatches": {
-                    "status": pro.get("status"),
-                    "meta": pro.get("meta"),
-                    "records_received": len(pro.get("matches", [])),
-                },
+                "OpenDotaProMatches": provider_health["OpenDotaProMatches"],
                 "HistoricalSeriesModel": {
                     "status": series_calibration_report.get("model_status"),
                     "sample_counts": series_calibration_report.get("sample_counts", {}),
@@ -367,11 +397,7 @@ class SnapshotCollector:
                     "refit_triggered": calibration_report.get("refit_triggered", False),
                     "sample_counts": calibration_report.get("sample_counts", {}),
                 },
-                "OpenDotaLive": {
-                    "status": live_source.get("status"),
-                    "meta": live_source.get("meta"),
-                    "records_received": len(live_source.get("matches", [])),
-                },
+                "OpenDotaLive": provider_health["OpenDotaLive"],
                 "PandaScoreSchedule": schedule_sync,
                 "GitHubActionsScheduler": scheduler_health,
                 "OpenDotaMatchDetails": {
