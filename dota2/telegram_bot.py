@@ -1093,7 +1093,6 @@ def run_bot():
     )
     initialize_auth()
     worker_store = Store()
-    watchdog_thread = start_watchdog_thread(STOP_EVENT)
     live_thread = start_live_monitor(send_document, send_message, [])
     for chat_id in authorized_chat_ids():
         try:
@@ -1104,6 +1103,9 @@ def run_bot():
             )
         except Exception as exc:
             print("Startup panel delivery failed:", type(exc).__name__)
+    # Start the schedule watchdog after the existing Render worker has completed
+    # its normal startup path. It never participates in Telegram getUpdates.
+    watchdog_thread = start_watchdog_thread(STOP_EVENT)
     offset = _load_offset()
     while not STOP_EVENT.is_set():
         try:
