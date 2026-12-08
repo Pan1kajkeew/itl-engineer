@@ -16,7 +16,7 @@ from .scheduler_health import evaluate_scheduler_health
 
 DEFAULT_REPOSITORY = "Pan1kajkeew/itl-engineer"
 DEFAULT_WORKFLOW_ID = "439535751"
-DEFAULT_CACHE_SECONDS = 30
+DEFAULT_CACHE_SECONDS = 300
 DEFAULT_TIMEOUT_SECONDS = 5
 
 _CACHE_LOCK = threading.Lock()
@@ -206,7 +206,7 @@ def fetch_authoritative_scheduler_health(
     if cache_seconds is None:
         cache_seconds = env.get("DOTA2_SCHEDULER_CACHE_SECONDS", DEFAULT_CACHE_SECONDS)
     try:
-        ttl = max(0, min(300, float(cache_seconds)))
+        ttl = max(0, min(900, float(cache_seconds)))
     except (TypeError, ValueError):
         ttl = DEFAULT_CACHE_SECONDS
 
