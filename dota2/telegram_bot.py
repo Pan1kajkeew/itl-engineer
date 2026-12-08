@@ -1138,7 +1138,7 @@ def _handle_message(message):
 
 
 
-def run_bot():
+def _run_bot_locked():
     if not BOT_TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
 
@@ -1181,7 +1181,9 @@ def run_bot():
     )
     initialize_auth()
     worker_store = Store()
-    live_thread = start_live_monitor(send_document, send_message, [])
+    live_thread = start_live_monitor(
+        send_document, send_message, [], stop_event=STOP_EVENT
+    )
     for chat_id in authorized_chat_ids():
         try:
             send_message(
@@ -1191,13 +1193,14 @@ def run_bot():
             )
         except Exception as exc:
             print("Startup panel delivery failed:", type(exc).__name__)
-    offset = _load_offset()
+    offset = _load_offset(worker_store)
     while not STOP_EVENT.is_set():
         try:
-            if not live_thread.is_alive():
+            if not live_thread.is_alive() and not STOP_EVENT.is_set():
                 print("Live monitor thread stopped; restarting it.")
-                live_thread = start_live_monitor(send_document, send_message, [])
-            worker_store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
+                live_thread = start_live_monitor(
+                    send_document, send_message, [], stop_event=STOP_EVENT
+                )
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
@@ -1208,49 +1211,16 @@ def run_bot():
                 payload = json.loads(response.read().decode("utf-8"))
             if not payload.get("ok"):
                 raise RuntimeError(payload.get("description", "Telegram getUpdates failed"))
-            for update in payload.get("result", []):
-                offset = max(offset, int(update["update_id"]) + 1)
-                try:
-                    if update.get("message"):
-                        _handle_message(update["message"])
-                    elif update.get("callback_query"):
-                        _handle_callback(update["callback_query"])
-                except Exception as exc:
-                    if isinstance(exc, urllib.error.HTTPError):
-                        code, description, retry_after = telegram_http_error_info(exc)
-                        print(
-                            "Telegram update HTTP error:",
-                            code,
-                            description or type(exc).__name__,
-                        )
-                        if telegram_error_is_retryable(exc, code):
-                            # Do not advance offset; Telegram will redeliver this
-                            # update after the transient error has cleared.
-                            if retry_after:
-                                time.sleep(min(max(int(retry_after), 1), 60))
-                            else:
-                                time.sleep(5)
-                            break
-                    else:
-                        print("Telegram update handler failed:", type(exc).__name__)
-                        chat = (update.get("message") or {}).get("chat") or {}
-                        if chat.get("id"):
-                            try:
-                                send_message(chat["id"], f"Команда завершилась ошибкой: {type(exc).__name__}")
-                            except Exception:
-                                pass
+            offset, retryable_failure, retry_after = _process_telegram_updates(
+                payload.get("result", []), offset, worker_store
+            )
+            if retryable_failure:
+                # The current update offset was not advanced; Telegram will
+                # redeliver it on the next poll.
+                if retry_after:
+                    time.sleep(min(max(int(retry_after), 1), 60))
                 else:
-                    _save_offset(offset)
-                    if STOP_EVENT.is_set():
-                        break
-                    continue
-                # Permanent 4xx handler failures are acknowledged to avoid a
-                # poison update blocking the private chat queue indefinitely.
-                if isinstance(exc, urllib.error.HTTPError) and telegram_error_is_retryable(exc, getattr(exc, "code", None)):
-                    break
-                _save_offset(offset)
-                if STOP_EVENT.is_set():
-                    break
+                    time.sleep(5)
         except KeyboardInterrupt:
             STOP_EVENT.set()
             break
@@ -1261,7 +1231,19 @@ def run_bot():
             print("Telegram polling error:", type(exc).__name__, f"HTTP {code}" if code else "")
             time.sleep(5)
 
+    STOP_EVENT.set()
+    if live_thread.is_alive():
+        live_thread.join(timeout=10)
     print("Telegram bot stopped cleanly; last confirmed update offset:", offset)
+
+
+def run_bot():
+    if not BOT_TOKEN:
+        raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
+    # This file lock protects processes sharing the configured DATA_DIR.
+    # GitHub Actions and Render still require mutually exclusive TELEGRAM_UPDATES_MODE.
+    with TelegramPollerLock():
+        _run_bot_locked()
 
 
 if __name__ == "__main__":
