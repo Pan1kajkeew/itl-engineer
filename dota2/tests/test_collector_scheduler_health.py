@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from dota2.collector import _build_runtime_scheduler_health
+from dota2.collector import _build_collector_health, _build_runtime_scheduler_health
 from dota2.scheduler_health import LAST_SUCCESSFUL_SCHEDULE_KEY
 
 
@@ -18,6 +18,47 @@ class MemoryStore:
 
 
 class CollectorSchedulerHealthSourceTests(unittest.TestCase):
+
+    def test_empty_successful_provider_responses_do_not_mask_stale_schedule_health(self):
+        previous_success = "2026-12-08T11:40:00Z"
+        store = MemoryStore(previous_success)
+        collector_health = _build_collector_health(
+            store,
+            "2026-12-08T12:00:00Z",
+            {"GITHUB_EVENT_NAME": "schedule"},
+            {"status": "OK", "matches": [], "meta": {"http_status": 200}},
+            {"status": "OK", "matches": [], "meta": {"http_status": 200}},
+        )
+
+        self.assertEqual(collector_health["scheduler"]["status"], "STALE")
+        self.assertEqual(
+            collector_health["scheduler"]["reason_code"],
+            "SCHEDULE_GAP_EXCEEDED",
+        )
+        self.assertEqual(collector_health["scheduler"]["age_seconds"], 1200)
+        self.assertEqual(
+            collector_health["scheduler"]["estimated_missed_intervals"],
+            3,
+        )
+        self.assertEqual(
+            collector_health["providers"]["OpenDotaProMatches"],
+            {
+                "status": "OK",
+                "meta": {"http_status": 200},
+                "records_received": 0,
+            },
+        )
+        self.assertEqual(
+            collector_health["providers"]["OpenDotaLive"]["status"],
+            "OK",
+        )
+        self.assertEqual(
+            collector_health["providers"]["OpenDotaLive"]["records_received"],
+            0,
+        )
+        self.assertEqual(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY), previous_success)
+
+
     def test_schedule_run_uses_restored_local_state_and_current_run_metadata(self):
         store = MemoryStore("2026-12-08T12:00:00Z")
         captured = "2026-12-08T12:05:00Z"
