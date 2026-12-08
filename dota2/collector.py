@@ -17,6 +17,7 @@ from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
+from .scheduler_health import build_scheduler_health
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
@@ -162,6 +163,7 @@ class SnapshotCollector:
         # Capture the wall-clock timestamp after the live response has arrived.
         # This prevents valid upstream update_time values being classified as future.
         captured = datetime.now(timezone.utc).isoformat()
+        scheduler_health = build_scheduler_health(self.store, captured)
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
         team_id_to_name = {
@@ -272,6 +274,7 @@ class SnapshotCollector:
             "snapshot_id": str(uuid4()),
             "report_type": "DOTA2_TEAM_INTELLIGENCE_SNAPSHOT",
             "captured_at_utc": captured,
+            "scheduler_health": scheduler_health,
             "timezone": "UTC",
             "target_teams": tracked_team_names(),
             "top_150_teams": top_teams,
@@ -357,6 +360,7 @@ class SnapshotCollector:
                     "records_received": len(live_source.get("matches", [])),
                 },
                 "PandaScoreSchedule": schedule_sync,
+                "GitHubActionsScheduler": scheduler_health,
                 "OpenDotaMatchDetails": {
                     "requested": len(detail_payloads),
                     "successful": sum(x.get("status") == "OK" for x in detail_payloads),
