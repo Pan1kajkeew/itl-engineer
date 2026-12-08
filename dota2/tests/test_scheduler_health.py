@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from dota2.scheduler_finalize import finalize_scheduled_cycle
 from dota2.scheduler_health import (
@@ -186,6 +187,23 @@ class SchedulerHealthTests(unittest.TestCase):
             store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
             "2026-12-08T15:00:00Z",
         )
+
+
+    def test_workflow_finalizes_schedule_only_after_snapshot_publish_and_before_artifact_upload(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[2]
+            / ".github"
+            / "workflows"
+            / "dota2-five-minute.yml"
+        )
+        workflow = workflow_path.read_text(encoding="utf-8")
+        publish_step = workflow.index("name: Publish latest Dota snapshot to ChatGPT inbox branch")
+        finalize_step = workflow.index("name: Record successful schedule after snapshot publication")
+        artifact_step = workflow.index("name: Upload encrypted runtime state for the next five-minute run")
+        self.assertLess(publish_step, finalize_step)
+        self.assertLess(finalize_step, artifact_step)
+        self.assertIn("github.event_name == 'schedule'", workflow[finalize_step:artifact_step])
+        self.assertIn("hashFiles('dota2/output/latest.json') != ''", workflow[finalize_step:artifact_step])
 
 if __name__ == "__main__":
     unittest.main()
