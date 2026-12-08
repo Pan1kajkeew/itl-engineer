@@ -293,6 +293,8 @@ class SnapshotCollector:
                 "trained_at_utc": series_calibration_report.get("trained_at_utc"),
                 "sample_counts": series_calibration_report.get("sample_counts", {}),
                 "collection": series_calibration_report.get("collection", {}),
+                "player_identity_history": series_calibration_report.get("player_identity_history", {}),
+                "roster_data_quality": series_calibration_report.get("roster_data_quality", {}),
                 "blockers": series_calibration_report.get("blockers", []),
                 "model_type": "HISTORICAL_PLAYER_ROSTER_SERIES_WINNER",
                 "bookmaker_data_used": False,
@@ -343,6 +345,22 @@ class SnapshotCollector:
                     "sample_counts": series_calibration_report.get("sample_counts", {}),
                     "collection": series_calibration_report.get("collection", {}),
                     "blockers": series_calibration_report.get("blockers", []),
+                },
+                "PlayerIdentityHistory": {
+                    "status": (
+                        "AVAILABLE" if series_calibration_report.get("player_identity_history")
+                        else "NOT_AVAILABLE"
+                    ),
+                    "coverage": (
+                        series_calibration_report.get("player_identity_history", {}).get("coverage", {})
+                        if isinstance(series_calibration_report.get("player_identity_history"), dict)
+                        else {}
+                    ),
+                    "file": (
+                        series_calibration_report.get("player_identity_history", {}).get("file")
+                        if isinstance(series_calibration_report.get("player_identity_history"), dict)
+                        else None
+                    ),
                 },
                 "HistoricalCalibration": {
                     "status": calibration_report.get("model_status"),
