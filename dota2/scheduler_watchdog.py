@@ -137,9 +137,26 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
     ]
     relevant_runs = schedule_runs + fallback_runs
 
+    try:
+        snapshot_interval = max(
+            60, int(env.get("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300"))
+        )
+    except (TypeError, ValueError):
+        snapshot_interval = 300
+    try:
+        configured_render_stale = int(
+            env.get("DOTA2_RENDER_SNAPSHOT_STALE_AFTER_SECONDS", "0")
+        )
+    except (TypeError, ValueError):
+        configured_render_stale = 0
+    render_stale_after = (
+        configured_render_stale
+        if configured_render_stale > 0
+        else max(420, snapshot_interval * 2 + 60)
+    )
     render_snapshot = get_render_snapshot_health(
         captured,
-        stale_after_seconds=stale_after,
+        stale_after_seconds=render_stale_after,
     )
 
     active = [
@@ -194,7 +211,7 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
                 if last_success_at else None
             ),
             "age_seconds": render_snapshot.get("age_seconds"),
-            "stale_after_seconds": stale_after,
+            "stale_after_seconds": render_stale_after,
         }
 
     if age_seconds is not None and age_seconds <= stale_after:
