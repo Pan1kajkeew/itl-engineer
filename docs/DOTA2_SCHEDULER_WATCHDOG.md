@@ -13,7 +13,7 @@ The workflow concurrency group prevents parallel collector execution. The watchd
 1. Sync the Blueprint from \`render.yaml\` in the existing Render workspace. This adds one secret environment variable to the existing \`dota2-intelligence-bot\` worker; it does not add a separate paid service.
 2. Create a GitHub fine-grained personal access token restricted to this repository only.
 3. Grant only **Actions: Read** and **Contents: Read and write**. GitHub documents this permission for the \`POST /repos/{owner}/{repo}/dispatches\` endpoint.
-4. Save the token in Render as \`DOTA2_SCHEDULER_GITHUB_TOKEN\`. Never commit it, place it in a public issue, or paste it into application logs.
+4. Save the token in Render as \`DOTA2_SCHEDULER_GITHUB_TOKEN\`. The worker also accepts the existing Render `GITHUB_TOKEN` as a fallback, so one token can serve bridge publishing and the watchdog when it has both required permission groups. Never commit it, place it in a public issue, or paste it into application logs.
 5. Redeploy the existing Render worker and confirm its logs contain \`DOTA2 SCHEDULE WATCHDOG:\` records and no \`WATCHDOG DISABLED\` message.
 
 The watchdog's token is used only by the Render worker. GitHub Actions continues to use its built-in \`GITHUB_TOKEN\`.
