@@ -143,35 +143,28 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
-    def test_paginates_past_100_failed_schedules_to_find_last_success(self):
-        newest_failures = [
-            self._run(
+    def test_full_recent_page_without_success_is_stale_without_paging(self):
+        from datetime import datetime, timedelta, timezone
+
+        newest = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+        newest_failures = []
+        for index in range(100):
+            created = newest - timedelta(minutes=5 * index)
+            completed = created + timedelta(seconds=20)
+            newest_failures.append(self._run(
                 2000 - index,
                 200 - index,
                 "schedule",
                 "completed",
                 "failure",
-                "2026-12-08T12:00:00Z",
-                "2026-12-08T12:00:20Z",
-            )
-            for index in range(100)
-        ]
-        prior_success = self._run(
-            1800,
-            1,
-            "schedule",
-            "completed",
-            "success",
-            "2026-12-07T00:00:00Z",
-            "2026-12-07T00:00:30Z",
-        )
+                created.isoformat().replace("+00:00", "Z"),
+                completed.isoformat().replace("+00:00", "Z"),
+            ))
         calls = []
 
         def opener(request, timeout):
             calls.append(request.full_url)
-            page = int(request.full_url.rsplit("page=", 1)[1])
-            rows = newest_failures if page == 1 else [prior_success]
-            return FakeResponse({"workflow_runs": rows})
+            return FakeResponse({"workflow_runs": newest_failures})
 
         result = fetch_authoritative_scheduler_health(
             now="2026-12-08T12:20:00Z",
@@ -183,15 +176,18 @@ class SchedulerRemoteTests(unittest.TestCase):
             cache_seconds=0,
         )
 
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("per_page=100", calls[0])
         self.assertIn("page=1", calls[0])
-        self.assertIn("page=2", calls[1])
         self.assertEqual(result["status"], "STALE")
-        self.assertEqual(result["reason_code"], "SCHEDULE_GAP_EXCEEDED")
-        self.assertEqual(result["last_successful_run_id"], "1800")
+        self.assertEqual(result["reason_code"], "NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW")
+        self.assertTrue(result["recent_history_window_full"])
+        self.assertIsNone(result["last_successful_run_id"])
         self.assertEqual(result["latest_schedule_run_id"], "2000")
+        self.assertGreater(result["last_successful_run_age_lower_bound_seconds"], 0)
+        self.assertGreater(result["estimated_missed_intervals_lower_bound"], 0)
 
-    def test_pagination_exhaustion_without_any_success_is_unknown(self):
+    def test_partial_failed_history_without_any_success_remains_unknown(self):
         failed_runs = [
             self._run(
                 3000 - index,
@@ -202,15 +198,11 @@ class SchedulerRemoteTests(unittest.TestCase):
                 "2026-12-08T12:00:00Z",
                 "2026-12-08T12:00:20Z",
             )
-            for index in range(100)
+            for index in range(99)
         ]
-        calls = []
 
         def opener(request, timeout):
-            calls.append(request.full_url)
-            page = int(request.full_url.rsplit("page=", 1)[1])
-            rows = failed_runs if page == 1 else []
-            return FakeResponse({"workflow_runs": rows})
+            return FakeResponse({"workflow_runs": failed_runs})
 
         result = fetch_authoritative_scheduler_health(
             now="2026-12-08T12:20:00Z",
@@ -222,11 +214,10 @@ class SchedulerRemoteTests(unittest.TestCase):
             cache_seconds=0,
         )
 
-        self.assertEqual(len(calls), 2)
         self.assertEqual(result["status"], "UNKNOWN")
         self.assertEqual(result["reason_code"], "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED")
+        self.assertFalse(result["recent_history_window_full"])
         self.assertEqual(result["latest_schedule_run_id"], "3000")
-
 
 
     def test_default_cache_ttl_avoids_render_rate_limit_pressure(self):
@@ -270,6 +261,39 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(second["remote_lookup_status"], "CACHED")
         self.assertEqual(second["status"], "FRESH")
         self.assertEqual(second["last_successful_run_id"], "997")
+
+    def test_api_failure_is_negatively_cached_to_avoid_retry_storms(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.full_url)
+            raise urllib.error.URLError("temporary network failure")
+
+        env = {
+            "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+            "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+        }
+        with patch(
+            "dota2.scheduler_remote.time.monotonic",
+            side_effect=[1000.0, 1000.0, 1060.0],
+        ):
+            first = fetch_authoritative_scheduler_health(
+                now="2026-12-08T12:00:40Z",
+                environ=env,
+                opener=opener,
+            )
+            second = fetch_authoritative_scheduler_health(
+                now="2026-12-08T12:01:40Z",
+                environ=env,
+                opener=opener,
+            )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(first["remote_lookup_status"], "ERROR")
+        self.assertEqual(second["remote_lookup_status"], "CACHED")
+        self.assertEqual(second["status"], "UNKNOWN")
+        self.assertEqual(second["reason_code"], "SCHEDULE_SOURCE_UNAVAILABLE")
+        self.assertEqual(second["remote_error_type"], "URLError")
 
     def test_github_api_failure_fails_closed_to_unknown(self):
         def opener(request, timeout):
