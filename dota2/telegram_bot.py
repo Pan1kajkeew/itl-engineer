@@ -238,6 +238,10 @@ def _send_status(chat_id):
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
+    scheduler = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
+    scheduler_age = scheduler.get("age_seconds")
+    scheduler_age_label = "UNKNOWN" if scheduler_age is None else f"{int(scheduler_age)}s"
+    scheduler_last_success = scheduler.get("last_successful_run_at_utc") or "UNKNOWN"
     q = data.get("data_quality", {})
     calibration = data.get("calibration") or {}
     calibration_counts = calibration.get("sample_counts") or {}
@@ -310,6 +314,7 @@ def _send_status(chat_id):
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
+        f"GitHub Actions schedule: {scheduler.get('status', 'UNKNOWN')} · trigger: {scheduler.get('observed_trigger', 'UNKNOWN')} · last success: {scheduler_last_success} · age: {scheduler_age_label}\n"
         f"Core/extended: {len(tracked_team_names())} · OpenDota /teams: "
         f"{(data.get('team_universe') or {}).get('returned_count', 0)} "
         f"(active: {(data.get('team_universe') or {}).get('active_count', 0)})\n"
