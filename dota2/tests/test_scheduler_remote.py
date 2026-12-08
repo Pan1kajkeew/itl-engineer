@@ -43,6 +43,26 @@ class SchedulerRemoteTests(unittest.TestCase):
             "completed_at": completed,
         }
 
+
+    @patch("dota2.scheduler_remote.Store")
+    def test_render_snapshot_health_uses_persistent_collector_snapshot(self, store_class):
+        snapshot = {
+            "snapshot_id": "render-snapshot-2",
+            "captured_at_utc": "2026-12-08T12:18:00Z",
+        }
+        store_class.return_value.latest_snapshot.return_value = (
+            "snapshot.json",
+            json.dumps(snapshot),
+        )
+        from dota2.scheduler_remote import get_render_snapshot_health
+        result = get_render_snapshot_health(
+            now="2026-12-08T12:20:00Z",
+            stale_after_seconds=420,
+        )
+        self.assertEqual(result["status"], "FRESH")
+        self.assertEqual(result["snapshot_id"], "render-snapshot-2")
+        self.assertEqual(result["age_seconds"], 120)
+
     def test_uses_last_successful_schedule_completion_and_ignores_push_runs(self):
         payload = {
             "workflow_runs": [
@@ -72,7 +92,7 @@ class SchedulerRemoteTests(unittest.TestCase):
             opener=opener,
             cache_seconds=0,
         )
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
         self.assertIn("event=schedule", calls[0][0])
         self.assertEqual(result["status"], "FRESH")
         self.assertEqual(result["last_successful_run_at_utc"], "2026-12-08T11:55:40Z")
@@ -116,6 +136,35 @@ class SchedulerRemoteTests(unittest.TestCase):
             result["latest_schedule_run_updated_at"],
             "2026-12-08T11:55:40Z",
         )
+
+
+    def test_fallback_dispatch_keeps_effective_cadence_fresh_but_native_schedule_stale(self):
+        payload = {
+            "workflow_runs": [
+                self._run(
+                    1200, 100, "schedule", "completed", "success",
+                    "2026-12-08T11:55:00Z", "2026-12-08T11:55:30Z",
+                ),
+                self._run(
+                    1201, 101, "repository_dispatch", "completed", "success",
+                    "2026-12-08T12:13:00Z", "2026-12-08T12:13:30Z",
+                ),
+            ]
+        }
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T12:16:00Z",
+            environ={
+                "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+                "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+            },
+            opener=lambda request, timeout: FakeResponse(payload),
+            cache_seconds=0,
+        )
+        self.assertEqual(result["status"], "FRESH")
+        self.assertEqual(result["effective_cadence_source"], "repository_dispatch")
+        self.assertEqual(result["last_successful_run_id"], "1201")
+        self.assertEqual(result["native_schedule_status"], "STALE")
+        self.assertEqual(result["fallback_dispatch_status"], "FRESH")
 
     def test_in_progress_schedule_updated_at_is_not_treated_as_completion(self):
         running = self._run(
@@ -202,7 +251,7 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(second["status"], "STALE")
         self.assertEqual(second["reason_code"], "SCHEDULE_GAP_EXCEEDED")
         self.assertEqual(second["remote_lookup_status"], "CACHED")
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
 
 
     def test_full_recent_page_without_success_is_stale_without_paging(self):
@@ -238,7 +287,7 @@ class SchedulerRemoteTests(unittest.TestCase):
             cache_seconds=0,
         )
 
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
         self.assertIn("per_page=100", calls[0])
         self.assertIn("page=1", calls[0])
         self.assertEqual(result["status"], "STALE")
@@ -318,7 +367,7 @@ class SchedulerRemoteTests(unittest.TestCase):
                 opener=opener,
             )
 
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
         self.assertEqual(first["remote_lookup_status"], "OK")
         self.assertEqual(second["remote_lookup_status"], "CACHED")
         self.assertEqual(second["status"], "FRESH")
@@ -356,6 +405,30 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(second["status"], "UNKNOWN")
         self.assertEqual(second["reason_code"], "SCHEDULE_SOURCE_UNAVAILABLE")
         self.assertEqual(second["remote_error_type"], "URLError")
+
+
+    def test_dedicated_scheduler_token_takes_precedence_over_bridge_token(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request)
+            return FakeResponse({"workflow_runs": []})
+
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T12:20:00Z",
+            environ={
+                "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+                "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+                "DOTA2_SCHEDULER_GITHUB_TOKEN": "scheduler-token",
+                "GITHUB_TOKEN": "bridge-token",
+            },
+            opener=opener,
+            cache_seconds=0,
+        )
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0].get_header("Authorization"), "Bearer scheduler-token")
+        self.assertEqual(calls[1].get_header("Authorization"), "Bearer scheduler-token")
 
     def test_github_api_failure_fails_closed_to_unknown(self):
         def opener(request, timeout):

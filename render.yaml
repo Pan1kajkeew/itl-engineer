@@ -56,6 +56,22 @@ services:
         value: "2016"
       - key: OUTPUT_RETENTION_DAYS
         value: "14"
+      # Fine-grained GitHub token: Actions read + Contents read/write.
+      # This powers the standby watchdog; it does not own Telegram getUpdates.
+      - key: DOTA2_SCHEDULER_GITHUB_TOKEN
+        sync: false
+      - key: DOTA2_SCHEDULER_REPOSITORY
+        value: Pan1kajkeew/itl-engineer
+      - key: DOTA2_SCHEDULER_WORKFLOW_ID
+        value: "439535751"
+      - key: DOTA2_SCHEDULER_STALE_AFTER_SECONDS
+        value: "420"
+      - key: DOTA2_RENDER_SNAPSHOT_STALE_AFTER_SECONDS
+        value: "660"
+      - key: DOTA2_SCHEDULER_RETRY_COOLDOWN_SECONDS
+        value: "300"
+      - key: DOTA2_SCHEDULER_WATCHDOG_INTERVAL_SECONDS
+        value: "60"
 
   - type: web
     name: dota2ty-api
