@@ -42,6 +42,32 @@ class SchedulerHealthTests(unittest.TestCase):
         self.assertEqual(result["age_seconds"], 300)
         self.assertEqual(result["estimated_missed_intervals"], 0)
 
+    def test_partial_interval_counts_the_already_missed_schedule_opportunity(self):
+        result = evaluate_scheduler_health(
+            "2026-12-08T12:00:00Z",
+            "2026-12-08T12:05:01Z",
+            trigger_event="push",
+        )
+        self.assertEqual(result["status"], "FRESH")
+        self.assertEqual(result["estimated_missed_intervals"], 1)
+
+    def test_partial_grace_boundary_counts_all_completed_missed_opportunities(self):
+        result = evaluate_scheduler_health(
+            "2026-12-08T12:00:00Z",
+            "2026-12-08T12:15:01Z",
+            trigger_event="push",
+        )
+        self.assertEqual(result["status"], "STALE")
+        self.assertEqual(result["estimated_missed_intervals"], 3)
+
+    def test_exactly_due_interval_is_not_counted_as_a_missed_completed_cycle(self):
+        result = evaluate_scheduler_health(
+            "2026-12-08T12:00:00Z",
+            "2026-12-08T12:05:00Z",
+            trigger_event="push",
+        )
+        self.assertEqual(result["estimated_missed_intervals"], 0)
+
     def test_excessive_gap_is_stale_and_reports_estimate(self):
         result = evaluate_scheduler_health(
             "2026-12-08T11:40:00Z",
