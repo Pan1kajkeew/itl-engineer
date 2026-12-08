@@ -274,3 +274,24 @@ The dedicated historical-calibration workflow has a 240-minute timeout and a 5,0
 Текущая модель не приравнивает rank_tier к MMR. Точное значение MMR используется только при наличии явно возвращённого числового поля и достоверного времени наблюдения. Позиции, выведенные из lane/GPM, помечаются как inferred и отделяются от прямых position-полей. Неизвестные значения остаются неизвестными.
 
 Одна completed series = один обучающий пример. Статистика первой карты не попадает в признаки той же серии: она становится историей игрока только для последующих серий. Численные вероятности победителя серии блокируются до прохождения хронологической калибровки и контрольных метрик. Букмекерские данные не используются.
+
+
+## Versioned API and dashboard
+
+The read-only API service is declared in the root `render.yaml` as `dota2ty-api`. It reads the canonical public snapshot from `chatgpt-bridge-inbox:bridge/latest.json`; it does not read a second database or recompute model decisions.
+
+- `/health` — process health for the Render health check.
+- `/dashboard` — mobile-friendly dashboard.
+- `/openapi.json` — versioned OpenAPI description.
+- `/api/v1/health` — API and snapshot health.
+- `/api/v1/freshness` — snapshot freshness, GitHub Actions schedule health, and runtime worker health as separate fields.
+- `/api/v1/snapshot` — exact canonical snapshot.
+- `/api/v1/teams` — tracked, provider and historical team cohorts.
+- `/api/v1/series` — fixtures and series.
+- `/api/v1/matches` — live games, maps and post-match details.
+- `/api/v1/decisions` — existing decision output and model status; the API does not calculate new probabilities.
+- `/api/v1/quality` — source, calibration and data-quality diagnostics.
+
+Data freshness is computed from `captured_at_utc`; scheduler cadence remains a separate status from `scheduler_health`. Missing or invalid timestamps are `UNKNOWN`, not `FRESH`. If the snapshot source is unavailable, data endpoints return 503 with `UNKNOWN`; `/health` still reports whether the HTTP process is alive.
+
+The API exposes the same canonical snapshot fields used by the collector and Telegram status path. The Render API service is read-only and requires no bot token or provider credentials.
