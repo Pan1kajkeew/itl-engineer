@@ -82,6 +82,68 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertTrue(result["latest_schedule_failure_visible"])
         self.assertEqual(result["authoritative_source"], "GitHubActionsWorkflowRuns")
 
+    def test_uses_updated_at_when_completed_successful_run_omits_completed_at(self):
+        completed = self._run(
+            997, 88, "schedule", "completed", "success",
+            "2026-12-08T11:55:00Z",
+        )
+        del completed["completed_at"]
+        completed["updated_at"] = "2026-12-08T11:55:40Z"
+
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T12:00:40Z",
+            environ={
+                "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+                "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+            },
+            opener=lambda request, timeout: FakeResponse({
+                "workflow_runs": [completed],
+            }),
+            cache_seconds=0,
+        )
+
+        self.assertEqual(result["status"], "FRESH")
+        self.assertEqual(
+            result["last_successful_run_at_utc"],
+            "2026-12-08T11:55:40Z",
+        )
+        self.assertEqual(result["last_successful_run_id"], "997")
+        self.assertEqual(
+            result["latest_schedule_run_completed_at"],
+            "2026-12-08T11:55:40Z",
+        )
+        self.assertEqual(
+            result["latest_schedule_run_updated_at"],
+            "2026-12-08T11:55:40Z",
+        )
+
+    def test_in_progress_schedule_updated_at_is_not_treated_as_completion(self):
+        running = self._run(
+            998, 89, "schedule", "in_progress", None,
+            "2026-12-08T12:00:00Z",
+        )
+        del running["completed_at"]
+        running["updated_at"] = "2026-12-08T12:00:20Z"
+
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T12:01:00Z",
+            environ={
+                "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+                "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+            },
+            opener=lambda request, timeout: FakeResponse({
+                "workflow_runs": [running],
+            }),
+            cache_seconds=0,
+        )
+
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertEqual(
+            result["reason_code"],
+            "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED",
+        )
+        self.assertIsNone(result["last_successful_run_at_utc"])
+
     def test_no_successful_schedule_is_unknown_even_if_push_succeeded(self):
         payload = {
             "workflow_runs": [
