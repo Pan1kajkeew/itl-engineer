@@ -379,7 +379,7 @@ class SchedulerRemoteTests(unittest.TestCase):
                 opener=opener,
             )
 
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 1)
         self.assertEqual(first["remote_lookup_status"], "ERROR")
         self.assertEqual(second["remote_lookup_status"], "CACHED")
         self.assertEqual(second["status"], "UNKNOWN")
