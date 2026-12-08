@@ -51,11 +51,30 @@ def _field_source(player, field, fallback):
 
 def enrich_observations_with_match_team_ids(observations, historical_matches):
     """Attach provider team IDs only via exact match_id + player_slot side linkage."""
-    by_match_id = {
-        str(row.get("match_id")): row
-        for row in (historical_matches if isinstance(historical_matches, list) else [])
-        if isinstance(row, dict) and row.get("match_id") not in (None, "")
-    }
+    candidates = defaultdict(lambda: {"radiant": set(), "dire": set()})
+    for row in historical_matches if isinstance(historical_matches, list) else []:
+        if not isinstance(row, dict) or row.get("match_id") in (None, ""):
+            continue
+        match_id = str(row.get("match_id"))
+        for side, field in (
+            ("radiant", "radiant_team_id"),
+            ("dire", "dire_team_id"),
+        ):
+            team_id = str(row.get(field) or "").strip()
+            if team_id:
+                candidates[match_id][side].add(team_id)
+
+    by_match_id = {}
+    conflicting_match_ids = set()
+    for match_id, sides in candidates.items():
+        if len(sides["radiant"]) > 1 or len(sides["dire"]) > 1:
+            conflicting_match_ids.add(match_id)
+            continue
+        by_match_id[match_id] = {
+            "radiant_team_id": next(iter(sides["radiant"])) if sides["radiant"] else None,
+            "dire_team_id": next(iter(sides["dire"])) if sides["dire"] else None,
+        }
+
     enriched = 0
     unmatched_match_ids = 0
     unchanged = []
@@ -101,6 +120,7 @@ def enrich_observations_with_match_team_ids(observations, historical_matches):
         "side_key": "player_slot",
         "player_team_ids_added": enriched,
         "observations_without_exact_match_link": unmatched_match_ids,
+        "conflicting_match_ids_excluded": len(conflicting_match_ids),
         "nickname_or_approximate_time_join_used": False,
     }
 
