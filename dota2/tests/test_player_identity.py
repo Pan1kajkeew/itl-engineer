@@ -4,7 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from dota2.series_model import update_series_model
 from dota2.player_identity import (
+    IDENTITY_HISTORY_FILENAME,
     build_player_identity_history,
     enrich_observations_with_match_team_ids,
     read_player_identity_history,
@@ -314,6 +316,83 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         report = build_player_identity_history(rows, owner_team_rows=[])
         alias = report["players"][0]["aliases"][0]
         self.assertEqual(alias["source_fields"], ["LEGACY_OR_UNSPECIFIED"])
+
+
+
+    def test_series_model_update_writes_derived_identity_registry_from_real_details(self):
+        maps = []
+        detail_payloads = []
+        for map_index in range(3):
+            match_id = str(900 + map_index)
+            radiant_is_yandex = map_index != 1
+            radiant_name = "Team Yandex" if radiant_is_yandex else "Team Liquid"
+            dire_name = "Team Liquid" if radiant_is_yandex else "Team Yandex"
+            radiant_id = "9823272" if radiant_is_yandex else "2163"
+            dire_id = "2163" if radiant_is_yandex else "9823272"
+            maps.append({
+                "match_id": match_id,
+                "series_id": "77",
+                "series_type": 1,
+                "leagueid": 9,
+                "start_time": 100 + map_index * 10,
+                "radiant_name": radiant_name,
+                "dire_name": dire_name,
+                "radiant_team_id": radiant_id,
+                "dire_team_id": dire_id,
+                "radiant_win": map_index != 1,
+            })
+            players = []
+            for slot in range(10):
+                players.append({
+                    "account_id": slot + 1,
+                    "personaname": f"Player {slot + 1}",
+                    "player_slot": slot if slot < 5 else slot + 123,
+                    "position": (slot % 5) + 1,
+                    "rank_tier": 75,
+                    "computed_mmr": None,
+                    "gold_per_min": 600 - slot * 10,
+                    "xp_per_min": 700 - slot * 10,
+                    "kills": 4,
+                    "deaths": 2,
+                    "assists": 8,
+                })
+            detail_payloads.append({
+                "status": "OK",
+                "match": {
+                    "match_id": int(match_id),
+                    "radiant_win": map_index != 1,
+                    "players": players,
+                },
+                "meta": {"fetched_at_utc": "2026-12-08T12:05:00Z"},
+            })
+
+        with tempfile.TemporaryDirectory() as folder:
+            report = update_series_model(
+                folder,
+                maps,
+                existing_detail_payloads=detail_payloads,
+                detail_budget=0,
+                now=200,
+            )
+            registry_path = Path(folder) / IDENTITY_HISTORY_FILENAME
+            self.assertTrue(registry_path.is_file())
+            registry = read_player_identity_history(registry_path)
+            self.assertEqual(registry["coverage"]["players_with_stable_account_id"], 10)
+            self.assertEqual(registry["coverage"]["unique_player_map_observations"], 30)
+            self.assertEqual(registry["coverage"]["roster_observation_count"], 6)
+            self.assertEqual(
+                report["player_identity_history"]["file"],
+                IDENTITY_HISTORY_FILENAME,
+            )
+            self.assertEqual(
+                report["player_identity_history"]["coverage"]["players_with_stable_account_id"],
+                10,
+            )
+            self.assertTrue(all(
+                row["team_ids_observed"]
+                for player_row in registry["players"]
+                for row in player_row["membership_intervals"]
+            ))
 
 
 
