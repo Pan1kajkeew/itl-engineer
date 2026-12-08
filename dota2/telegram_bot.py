@@ -110,6 +110,35 @@ def _positive_env_int(name, default):
     return value if value > 0 else default
 
 
+def record_worker_start(store, started_at=None):
+    """Record a process boot and report whether SQLite state survived a prior boot."""
+    started = started_at or datetime.now(timezone.utc).isoformat()
+    previous = store.get_state("telegram_worker_started_at_utc")
+    count = int(store.get_state("telegram_worker_restart_count", 0) or 0) + 1
+    recovery_status = "RECOVERED" if previous else "UNKNOWN_FIRST_BOOT"
+    store.set_state("telegram_worker_storage_recovery_status", recovery_status)
+    store.set_state("telegram_worker_restart_count", count)
+    store.set_state("telegram_worker_started_at_utc", started)
+    return {
+        "status": recovery_status,
+        "restart_count": count,
+        "previous_started_at_utc": previous,
+        "started_at_utc": started,
+    }
+
+
+def _require_render_polling_owner(mode=None):
+    resolved = str(
+        mode if mode is not None else os.getenv("TELEGRAM_UPDATES_MODE", "render")
+    ).strip().lower()
+    if resolved not in {"render", "worker", "external"}:
+        raise RuntimeError(
+            "This process is not configured as the Telegram getUpdates owner; "
+            "set TELEGRAM_UPDATES_MODE=render only on the dedicated persistent worker."
+        )
+    return resolved
+
+
 def _heartbeat_status(timestamp, stale_after_seconds, now=None):
     captured = now or datetime.now(timezone.utc).isoformat()
     return freshness_status(timestamp, captured, stale_after=stale_after_seconds)
@@ -319,12 +348,15 @@ def _send_status(chat_id):
         now,
     )
     path = _latest_snapshot()
+    storage_status = store.get_state("telegram_worker_storage_recovery_status", "UNKNOWN")
+    restart_count = store.get_state("telegram_worker_restart_count", 0)
     if not path:
         send_message(
             chat_id,
             "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
             f"Telegram worker: {telegram_status} · heartbeat {telegram_heartbeat or 'UNKNOWN'}\n"
             f"Live monitor: {live_status} · heartbeat {live_heartbeat or 'UNKNOWN'}\n"
+            f"SQLite state recovery: {storage_status} · worker boots: {restart_count}\n"
             "Снимков ещё нет. Доступность процессов не подтверждает свежесть игровых источников.",
         )
         return
@@ -396,6 +428,7 @@ def _send_status(chat_id):
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
         f"Telegram worker: {telegram_status} · heartbeat {telegram_heartbeat or 'UNKNOWN'}\n"
         f"Live monitor: {live_status} · heartbeat {live_heartbeat or 'UNKNOWN'}\n"
+        f"SQLite state recovery: {storage_status} · worker boots: {restart_count}\n"
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
@@ -1182,6 +1215,13 @@ def _run_bot_locked():
     )
     initialize_auth()
     worker_store = Store()
+    recovery = record_worker_start(worker_store)
+    print(
+        "PERSISTENT STATE RECOVERY:",
+        recovery["status"],
+        "| worker boots:",
+        recovery["restart_count"],
+    )
     live_thread = start_live_monitor(
         send_document, send_message, [], stop_event=STOP_EVENT
     )
@@ -1241,6 +1281,7 @@ def _run_bot_locked():
 def run_bot():
     if not BOT_TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
+    _require_render_polling_owner()
     # This file lock protects processes sharing the configured DATA_DIR.
     # GitHub Actions and Render still require mutually exclusive TELEGRAM_UPDATES_MODE.
     with TelegramPollerLock():
