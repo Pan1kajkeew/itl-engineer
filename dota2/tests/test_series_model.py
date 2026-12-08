@@ -7,10 +7,17 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+
+def parse_datetime(value):
+    return datetime.fromisoformat(value.replace('Z', '+00:00'))
+
+
 from dota2.series_model import (
     _read_observation_state,
     _retry_after_utc,
     _write_observations,
+    HISTORY_FILENAME,
+    update_series_model,
     build_series_detail_queue,
     focus_team_opendota_ids,
     _mean,
@@ -442,6 +449,92 @@ class SeriesModelTests(unittest.TestCase):
             with gzip.open(path, "rt", encoding="utf-8") as stream:
                 persisted = json.load(stream)
             self.assertEqual(persisted["schema_version"], 2)
+
+
+    def test_existing_collector_429_is_not_retried_and_backoff_survives_next_cycle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            now = "2026-12-08T12:00:00Z"
+            start = 1796000100
+            matches = [
+                {
+                    "match_id": str(101 + index),
+                    "series_id": "7001",
+                    "series_type": 1,
+                    "leagueid": 9,
+                    "start_time": start + index * 10,
+                    "radiant_name": "Team Yandex",
+                    "dire_name": "Opponent",
+                    "radiant_team_id": "9823272",
+                    "dire_team_id": "999",
+                    "radiant_win": index < 2,
+                }
+                for index in range(3)
+            ]
+            existing_failure = {
+                "status": "ERROR",
+                "requested_match_id": "101",
+                "match": None,
+                "meta": {
+                    "http_status": 429,
+                    "retry_after_seconds": 45,
+                    "fetched_at_utc": now,
+                    "error": "HTTP 429",
+                },
+            }
+            direct_calls = []
+
+            def rate_limited_fetch(match_id):
+                direct_calls.append(str(match_id))
+                return {
+                    "status": "ERROR",
+                    "match": None,
+                    "meta": {
+                        "http_status": 429,
+                        "retry_after_seconds": 45,
+                        "fetched_at_utc": now,
+                        "error": "HTTP 429",
+                    },
+                }
+
+            first = update_series_model(
+                folder,
+                matches,
+                existing_detail_payloads=[existing_failure],
+                match_fetcher=rate_limited_fetch,
+                detail_budget=1,
+                now=now,
+                request_interval_seconds=0,
+            )
+            self.assertEqual(direct_calls, ["102"])
+            self.assertEqual(first["collection"]["existing_detail_attempts_for_series"], 1)
+            self.assertEqual(first["collection"]["first_map_queue_backoff"], 1)
+            self.assertEqual(first["collection"]["detail_fetches_this_cycle"], 2)
+
+            observations, attempts = _read_observation_state(
+                Path(folder) / HISTORY_FILENAME
+            )
+            self.assertEqual(observations, [])
+            self.assertEqual(attempts["101"]["last_http_status"], 429)
+            self.assertEqual(attempts["102"]["last_http_status"], 429)
+            self.assertEqual(
+                parse_datetime(attempts["101"]["retry_after_utc"]),
+                parse_datetime(now) + timedelta(seconds=45),
+            )
+
+            direct_calls.clear()
+            second = update_series_model(
+                folder,
+                matches,
+                match_fetcher=rate_limited_fetch,
+                detail_budget=3,
+                now=now,
+                request_interval_seconds=0,
+            )
+            self.assertEqual(direct_calls, [])
+            self.assertEqual(second["collection"]["detail_fetches_this_cycle"], 0)
+            self.assertEqual(second["collection"]["first_map_queue_backoff"], 1)
+            self.assertEqual(second["collection"]["additional_map_queue_backoff"], 2)
+
 
 
 if __name__ == "__main__":
