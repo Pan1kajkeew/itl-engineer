@@ -128,6 +128,9 @@ GitHub Actions — не постоянный сервер: cron запускае
 
 ### Render worker
 
+Операционные гарантии единственного Telegram poller, последовательность переключения GitHub Actions ↔ Render, persistent-state recovery и диагностика heartbeat описаны в [WORKER_OPERATIONS.md](WORKER_OPERATIONS.md). Render lock защищает процессы на общем `DATA_DIR`; для разных runtime-хостов обязательна взаимоисключающая настройка `TELEGRAM_UPDATES_MODE`.
+
+
 Blueprint находится в корне репозитория: `render.yaml`. Он создаёт Docker Background Worker на платном плане 0.5 CPU / 512 MB и SSD-диск 1 GB.
 
 - `Dockerfile.dota2` запускает `python -m dota2.telegram_bot`.
