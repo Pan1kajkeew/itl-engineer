@@ -1112,6 +1112,27 @@ def _write_observations(path, observations, fetch_attempts=None):
     temporary.replace(path)
 
 
+def _is_retryable_detail_meta(response_meta):
+    meta = response_meta if isinstance(response_meta, dict) else {}
+    try:
+        status = int(meta.get("http_status") or 0)
+    except (TypeError, ValueError):
+        status = 0
+    if status in {408, 425, 429, 500, 502, 503, 504}:
+        return True
+    error = str(meta.get("error") or "")
+    return any(
+        marker in error
+        for marker in (
+            "URLError",
+            "TimeoutError",
+            "ConnectionError",
+            "Temporary failure",
+            "timed out",
+        )
+    )
+
+
 def _retry_after_utc(attempt_count, now_dt, response_meta=None, retryable=False):
     """Use provider Retry-After for throttling, short backoff for transient errors, long for permanent gaps."""
     attempts = max(1, int(attempt_count))
@@ -1236,8 +1257,7 @@ def update_series_model(
         if payload.get("status") != "OK" or match is None:
             existing_detail_errors += 1
             response_error = meta.get("error") or payload.get("status") or "NO_RESPONSE"
-            status = meta.get("http_status")
-            transient = status == 429 or status in {500, 502, 503, 504}
+            transient = _is_retryable_detail_meta(meta)
             mark_detail_failure(
                 match_id, response_error, response_meta=meta, retryable=transient
             )
@@ -1296,7 +1316,10 @@ def update_series_model(
         except Exception as exc:
             errors += 1
             fetched += 1
-            mark_detail_failure(match_id, type(exc).__name__, retryable=True)
+            retryable_exception = isinstance(exc, (TimeoutError, ConnectionError, OSError))
+            mark_detail_failure(
+                match_id, type(exc).__name__, retryable=retryable_exception
+            )
             last_request_at = datetime.now(timezone.utc)
             continue
 
@@ -1348,8 +1371,7 @@ def update_series_model(
                 additional_map_details_added += 1
         else:
             errors += 1
-            status = response_meta.get("http_status")
-            transient = status == 429 or status in {500, 502, 503, 504}
+            transient = _is_retryable_detail_meta(response_meta)
             mark_detail_failure(
                 match_id, response_error, response_meta=response_meta, retryable=transient
             )
