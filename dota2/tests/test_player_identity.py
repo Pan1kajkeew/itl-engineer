@@ -192,7 +192,7 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         yandex_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Yandex")
         self.assertEqual(yandex_coverage["unique_player_count"], 1)
         falcons_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Falcons")
-        self.assertEqual(falcons_coverage["evidence_status"], "NO_MATCH_LINEUP_EVIDENCE")
+        self.assertEqual(falcons_coverage["evidence_status"], "CROSS_PROVIDER_MAPPING_NOT_MATCH_LINKED")
 
     def test_duplicate_account_map_observations_are_deduplicated(self):
         rows = [
