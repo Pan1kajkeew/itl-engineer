@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import traceback
+
 import json
 import os
 from collections import Counter
@@ -255,6 +257,7 @@ class SnapshotCollector:
                 f"{series_calibration_report['error']['type']}: "
                 f"{series_calibration_report['error']['message']}"
             )
+            print("SERIES HISTORY TRACEBACK:\\n" + traceback.format_exc())
 
         details = []
         for record in detail_payloads:
