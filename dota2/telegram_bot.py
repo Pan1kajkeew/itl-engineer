@@ -29,6 +29,7 @@ from .schedule import sync_pandascore_fixtures
 from .store import Store
 from .scheduler_health import evaluate_scheduler_health
 from .scheduler_remote import fetch_authoritative_scheduler_health
+from .runtime_health import register_worker_start, record_worker_heartbeat
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -1088,6 +1089,8 @@ def run_bot():
     )
     initialize_auth()
     worker_store = Store()
+    runtime_boot = register_worker_start(worker_store)
+    print("RENDER WORKER BOOT:", json.dumps(runtime_boot, ensure_ascii=False))
     live_thread = start_live_monitor(send_document, send_message, [])
     for chat_id in authorized_chat_ids():
         try:
@@ -1104,7 +1107,7 @@ def run_bot():
             if not live_thread.is_alive():
                 print("Live monitor thread stopped; restarting it.")
                 live_thread = start_live_monitor(send_document, send_message, [])
-            worker_store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
+            record_worker_heartbeat(worker_store, datetime.now(timezone.utc).isoformat())
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
