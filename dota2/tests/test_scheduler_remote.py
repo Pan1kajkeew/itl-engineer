@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 import urllib.error
+from unittest.mock import patch
 
 from dota2.scheduler_remote import (
     clear_scheduler_remote_cache,
@@ -226,6 +227,49 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(result["reason_code"], "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED")
         self.assertEqual(result["latest_schedule_run_id"], "3000")
 
+
+
+    def test_default_cache_ttl_avoids_render_rate_limit_pressure(self):
+        payload = {
+            "workflow_runs": [
+                self._run(
+                    997, 88, "schedule", "completed", "success",
+                    "2026-12-08T11:55:00Z", "2026-12-08T11:55:40Z",
+                )
+            ]
+        }
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.full_url)
+            return FakeResponse(payload)
+
+        env = {
+            "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+            "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+        }
+        # The default 300-second TTL must keep repeated /status requests
+        # from generating a GitHub API call on every request.
+        with patch(
+            "dota2.scheduler_remote.time.monotonic",
+            side_effect=[1000.0, 1000.0, 1060.0],
+        ):
+            first = fetch_authoritative_scheduler_health(
+                now="2026-12-08T12:00:40Z",
+                environ=env,
+                opener=opener,
+            )
+            second = fetch_authoritative_scheduler_health(
+                now="2026-12-08T12:01:40Z",
+                environ=env,
+                opener=opener,
+            )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(first["remote_lookup_status"], "OK")
+        self.assertEqual(second["remote_lookup_status"], "CACHED")
+        self.assertEqual(second["status"], "FRESH")
+        self.assertEqual(second["last_successful_run_id"], "997")
 
     def test_github_api_failure_fails_closed_to_unknown(self):
         def opener(request, timeout):
