@@ -301,6 +301,26 @@ class SchedulerHealthTests(unittest.TestCase):
             "2026-12-08T15:00:00Z",
         )
 
+    def test_scheduler_health_code_changes_trigger_a_collector_smoke_run(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[2]
+            / ".github"
+            / "workflows"
+            / "dota2-five-minute.yml"
+        )
+        workflow = workflow_path.read_text(encoding="utf-8")
+        push_block = workflow.split("  push:", 1)[1].split("\n\npermissions:", 1)[0]
+        for path in (
+            "dota2/scheduler_health.py",
+            "dota2/scheduler_remote.py",
+            "dota2/scheduler_finalize.py",
+            "dota2/telegram_bot.py",
+            "dota2/tests/test_scheduler_health.py",
+            "dota2/tests/test_scheduler_remote.py",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, push_block)
+
     def test_workflow_finalizes_schedule_only_after_snapshot_publish_and_before_artifact_upload(self):
         workflow_path = (
             Path(__file__).resolve().parents[2]

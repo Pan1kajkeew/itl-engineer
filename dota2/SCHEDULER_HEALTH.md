@@ -135,3 +135,17 @@ The post-merge snapshot exposed a production-payload mismatch: the GitHub Action
 PR #62 adds a safe fallback to `updated_at` only when `status=completed`; queued/in-progress runs never use `updated_at` as a completion timestamp. Regression tests cover both the completed response without `completed_at` and the in-progress response. Merge and post-merge production snapshot verification remain required before this correction is considered live.
 
 Important: run #82 was triggered by `push`, not `schedule`. The finalizer correctly skipped it; this run is useful to validate collection/publication/artifact transport, but it does not count as a successful cron cycle and must not update the persisted schedule heartbeat.
+
+## Scheduler-change bootstrap smoke test — 2026-12-08
+
+The collector workflow's existing push bootstrap trigger now also matches changes to the scheduler health implementation, Telegram status formatter, and their regression tests. This ensures that a scheduler-specific code change can produce a fresh production-shaped snapshot on a real GitHub runner without waiting for the next cron tick.
+
+Matched paths added:
+- `dota2/scheduler_health.py`
+- `dota2/scheduler_remote.py`
+- `dota2/scheduler_finalize.py`
+- `dota2/telegram_bot.py`
+- `dota2/tests/test_scheduler_health.py`
+- `dota2/tests/test_scheduler_remote.py`
+
+This is a `push` smoke-test path only. It must not update the persisted schedule-success heartbeat; the finalizer remains gated to `github.event_name == 'schedule'`. A push smoke test can validate that the real Actions API response is parsed correctly and that snapshot/artifact publication works, but it does not prove cron delivery or cadence.
