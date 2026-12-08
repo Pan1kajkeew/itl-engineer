@@ -30,6 +30,7 @@ from .schedule import sync_pandascore_fixtures
 from .store import Store
 from .scheduler_health import evaluate_scheduler_health
 from .scheduler_remote import fetch_authoritative_scheduler_health
+from .runtime_health import register_worker_start, record_worker_heartbeat
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -330,6 +331,7 @@ def _send_status(chat_id):
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
+    render_runtime = store.get_state("render_worker_runtime", {}) or {}
     decision = data.get("decision") or {}
     series_pick = decision.get("recommended_team")
     series_market = decision.get("market") or "series_winner"
@@ -380,6 +382,7 @@ def _send_status(chat_id):
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
         f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
         f"Live monitor heartbeat: {live_heartbeat or 'UNKNOWN'}\n"
+        f"Render worker: {render_runtime.get('status', 'UNKNOWN')} · restart: {render_runtime.get('restart_recovery', 'UNKNOWN')} · poller: {render_runtime.get('telegram_poller_owner', 'UNKNOWN')}\n"
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
@@ -1098,6 +1101,8 @@ def run_bot():
     )
     initialize_auth()
     worker_store = Store()
+    runtime_boot = register_worker_start(worker_store)
+    print("RENDER WORKER BOOT:", json.dumps(runtime_boot, ensure_ascii=False))
     live_thread = start_live_monitor(send_document, send_message, [])
     for chat_id in authorized_chat_ids():
         try:
@@ -1117,7 +1122,6 @@ def run_bot():
             if not live_thread.is_alive():
                 print("Live monitor thread stopped; restarting it.")
                 live_thread = start_live_monitor(send_document, send_message, [])
-            worker_store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
@@ -1128,6 +1132,7 @@ def run_bot():
                 payload = json.loads(response.read().decode("utf-8"))
             if not payload.get("ok"):
                 raise RuntimeError(payload.get("description", "Telegram getUpdates failed"))
+            record_worker_heartbeat(worker_store, datetime.now(timezone.utc).isoformat())
             for update in payload.get("result", []):
                 offset = max(offset, int(update["update_id"]) + 1)
                 try:
