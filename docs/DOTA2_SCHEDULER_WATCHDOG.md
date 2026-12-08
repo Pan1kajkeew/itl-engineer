@@ -4,7 +4,7 @@
 
 GitHub Actions remains the primary five-minute collector trigger. The existing Render background worker runs a small watchdog thread as an independent recovery path. It does not collect Dota data and does not poll Telegram updates.
 
-Every 60 seconds the watchdog reads the workflow's native \`schedule\` and approved \`repository_dispatch\` run histories. If there is no successful collector cycle for 420 seconds, and no active run or recent fallback attempt exists, it dispatches \`dota2-schedule-fallback\`. The same GitHub Actions workflow then restores the encrypted runtime artifact, runs the normal collector, publishes the snapshot, and uploads the next encrypted state artifact.
+The Render background worker already performs a Dota snapshot every 300 seconds and saves it in its own persistent SQLite database. Every 60 seconds the watchdog reads that local latest-snapshot timestamp as the primary collector heartbeat, then reads the workflow's native \`schedule\` and approved \`repository_dispatch\` run histories. A fresh Render snapshot suppresses unnecessary fallback runs even when GitHub's native schedule is stale. Only when the Render snapshot is older than 420 seconds and there is no recent successful Actions cycle, no active run, and no recent fallback attempt does it dispatch \`dota2-schedule-fallback\`.
 
 The workflow concurrency group prevents parallel collector execution. The watchdog also checks for queued/in-progress runs and applies a 300-second retry cooldown after a fallback attempt.
 
@@ -20,10 +20,11 @@ The watchdog's token is used only by the Render worker. GitHub Actions continues
 
 ## Expected evidence
 
+- Render collector healthy: \`action=healthy\`, \`reason=render_persistent_snapshot_fresh\`, with the current snapshot ID and age in the log.
 - Native healthy cadence: \`action=healthy\`, \`last_successful_run_event=schedule\`.
 - Recovery used: \`action=dispatched\`, followed by a GitHub Actions run with \`event=repository_dispatch\`.
 - Duplicate prevention: \`reason=collector_workflow_already_running_or_queued\` or \`reason=fallback_retry_cooldown\`.
-- Telegram \`/status\` reports effective collector cadence, native schedule health, and fallback health separately.
+- Telegram \`/status\` reports Actions cadence, local Render snapshot freshness, native schedule health, and fallback health separately.
 
 A successful \`push\`, manual run, CI run, or watchdog dispatch request alone is not proof of a successful collector cycle. The fallback counts only after the collector and snapshot publish steps succeed and the finalizer writes the encrypted runtime state.
 
