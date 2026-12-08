@@ -10,6 +10,9 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.fernet import Fernet
+from dota2.player_identity import IDENTITY_HISTORY_FILENAME
+
 import dota2.github_runner as github_runner
 from dota2.historical_calibration import HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME
 from dota2.github_runner import _GitHubRedirectHandler
@@ -168,6 +171,47 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
             self.assertTrue(restored)
             self.assertEqual(request.call_count, 1)
             self.assertEqual(history_path.read_bytes(), b"runtime-history")
+
+class PlayerIdentityRuntimeArtifactTests(unittest.TestCase):
+    def test_identity_registry_is_included_inside_encrypted_runtime_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            identity_path = root / IDENTITY_HISTORY_FILENAME
+            identity_path.parent.mkdir(parents=True, exist_ok=True)
+            identity_path.write_bytes(b"compressed-player-identity-registry")
+            key = Fernet.generate_key().decode("ascii")
+            artifact_path = root / "state" / "runtime-state.enc"
+
+            paths = {
+                "DB_PATH": root / "runtime" / "dota2.sqlite3",
+                "FIXTURES_PATH": root / "runtime" / "fixtures.json",
+                "LATEST_PATH": root / "output" / "latest.json",
+                "HISTORY_PATH": root / "runtime" / "historical" / "map_history.json.gz",
+                "CALIBRATION_MODEL_PATH": root / "runtime" / "calibration" / "map_model.json",
+                "CALIBRATION_REPORT_PATH": root / "runtime" / "calibration" / "map_report.json",
+                "SERIES_PLAYER_HISTORY_PATH": root / "runtime" / "historical" / "series_players.json.gz",
+                "SERIES_MODEL_PATH": root / "runtime" / "calibration" / "series_model.json",
+                "SERIES_REPORT_PATH": root / "runtime" / "calibration" / "series_report.json",
+                "SERIES_PLAYER_IDENTITY_PATH": identity_path,
+                "STATE_ARTIFACT_PATH": artifact_path,
+                "STATE_KEY": key,
+            }
+            with (
+                patch.multiple(github_runner, **paths),
+            ):
+                saved = github_runner.save_runtime_state()
+
+            self.assertEqual(saved, artifact_path)
+            encrypted = artifact_path.read_bytes()
+            plaintext = Fernet(key.encode("ascii")).decrypt(encrypted)
+            with zipfile.ZipFile(io.BytesIO(plaintext)) as archive:
+                self.assertIn(IDENTITY_HISTORY_FILENAME, archive.namelist())
+                self.assertEqual(
+                    archive.read(IDENTITY_HISTORY_FILENAME),
+                    b"compressed-player-identity-registry",
+                )
+
+
 
 
 if __name__ == "__main__":

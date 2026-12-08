@@ -21,6 +21,7 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
+from .player_identity import IDENTITY_HISTORY_FILENAME
 from .forecast_audit import audit_map_forecast
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
@@ -57,6 +58,7 @@ CALIBRATION_REPORT_PATH = RUNTIME_DIR / REPORT_FILENAME
 SERIES_PLAYER_HISTORY_PATH = RUNTIME_DIR / SERIES_PLAYER_HISTORY_FILENAME
 SERIES_MODEL_PATH = RUNTIME_DIR / SERIES_MODEL_FILENAME
 SERIES_REPORT_PATH = RUNTIME_DIR / SERIES_REPORT_FILENAME
+SERIES_PLAYER_IDENTITY_PATH = RUNTIME_DIR / IDENTITY_HISTORY_FILENAME
 
 
 class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -146,6 +148,7 @@ def restore_runtime_state() -> bool:
     optional_members = {
         HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
         SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
+        IDENTITY_HISTORY_FILENAME,
     }
     selected_artifact = None
     restored_files = None
@@ -216,6 +219,7 @@ def restore_runtime_state() -> bool:
         SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
         SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
+        IDENTITY_HISTORY_FILENAME: SERIES_PLAYER_IDENTITY_PATH,
     }
     for name, payload_bytes in restored_files.items():
         target = destinations[name]
@@ -385,6 +389,7 @@ def save_runtime_state() -> Path:
             (SERIES_PLAYER_HISTORY_PATH, SERIES_PLAYER_HISTORY_FILENAME),
             (SERIES_MODEL_PATH, SERIES_MODEL_FILENAME),
             (SERIES_REPORT_PATH, SERIES_REPORT_FILENAME),
+            (SERIES_PLAYER_IDENTITY_PATH, IDENTITY_HISTORY_FILENAME),
         ):
             if path.is_file():
                 archive.write(path, archive_name)

@@ -38,6 +38,12 @@ Dota2ty — единая система сбора и аналитики про�
 - Telegram принимает JSON/ZIP/CSV/TXT/MD и отправляет JSON/ZIP-отчёты.
 - SQLite хранит пользователей, заявки, Telegram offset, fixtures, deduplication и snapshots.
 
+## История игроков и составов
+
+Индекс [PLAYER_IDENTITY_HISTORY.md](PLAYER_IDENTITY_HISTORY.md) строится из сохранённых OpenDota match-detail наблюдений. Основной ключ игрока — точный `account_id`; ники сохраняются как alias history, а не как ключ объединения. Составы и роли фиксируются по конкретной карте с source provenance. Переходы между командами маркируются как `OBSERVED_TEAM_CHANGE`, а не как официальные трансферы. Даты `valid_from_utc`, `valid_to_utc` и официального перехода остаются null, пока нет отдельного датированного доказательства.
+
+Полный индекс хранится в `$DATA_DIR/historical/player_identity_history.json.gz` и включается в зашифрованный runtime-state. В публичный latest snapshot попадает только сводка покрытия. Team IDs для старых наблюдений добавляются исключительно по точному `match_id` и `player_slot`; совпадения ников и приблизительные даты не используются.
+
 ## Источники и пределы
 
 - OpenDota `/proMatches` — профессиональные карты, результаты, команды, серия/турнир и время.

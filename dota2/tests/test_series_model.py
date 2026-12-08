@@ -264,13 +264,25 @@ class SeriesModelTests(unittest.TestCase):
             "start_time": 110,
             "radiant_name": "Team Beta",
             "dire_name": "Team Alpha",
+            "radiant_team_id": "222",
+            "dire_team_id": "111",
         }
         normalized = normalize_series_match_detail(match, series_row)
         self.assertIsNotNone(normalized)
         teams_by_id = {row["account_id"]: row for row in normalized["players"]}
         self.assertEqual(teams_by_id["1"]["team_name"], "Team Beta")
+        self.assertEqual(teams_by_id["1"]["team_id"], "222")
+        self.assertEqual(
+            teams_by_id["1"]["team_id_provenance"],
+            "OpenDotaProMatches.match.radiant_team_id",
+        )
         self.assertTrue(teams_by_id["1"]["won_map"])
         self.assertEqual(teams_by_id["6"]["team_name"], "Team Alpha")
+        self.assertEqual(teams_by_id["6"]["team_id"], "111")
+        self.assertEqual(
+            teams_by_id["6"]["team_id_provenance"],
+            "OpenDotaProMatches.match.dire_team_id",
+        )
         self.assertFalse(teams_by_id["6"]["won_map"])
 
     def test_player_role_change_and_team_transfer_effects_are_separate(self):
