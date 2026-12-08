@@ -730,6 +730,9 @@ def _build_features_for_series(series, observation, player_history, roster_histo
     return {
         "series_key": series["series_key"],
         "series_id": series["series_id"],
+        # The first map is the stable record ID for the one-row-per-series sample.
+        # The shared chronological splitter uses (start_time, match_id) as its tie-break.
+        "match_id": str(series.get("first_match_id") or ""),
         "start_time": cutoff,
         "team_a": a_name,
         "team_b": b_name,
