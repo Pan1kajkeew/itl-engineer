@@ -58,6 +58,8 @@ services:
         value: "439535751"
       - key: DOTA2_SCHEDULER_STALE_AFTER_SECONDS
         value: "420"
+      - key: DOTA2_RENDER_SNAPSHOT_STALE_AFTER_SECONDS
+        value: "660"
       - key: DOTA2_SCHEDULER_RETRY_COOLDOWN_SECONDS
         value: "300"
       - key: DOTA2_SCHEDULER_WATCHDOG_INTERVAL_SECONDS

@@ -43,6 +43,26 @@ class SchedulerRemoteTests(unittest.TestCase):
             "completed_at": completed,
         }
 
+
+    @patch("dota2.scheduler_remote.Store")
+    def test_render_snapshot_health_uses_persistent_collector_snapshot(self, store_class):
+        snapshot = {
+            "snapshot_id": "render-snapshot-2",
+            "captured_at_utc": "2026-12-08T12:18:00Z",
+        }
+        store_class.return_value.latest_snapshot.return_value = (
+            "snapshot.json",
+            json.dumps(snapshot),
+        )
+        from dota2.scheduler_remote import get_render_snapshot_health
+        result = get_render_snapshot_health(
+            now="2026-12-08T12:20:00Z",
+            stale_after_seconds=420,
+        )
+        self.assertEqual(result["status"], "FRESH")
+        self.assertEqual(result["snapshot_id"], "render-snapshot-2")
+        self.assertEqual(result["age_seconds"], 120)
+
     def test_uses_last_successful_schedule_completion_and_ignores_push_runs(self):
         payload = {
             "workflow_runs": [

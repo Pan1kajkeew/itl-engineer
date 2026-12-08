@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from .quality import parse_time
 from .scheduler_health import FALLBACK_DISPATCH_EVENT
+from .scheduler_remote import get_render_snapshot_health
 
 DEFAULT_REPOSITORY = "Pan1kajkeew/itl-engineer"
 DEFAULT_WORKFLOW_ID = "439535751"
@@ -136,6 +137,28 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
     ]
     relevant_runs = schedule_runs + fallback_runs
 
+    try:
+        snapshot_interval = max(
+            60, int(env.get("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300"))
+        )
+    except (TypeError, ValueError):
+        snapshot_interval = 300
+    try:
+        configured_render_stale = int(
+            env.get("DOTA2_RENDER_SNAPSHOT_STALE_AFTER_SECONDS", "0")
+        )
+    except (TypeError, ValueError):
+        configured_render_stale = 0
+    render_stale_after = (
+        configured_render_stale
+        if configured_render_stale > 0
+        else max(420, snapshot_interval * 2 + 60)
+    )
+    render_snapshot = get_render_snapshot_health(
+        captured,
+        stale_after_seconds=render_stale_after,
+    )
+
     active = [
         row for row in relevant_runs
         if isinstance(row, dict) and row.get("status") in ACTIVE_STATUSES
@@ -175,10 +198,28 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
     latest_fallback = fallback_attempts[0] if fallback_attempts else None
     last_fallback_attempt_at = _timestamp(latest_fallback) if latest_fallback else None
 
+    if render_snapshot.get("status") == "FRESH":
+        return {
+            "action": "healthy",
+            "reason": "render_persistent_snapshot_fresh",
+            "effective_cadence_source": "render_snapshot",
+            "render_snapshot": render_snapshot,
+            "last_successful_run_id": str(latest_success.get("id")) if latest_success and latest_success.get("id") else None,
+            "last_successful_run_event": latest_success.get("event") if latest_success else None,
+            "last_successful_run_at_utc": (
+                last_success_at.isoformat().replace("+00:00", "Z")
+                if last_success_at else None
+            ),
+            "age_seconds": render_snapshot.get("age_seconds"),
+            "stale_after_seconds": render_stale_after,
+        }
+
     if age_seconds is not None and age_seconds <= stale_after:
         return {
             "action": "healthy",
-            "reason": "recent_successful_collector_cycle",
+            "reason": "recent_successful_github_actions_cycle",
+            "effective_cadence_source": latest_success.get("event"),
+            "render_snapshot": render_snapshot,
             "last_successful_run_id": str(latest_success.get("id")) if latest_success.get("id") else None,
             "last_successful_run_event": latest_success.get("event"),
             "last_successful_run_at_utc": last_success_at.isoformat().replace("+00:00", "Z"),
@@ -194,6 +235,7 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
         return {
             "action": "skip",
             "reason": "fallback_retry_cooldown",
+            "render_snapshot": render_snapshot,
             "last_fallback_run_id": (
                 str(latest_fallback.get("id")) if latest_fallback and latest_fallback.get("id") else None
             ),
@@ -216,7 +258,8 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
         "event_type": FALLBACK_DISPATCH_EVENT,
         "client_payload": {
             "requested_at_utc": captured.isoformat().replace("+00:00", "Z"),
-            "reason": "no_recent_successful_collector_cycle",
+            "reason": "render_snapshot_and_github_actions_cycle_stale",
+            "render_snapshot": render_snapshot,
             "last_successful_run_id": (
                 str(latest_success.get("id"))
                 if latest_success and latest_success.get("id") else None
@@ -229,6 +272,9 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
                 if latest_schedule and latest_schedule.get("id") else None
             ),
             "watchdog": "render-background-worker",
+            "render_snapshot_id": render_snapshot.get("snapshot_id"),
+            "render_snapshot_at_utc": render_snapshot.get("captured_at_utc"),
+            "render_snapshot_age_seconds": render_snapshot.get("age_seconds"),
         },
     }
     _api_request(
@@ -241,7 +287,8 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
     )
     return {
         "action": "dispatched",
-        "reason": "no_recent_successful_collector_cycle",
+        "reason": "render_snapshot_and_github_actions_cycle_stale",
+        "render_snapshot": render_snapshot,
         "event_type": FALLBACK_DISPATCH_EVENT,
         "last_successful_run_id": (
             str(latest_success.get("id"))
