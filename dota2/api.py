@@ -38,6 +38,8 @@ button{background:#263a5b;color:var(--text);border:1px solid #3b5279;border-radi
 <header><div><h1>Dota2ty Intelligence</h1><div class="muted">Единый snapshot · API v1 · независимый контроль свежести</div></div><button id="refresh">Обновить</button></header>
 <div id="summary" class="grid"><div class="card">Загрузка данных…</div></div>
 <section class="card"><h2>Состояние контуров</h2><div id="health" class="reason muted">Получение статусов…</div></section>
+<section class="card"><h2>Составы по сыгранным картам</h2><div id="rosters" class="reason muted">Загрузка…</div></section>
+<section class="card"><h2>Игроки и история наблюдений</h2><div id="players" class="reason muted">Загрузка…</div></section>
 <section class="card"><h2>Ближайшие серии</h2><div class="tablewrap"><table><thead><tr><th>Время UTC</th><th>Команды</th><th>Формат</th><th>Статус</th></tr></thead><tbody id="series"><tr><td colspan="4">Загрузка…</td></tr></tbody></table></div></section>
 <section class="card"><h2>Решение системы</h2><div id="decision" class="reason muted">Загрузка…</div></section>
 <section class="card"><h2>Источники</h2><div id="sources" class="reason muted">Загрузка…</div></section>
@@ -50,7 +52,7 @@ const cls=v=>/^(FRESH|OK|STALE|UNKNOWN|DEGRADED|ERROR)$/.test(String(v))?String(
 async function load(){
   $("refresh").disabled=true;
   try{
-    const [f,s,d,q]=await Promise.all(["freshness","series","decisions","quality"].map(x=>fetch("/api/v1/"+x,{cache:"no-store"}).then(r=>r.json())));
+    const [f,s,d,q,p,r]=await Promise.all(["freshness","series","decisions","quality","players","rosters"].map(x=>fetch("/api/v1/"+x,{cache:"no-store"}).then(r=>r.json())));
     $("summary").innerHTML=[
       ["Данные","<span class='"+cls(f.data_freshness)+"'>"+esc(f.data_freshness)+"</span>"],
       ["Scheduler","<span class='"+cls(f.scheduler?.status)+"'>"+esc(f.scheduler?.status)+"</span>"],
@@ -64,6 +66,10 @@ async function load(){
       ["Render worker",worker.status||"UNKNOWN"],["Worker heartbeat",worker.heartbeat_at_utc],
       ["Telegram poller owner",worker.telegram_poller_owner||"UNKNOWN"],["Persistence after restart",worker.restart_recovery||"UNKNOWN"]
     ].map(([k,v])=>"<div><span class='muted'>"+esc(k)+": </span>"+esc(v)+"</div>").join("");
+    const rosterRows=r.rosters||[];
+    $("rosters").innerHTML=rosterRows.length?rosterRows.slice(0,12).map(x=>"<div><b>"+esc(x.team)+"</b> · "+esc(x.match_id)+" · "+esc(x.roster_status)+" · "+esc(x.player_count)+"/5</div><div class='muted'>"+x.players.map(v=>esc(v.player_name||v.persona_name||v.account_id)).join(" · ")+"</div>").join("<hr>"):"Нет подтверждённых составов сыгранных карт";
+    const playerRows=p.players||[];
+    $("players").innerHTML=playerRows.length?playerRows.slice(0,20).map(x=>"<div><b>"+esc(x.player_name||x.persona_name||"Без имени")+"</b> · ID "+esc(x.account_id)+" · "+esc(x.observations.length)+" наблюдений</div>").join(""):"Нет подтверждённых player observations";
     const rows=s.series||[];
     $("series").innerHTML=rows.length?rows.slice(0,20).map(x=>"<tr><td>"+esc(x.scheduled_start_utc)+"</td><td>"+esc((x.teams||[]).join(" — "))+"</td><td>"+esc(x.series_format)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):"<tr><td colspan='4'>Нет подтверждённых серий</td></tr>";
     const dec=d.decision||{};
@@ -143,6 +149,123 @@ def build_freshness(snapshot, now=None, stale_after_seconds=900):
     }
 
 
+
+def _match_player_rows(snapshot):
+    """Flatten only source-observed player rows; never infer a current roster."""
+    result = []
+    for detail in (snapshot or {}).get("post_match_details") or []:
+        if not isinstance(detail, dict):
+            continue
+        match = detail.get("match") or {}
+        if not isinstance(match, dict):
+            continue
+        for player in match.get("players") or []:
+            if not isinstance(player, dict):
+                continue
+            slot = player.get("player_slot")
+            side = (
+                "radiant" if isinstance(slot, int) and 0 <= slot <= 4
+                else "dire" if isinstance(slot, int) and 128 <= slot <= 132
+                else "unknown"
+            )
+            team = match.get("radiant_name") if side == "radiant" else (
+                match.get("dire_name") if side == "dire" else None
+            )
+            result.append({
+                "account_id": player.get("account_id"),
+                "player_name": player.get("name"),
+                "persona_name": player.get("personaname"),
+                "match_id": str(match.get("match_id")) if match.get("match_id") is not None else None,
+                "series_id": match.get("series_id"),
+                "start_time": match.get("start_time"),
+                "team": team,
+                "side": side,
+                "player_slot": slot,
+                "hero_id": player.get("hero_id"),
+                "stats": {
+                    key: player.get(key) for key in (
+                        "kills", "deaths", "assists", "gold_per_min", "xp_per_min",
+                        "last_hits", "denies", "net_worth", "hero_damage", "tower_damage",
+                        "gold_spent",
+                    ) if key in player
+                },
+                "role_evidence": {
+                    "lane_role": player.get("lane_role"),
+                    "is_roaming": player.get("is_roaming"),
+                    "interpretation": "source_fields_only; not a verified position",
+                },
+                "purchase_log": player.get("purchase_log") or [],
+                "source": "OpenDotaMatchDetails",
+            })
+    return result
+
+
+def build_player_directory(snapshot):
+    """Group observed match rows by stable account ID; keep unknown identities separate."""
+    directory = {}
+    for row in _match_player_rows(snapshot):
+        account_id = row.get("account_id")
+        key = f"account:{account_id}" if account_id is not None else (
+            f"unresolved:{row.get('match_id')}:{row.get('player_slot')}"
+        )
+        item = directory.setdefault(key, {
+            "account_id": account_id,
+            "player_name": row.get("player_name"),
+            "persona_name": row.get("persona_name"),
+            "identity_status": "ACCOUNT_ID_CONFIRMED" if account_id is not None else "IDENTITY_UNRESOLVED",
+            "observations": [],
+        })
+        if not item.get("player_name") and row.get("player_name"):
+            item["player_name"] = row["player_name"]
+        if not item.get("persona_name") and row.get("persona_name"):
+            item["persona_name"] = row["persona_name"]
+        item["observations"].append(row)
+    players = list(directory.values())
+    for player in players:
+        player["observations"].sort(
+            key=lambda row: row.get("start_time") or 0, reverse=True
+        )
+    return players
+
+
+def build_match_rosters(snapshot):
+    """Build per-match observed lineups, not claims about a team's current roster."""
+    grouped = {}
+    for row in _match_player_rows(snapshot):
+        match_id = row.get("match_id")
+        team = row.get("team")
+        if not match_id or not team:
+            continue
+        key = (match_id, team)
+        roster = grouped.setdefault(key, {
+            "match_id": match_id,
+            "series_id": row.get("series_id"),
+            "start_time": row.get("start_time"),
+            "team": team,
+            "side": row.get("side"),
+            "roster_scope": "MATCH_LINEUP",
+            "source": "OpenDotaMatchDetails",
+            "players": [],
+        })
+        roster["players"].append({
+            "account_id": row.get("account_id"),
+            "player_name": row.get("player_name"),
+            "persona_name": row.get("persona_name"),
+            "player_slot": row.get("player_slot"),
+            "hero_id": row.get("hero_id"),
+            "role_evidence": row.get("role_evidence"),
+        })
+    result = list(grouped.values())
+    for roster in result:
+        roster["players"].sort(
+            key=lambda player: player.get("player_slot")
+            if isinstance(player.get("player_slot"), int) else 999
+        )
+        roster["player_count"] = len(roster["players"])
+        roster["roster_status"] = "COMPLETE" if len(roster["players"]) == 5 else "PARTIAL"
+    result.sort(key=lambda row: (row.get("start_time") or 0), reverse=True)
+    return result
+
 def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_error=None):
     if path == "/health":
         return 200, {"status": "OK", "api_version": API_VERSION}
@@ -174,6 +297,21 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
             "top_150_teams": snapshot.get("top_150_teams") or [],
             "historical_top10_teams": snapshot.get("historical_top10_teams") or [],
             "owner_top10_team_coverage": snapshot.get("owner_top10_team_coverage") or {},
+        }
+    if path == "/api/v1/players":
+        return 200, {
+            "api_version": API_VERSION,
+            "snapshot_id": snapshot.get("snapshot_id"),
+            "players": build_player_directory(snapshot),
+            "identity_policy": "Account IDs are authoritative; unresolved IDs are not merged by nickname.",
+            "role_policy": "lane_role and is_roaming are returned as source evidence, not verified positions.",
+        }
+    if path == "/api/v1/rosters":
+        return 200, {
+            "api_version": API_VERSION,
+            "snapshot_id": snapshot.get("snapshot_id"),
+            "rosters": build_match_rosters(snapshot),
+            "roster_scope": "Observed per-match lineups only; not a current-team roster claim.",
         }
     if path == "/api/v1/series":
         return 200, {
@@ -225,6 +363,8 @@ OPENAPI = {
         "/api/v1/freshness": {"get": {"summary": "Unified data, scheduler and worker freshness"}},
         "/api/v1/snapshot": {"get": {"summary": "Canonical evidence snapshot"}},
         "/api/v1/teams": {"get": {"summary": "Tracked and provider teams"}},
+        "/api/v1/players": {"get": {"summary": "Player identities and match observations"}},
+        "/api/v1/rosters": {"get": {"summary": "Observed per-match lineups with provenance"}},
         "/api/v1/series": {"get": {"summary": "Series fixtures"}},
         "/api/v1/matches": {"get": {"summary": "Live and completed maps"}},
         "/api/v1/decisions": {"get": {"summary": "Decision engine output and model status"}},
