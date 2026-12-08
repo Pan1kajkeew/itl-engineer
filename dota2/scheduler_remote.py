@@ -105,7 +105,7 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "Dota2ty-Scheduler-Health",
     }
-    token = str(env.get("GITHUB_TOKEN") or env.get("DOTA2_SCHEDULER_GITHUB_TOKEN") or "").strip()
+    token = str(env.get("DOTA2_SCHEDULER_GITHUB_TOKEN") or env.get("GITHUB_TOKEN") or "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
     timeout = env.get("DOTA2_SCHEDULER_API_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)
