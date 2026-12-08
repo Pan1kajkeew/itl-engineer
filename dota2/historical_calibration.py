@@ -943,7 +943,7 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
             "individual_calibrator_trained": False,
             "holdout_metrics": (
                 _metrics(labels, team_probabilities, bins=5)
-                if probabilities_complete and holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
+                if holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
                 else None
             ),
         })
@@ -1062,7 +1062,7 @@ def _owner_top10_holdout_coverage(
             "individual_calibrator_trained": False,
             "holdout_metrics": (
                 _metrics(labels, team_probabilities, bins=5)
-                if holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
+                if probabilities_complete and holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
                 else None
             ),
         })
