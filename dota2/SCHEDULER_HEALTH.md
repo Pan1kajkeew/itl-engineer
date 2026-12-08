@@ -135,3 +135,28 @@ The post-merge snapshot exposed a production-payload mismatch: the GitHub Action
 PR #62 adds a safe fallback to `updated_at` only when `status=completed`; queued/in-progress runs never use `updated_at` as a completion timestamp. Regression tests cover both the completed response without `completed_at` and the in-progress response. Merge and post-merge production snapshot verification remain required before this correction is considered live.
 
 Important: run #82 was triggered by `push`, not `schedule`. The finalizer correctly skipped it; this run is useful to validate collection/publication/artifact transport, but it does not count as a successful cron cycle and must not update the persisted schedule heartbeat.
+
+
+## Acceptance status after scheduler parser fix merged — 2026-12-08
+
+### Changes now present on main
+- PR [#56](https://github.com/Pan1kajkeew/itl-engineer/pull/56) was merged by the repository owner as `4ed71537beb5181d8953ec9cb319a9290ee5d804`; it changed the collector cron offset to `4-59/5 * * * *` and introduced scheduler health, schedule-only finalization, runtime-state persistence, and Telegram status.
+- PR [#62](https://github.com/Pan1kajkeew/itl-engineer/pull/62) was merged by the repository owner as `564e30b3ca6fa76778739682f0aebcb2ea2cbc93`. Its `_completed_at(row)` fallback handles the actual GitHub Actions workflow-runs API shape: `updated_at` is used only when `status=completed`; `in_progress` and queued runs cannot refresh the schedule heartbeat.
+- Main post-merge CI [run #611](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48144089559) passed: `python -m compileall -q dota2`, **185 Dota2 tests**, and Docker build.
+- The two timestamp regression tests are present on main: completed successful run without `completed_at`; in-progress run with `updated_at` must not count as completion.
+- Duplicate assistant PR #63 was closed unmerged after PR #62 landed. It did not contribute a merge commit.
+
+### Current production evidence
+- The latest known collector snapshot is from [run #82](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48143003352), event=`push`, created 2026-12-08 19:31:14 UTC. It published snapshot `e3dad86d-2d5d-496e-939c-68399238e703` at `2026-12-08T19:31:26.187588Z` and encrypted artifact `dota2-runtime-state` (artifact ID `16208140811`, 21,694,860 bytes) at 19:32:17 UTC.
+- Run #82 preceded the PR #62 timestamp fix. Its scheduler field was the false `UNKNOWN / NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED`; it is not evidence that the new main code now classifies correctly.
+- After the cron offset change and parser fix reached main, the observed schedule history query still returned 13 `event=schedule` runs. The latest remains [run #79](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48039895531), created 2026-12-08 10:27:31 UTC and completed/updated at 10:28:27 UTC. Push and CI events #82/#611 are excluded from scheduled evidence.
+- The next post-fix collector snapshot must classify the run #79 gap as `STALE` using `updated_at` (not false UNKNOWN) until a new successful schedule event arrives.
+
+### Acceptance blockers — #44 remains OPEN
+1. No fresh collector snapshot after PR #62 merge has yet verified the fixed timestamp parser in production.
+2. No new `event=schedule` run after cron offset change has been observed; several sequential scheduled runs, each with matching collector success, snapshot timestamps, and encrypted runtime-state artifacts, remain required.
+3. Runner restart continuity of the successful heartbeat still requires runtime evidence across a newly provisioned GitHub-hosted runner.
+4. API/Dashboard parity is not implemented/verified: `dota2/api.py` is absent from main and issue [#46](https://github.com/Pan1kajkeew/itl-engineer/issues/46) remains OPEN. Telegram alone cannot satisfy the API parity criterion in #44.
+5. The Actions run #82 log confirms `TELEGRAM_UPDATES_MODE=github-actions` and Telegram Bot API reachability for that run only; it does not prove that no Render worker is polling concurrently. Render worker status, persistent storage, and exclusive `getUpdates` ownership remain externally unverified.
+
+**Decision:** scheduler code and its tests are merged and main CI is green. #44 remains **OPEN / BLOCKED ON POST-FIX RUNTIME EVIDENCE AND API/POLLING PARITY**. Do not start #45. No secrets, production settings, calibration/freshness gates, or root ITL Engineer files were changed by this audit.
