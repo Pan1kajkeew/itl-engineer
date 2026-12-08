@@ -23,6 +23,28 @@ class Dota2tyApiContractTests(unittest.TestCase):
             "bookmaker_data_used": False,
             "source_health": {"OpenDotaLive": {"status": "OK"}},
             "data_quality": {"grade": "B"},
+            "post_match_details": [{
+                "status": "OK",
+                "match": {
+                    "match_id": 1001,
+                    "series_id": 77,
+                    "start_time": 1796674322,
+                    "radiant_name": "Team Yandex",
+                    "dire_name": "Team Liquid",
+                    "players": [
+                        {"account_id": 11, "name": "Player A", "personaname": "Alias A", "player_slot": 0, "hero_id": 1, "lane_role": 1, "is_roaming": False, "kills": 5, "purchase_log": [{"time": 60, "key": "boots"}]},
+                        {"account_id": 12, "name": "Player B", "personaname": "Alias B", "player_slot": 1, "hero_id": 2, "lane_role": 2},
+                        {"account_id": 13, "name": "Player C", "personaname": "Alias C", "player_slot": 2, "hero_id": 3, "lane_role": 3},
+                        {"account_id": 14, "name": "Player D", "personaname": "Alias D", "player_slot": 3, "hero_id": 4, "lane_role": 4},
+                        {"account_id": 15, "name": "Player E", "personaname": "Alias E", "player_slot": 4, "hero_id": 5, "lane_role": 1},
+                        {"account_id": 21, "name": "Player F", "personaname": "Alias F", "player_slot": 128, "hero_id": 6},
+                        {"account_id": 22, "name": "Player G", "personaname": "Alias G", "player_slot": 129, "hero_id": 7},
+                        {"account_id": 23, "name": "Player H", "personaname": "Alias H", "player_slot": 130, "hero_id": 8},
+                        {"account_id": 24, "name": "Player I", "personaname": "Alias I", "player_slot": 131, "hero_id": 9},
+                        {"account_id": 25, "name": "Player J", "personaname": "Alias J", "player_slot": 132, "hero_id": 10}
+                    ]
+                }
+            }]
         }
 
     def test_freshness_keeps_scheduler_separate_from_snapshot_freshness(self):
@@ -72,6 +94,32 @@ class Dota2tyApiContractTests(unittest.TestCase):
         self.assertEqual(body["decision"]["series"], "WAIT")
         self.assertFalse(body["bookmaker_data_used"])
         self.assertNotIn("probability", body["decision"])
+
+    def test_players_endpoint_groups_by_account_id_and_keeps_match_observations(self):
+        status, body = build_response("/api/v1/players", self.snapshot, now=self.now)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["players"]), 10)
+        player = next(row for row in body["players"] if row["account_id"] == 11)
+        self.assertEqual(player["identity_status"], "ACCOUNT_ID_CONFIRMED")
+        self.assertEqual(player["observations"][0]["team"], "Team Yandex")
+        self.assertEqual(player["observations"][0]["purchase_log"][0]["key"], "boots")
+        self.assertIn("not a verified position", player["observations"][0]["role_evidence"]["interpretation"])
+
+    def test_rosters_are_per_match_lineups_not_current_team_rosters(self):
+        status, body = build_response("/api/v1/rosters", self.snapshot, now=self.now)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["roster_scope"], "Observed per-match lineups only; not a current-team roster claim.")
+        radiant = next(row for row in body["rosters"] if row["team"] == "Team Yandex")
+        dire = next(row for row in body["rosters"] if row["team"] == "Team Liquid")
+        self.assertEqual(radiant["roster_status"], "COMPLETE")
+        self.assertEqual(radiant["player_count"], 5)
+        self.assertEqual(radiant["players"][0]["account_id"], 11)
+        self.assertEqual(dire["side"], "dire")
+
+    def test_openapi_documents_player_and_roster_routes(self):
+        from dota2.api import OPENAPI
+        self.assertIn("/api/v1/players", OPENAPI["paths"])
+        self.assertIn("/api/v1/rosters", OPENAPI["paths"])
 
     def test_unknown_route_is_not_found(self):
         status, body = build_response("/api/v1/not-real", self.snapshot, now=self.now)
