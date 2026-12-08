@@ -79,7 +79,9 @@ def _validate_config(env):
     workflow_id = str(env.get("DOTA2_SCHEDULER_WORKFLOW_ID", DEFAULT_WORKFLOW_ID)).strip()
     if not workflow_id.isdigit():
         raise ValueError("DOTA2_SCHEDULER_WORKFLOW_ID must be numeric")
-    token = str(env.get("DOTA2_SCHEDULER_GITHUB_TOKEN") or "").strip()
+    token = str(
+        env.get("DOTA2_SCHEDULER_GITHUB_TOKEN") or env.get("GITHUB_TOKEN") or ""
+    ).strip()
     if not token:
         raise RuntimeError("DOTA2_SCHEDULER_GITHUB_TOKEN is not configured")
     return repository, workflow_id, token
@@ -271,7 +273,9 @@ def _watchdog_loop(stop_event):
 
 def start_watchdog_thread(stop_event):
     """Start the independent schedule monitor inside the existing Render worker."""
-    if not str(os.getenv("DOTA2_SCHEDULER_GITHUB_TOKEN") or "").strip():
+    if not str(
+        os.getenv("DOTA2_SCHEDULER_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN") or ""
+    ).strip():
         print(
             "DOTA2 SCHEDULE WATCHDOG DISABLED: "
             "DOTA2_SCHEDULER_GITHUB_TOKEN is not configured"
