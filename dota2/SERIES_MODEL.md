@@ -80,7 +80,7 @@ The incremental detail collector now uses the versioned identity map in `config/
 
 The queue order is used only for downloading map details. `build_series_examples()` still sorts completed series by start time, applies a strict pre-series cutoff, builds the target series' feature row before adding that series' player observations to future history, and retains all maps from earlier series for subsequent player/roster history. Thus the queue optimization does not relax chronological evaluation or permit current-series/future-map leakage.
 
-The daily collector report records owner-cohort series and map counts separately:
+The collector snapshot/report records owner-cohort series and map counts separately:
 - `owner_top10_series_in_window`;
 - `owner_top10_first_map_details_collected`;
 - `owner_top10_map_details_available`;
