@@ -67,3 +67,20 @@ The implementation classifies cadence as `FRESH`, `STALE` or `UNKNOWN`, persists
 - API parity remains dependent on the separate Dota2ty API PR being merged/deployed against the same snapshot source. The API endpoint must also recompute scheduler age at request time; otherwise the same stale-snapshot issue would remain.
 
 **Current decision:** code and CI are ready, but operational continuity is still not demonstrated. The available production run history continues to prove sparse schedule execution, not five-minute or 24/7 execution. Do not close #44 until PR #56 is merged by the authorized owner, the API parity change is deployed, and several successive real schedule events with fresh snapshot/artifact timestamps are observed.
+
+
+## Render / Telegram authoritative heartbeat source — 2026-12-08
+
+The GitHub Actions runner and the Render Background Worker do not share `DATA_DIR`, SQLite, or the encrypted Actions artifact. The Actions schedule heartbeat therefore cannot be read from Render-local Store state.
+
+Telegram `/status` now calls the read-only GitHub Actions workflow-runs endpoint for repository `Pan1kajkeew/itl-engineer`, workflow ID `439535751`, filtered to `event=schedule`. It selects the latest completed successful scheduled run using `completed_at`; push/manual/PR runs and failed scheduled runs are not treated as successful cycles. The same 300-second cadence and 3-interval (900-second) stale threshold are evaluated at the time of the Telegram request.
+
+- Public-repository read access does not require a GitHub token. If `GITHUB_TOKEN` is configured, it is used optionally to increase the REST API rate limit.
+- Results are cached in-process for 30 seconds; each request recalculates age and missed intervals against current UTC.
+- The latest scheduled event (including failure/in-progress metadata) remains visible separately from the latest successful schedule timestamp.
+- If the GitHub API request fails, repository/workflow configuration is invalid, or the response schema is unexpected, Telegram shows `UNKNOWN / SCHEDULE_SOURCE_UNAVAILABLE`. It does not fall back to Render's old local `FRESH` snapshot state.
+- Configuration: `DOTA2_SCHEDULER_REPOSITORY`, `DOTA2_SCHEDULER_WORKFLOW_ID`, `DOTA2_SCHEDULER_CACHE_SECONDS`, `DOTA2_SCHEDULER_API_TIMEOUT_SECONDS`.
+
+Tests cover last successful schedule selection, push/manual exclusion, later failed scheduled runs, cache expiry, and fail-closed behavior on GitHub API errors.
+
+This removes the independent-Render-disk mismatch in Telegram. The standalone API must use the same helper and source before API/dashboard parity can be marked complete.
