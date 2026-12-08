@@ -14,6 +14,7 @@ from dota2.historical_calibration import (
     _team_holdout_coverage,
     _owner_top10_holdout_coverage,
     _load_owner_top10_teams,
+    _owner_top10_diagnostics_from_saved_model,
     fit_temporal_calibration,
     collect_paginated_pro_history,
     build_history_team_universe,
@@ -472,6 +473,51 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(teams[0]["source_rank"], 1)
         self.assertEqual(teams[6]["source_rank"], 7)
         self.assertEqual(teams[7]["source_rank"], 7)
+
+    def test_owner_top10_diagnostics_refresh_from_saved_weights_without_refitting(self):
+        base = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        matches = []
+        for index in range(600):
+            radiant_yandex = index % 2 == 0
+            radiant_name = "Team Yandex" if radiant_yandex else "Opponent"
+            dire_name = "Opponent" if radiant_yandex else "Team Yandex"
+            radiant_id = "9823272" if radiant_yandex else "20"
+            dire_id = "20" if radiant_yandex else "9823272"
+            matches.append({
+                "match_id": str(index + 1),
+                "start_time": int((base + timedelta(minutes=index)).timestamp()),
+                "radiant_name": radiant_name,
+                "dire_name": dire_name,
+                "radiant_team_id": radiant_id,
+                "dire_team_id": dire_id,
+                "radiant_win": bool(index % 3),
+            })
+        end = base + timedelta(minutes=601)
+        report = {
+            "model_status": "CALIBRATED",
+            "numeric_probabilities_allowed": True,
+            "training_period": {
+                "start_utc": base.isoformat(),
+                "end_utc": end.isoformat(),
+            },
+            "model": {
+                "base_weights": [0.0, 0.0, 0.0, 0.0],
+                "platt_weights": [0.0, 0.0],
+            },
+        }
+        original_weights = list(report["model"]["base_weights"])
+
+        coverage = _owner_top10_diagnostics_from_saved_model(matches, report)
+
+        self.assertEqual(coverage["top_n_requested"], 10)
+        yandex = next(row for row in coverage["teams"]
+                      if row["dota2ty_team_key"] == "team-yandex")
+        self.assertGreater(yandex["train_maps"], 0)
+        self.assertGreater(yandex["calibration_maps"], 0)
+        self.assertGreaterEqual(yandex["holdout_maps"], 30)
+        self.assertEqual(yandex["status"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
+        self.assertEqual(yandex["holdout_metrics"]["count"], yandex["holdout_maps"])
+        self.assertEqual(report["model"]["base_weights"], original_weights)
 
     def test_history_team_universe_ranks_teams_and_marks_180d_activity(self):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)

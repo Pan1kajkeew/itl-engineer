@@ -1527,6 +1527,53 @@ def run_initial_backfill(
     return report
 
 
+def _owner_top10_diagnostics_from_saved_model(matches, report):
+    """Refresh owner Top-10 diagnostics from saved weights without fitting a new model."""
+    period = report.get("training_period") if isinstance(report, dict) else {}
+    period = period if isinstance(period, dict) else {}
+    start_dt = parse_time(period.get("start_utc"))
+    end_dt = parse_time(period.get("end_utc"))
+    if start_dt is None or end_dt is None:
+        return _owner_top10_holdout_coverage(
+            matches, [], [], [], [], 0, int(_utc_now().timestamp())
+        )
+
+    start_ts = int(start_dt.timestamp())
+    end_ts = int(end_dt.timestamp())
+    rows, _, _ = build_walk_forward_features(matches, start_ts, end_ts)
+    train_rows, calibration_rows, test_rows = split_by_timestamp(rows)
+
+    probabilities = []
+    model = report.get("model") if isinstance(report, dict) else None
+    model = model if isinstance(model, dict) else {}
+    base_weights = model.get("base_weights")
+    platt_weights = model.get("platt_weights")
+    model_is_usable = (
+        report.get("model_status") == "CALIBRATED"
+        and report.get("numeric_probabilities_allowed") is True
+        and isinstance(base_weights, list)
+        and len(base_weights) == len(FEATURE_NAMES) + 1
+        and isinstance(platt_weights, list)
+        and len(platt_weights) == 2
+    )
+    if model_is_usable:
+        for row in test_rows:
+            raw_logit = _dot(base_weights, row["features"])
+            probabilities.append(
+                _sigmoid(_dot(platt_weights, [1.0, raw_logit]))
+            )
+
+    return _owner_top10_holdout_coverage(
+        matches,
+        train_rows,
+        calibration_rows,
+        test_rows,
+        probabilities,
+        start_ts,
+        end_ts,
+    )
+
+
 def update_from_recent_pro_matches(
     data_dir,
     pro_matches,
@@ -1657,6 +1704,17 @@ def update_from_recent_pro_matches(
         if store:
             store.set_state("calibration_last_fit_at_utc", now_dt.isoformat())
             store.set_state("calibration_last_fit_match_count", len(dataset["matches"]))
+    if report:
+        owner_coverage = report.get("owner_team_coverage")
+        if (
+            not isinstance(owner_coverage, dict)
+            or owner_coverage.get("top_n_requested") != 10
+        ):
+            report["owner_team_coverage"] = _owner_top10_diagnostics_from_saved_model(
+                dataset.get("matches") or [], report
+            )
+            _write_json(report_path, report)
+
     if store:
         store.set_state("calibration_new_maps_since_fit", new_since_fit)
 
@@ -1675,6 +1733,7 @@ def update_from_recent_pro_matches(
         "quality_check_results": report.get("quality_check_results", {}),
         "calibration_selection": report.get("calibration_selection"),
         "team_coverage": report.get("team_coverage"),
+        "owner_team_coverage": report.get("owner_team_coverage"),
         "team_universe": report.get("team_universe"),
         "dataset": report.get("dataset", {}),
         "history_complete": report.get("history_complete", True),
