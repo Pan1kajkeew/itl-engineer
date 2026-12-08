@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dota2.runtime_health import register_worker_start, record_worker_heartbeat, record_worker_snapshot
+from dota2.runtime_health import register_worker_start, record_worker_heartbeat, record_worker_publish, record_worker_snapshot
 
 
 class MemoryStore:
@@ -59,6 +59,22 @@ class RenderRuntimeHealthTests(unittest.TestCase):
         self.assertEqual(state["last_snapshot_id"], "snapshot-b")
         self.assertEqual(store.get_state("render_worker_last_snapshot_id"), "snapshot-b")
         self.assertEqual(store.saved, [("snapshot-b", str(path))])
+
+
+    def test_only_confirmed_bridge_publish_advances_published_snapshot_heartbeat(self):
+        store = MemoryStore()
+        snapshot = {"snapshot_id": "snap-1", "captured_at_utc": "2026-12-08T20:05:00Z"}
+        self.assertFalse(record_worker_publish(
+            store, snapshot, {"status": "ERROR", "snapshot_id": "snap-1"},
+            published_at="2026-12-08T20:05:10Z",
+        ))
+        self.assertIsNone(store.get_state("render_worker_last_published_at_utc"))
+        self.assertTrue(record_worker_publish(
+            store, snapshot, {"status": "PUBLISHED", "snapshot_id": "snap-1"},
+            published_at="2026-12-08T20:06:00Z",
+        ))
+        self.assertEqual(store.get_state("render_worker_last_published_snapshot_id"), "snap-1")
+        self.assertEqual(store.get_state("render_worker_last_published_at_utc"), "2026-12-08T20:06:00Z")
 
 
 if __name__ == "__main__":
