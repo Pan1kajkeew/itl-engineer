@@ -113,6 +113,10 @@ jobs:
           git -C "$temp_dir" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
+      - name: Record successful schedule after snapshot publication
+        if: success() && github.event_name == 'schedule' && hashFiles('dota2/output/latest.json') != ''
+        run: python -m dota2.scheduler_finalize
+
       - name: Upload encrypted runtime state for the next five-minute run
         if: always() && hashFiles('data/runtime-state.enc') != ''
         uses: actions/upload-artifact@v4
