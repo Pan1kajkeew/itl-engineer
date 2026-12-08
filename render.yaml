@@ -28,6 +28,14 @@ services:
         value: /app/data/output/telegram_offset.json
       - key: TELEGRAM_UPDATES_MODE
         value: render
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_REPOSITORY
+        value: Pan1kajkeew/itl-engineer
+      - key: DOTA2_BRIDGE_PUBLISH_ENABLED
+        value: "true"
+      - key: DOTA2_BRIDGE_BRANCH
+        value: chatgpt-bridge-inbox
       - key: LIVE_POLL_SECONDS
         value: "30"
       - key: IDLE_POLL_SECONDS
