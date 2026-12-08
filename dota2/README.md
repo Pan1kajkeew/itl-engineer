@@ -38,6 +38,10 @@ Dota2ty — единая система сбора и аналитики про�
 - Telegram принимает JSON/ZIP/CSV/TXT/MD и отправляет JSON/ZIP-отчёты.
 - SQLite хранит пользователей, заявки, Telegram offset, fixtures, deduplication и snapshots.
 
+## Диагностика расписания
+
+Текущая проверенная история scheduled events, фактические интервалы, возраст последнего snapshot и оставшиеся критерии приёмки описаны в [SCHEDULER_HEALTH.md](SCHEDULER_HEALTH.md). Кодовая диагностика вычисляет FRESH/STALE/UNKNOWN независимо от статуса ответа OpenDota; ручные и push-запуски не обновляют отметку успешного cron.
+
 ## Источники и пределы
 
 - OpenDota `/proMatches` — профессиональные карты, результаты, команды, серия/турнир и время.
