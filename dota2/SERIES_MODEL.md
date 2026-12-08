@@ -88,3 +88,16 @@ The collector snapshot/report records owner-cohort series and map counts separat
 - `owner_top10_maps_waiting_for_details`.
 
 The owner-team priority uses exact OpenDota IDs only. It does not rewrite team names, join historical organizations across unverified ID transitions, or create individual team calibrators.
+
+
+## Owner-selected Top-10 diagnostics for the shared map model
+
+The global map model now reports a second, separate holdout-coverage block for the owner-selected Top-10 from `config/owner_top10_identity_map.json`. This block is computed by exact OpenDota team ID, not display name, because provider display names and historical organization IDs can change.
+
+For each selected team it records history appearances and split appearances (train/calibration/holdout), then evaluates the existing shared model's holdout predictions from that team's perspective. Metrics are shown only when the team has at least 30 holdout maps; otherwise the status is explicitly `NO_HOLDOUT_OBSERVATIONS` or `INSUFFICIENT_TEAM_HOLDOUT`.
+
+This is diagnostic reporting only:
+- the global model still trains on the full accepted professional-map dataset;
+- no per-team weights or calibrators are fitted;
+- the existing global feature schema and weights are not changed by this report;
+- exact current OpenDota IDs do not assert all-time historical organization continuity; transitions must be proven separately.
