@@ -5,7 +5,8 @@ on:
     # Offset from minute 0 to reduce scheduler congestion at the top of the hour.
     - cron: "4-59/5 * * * *"
   workflow_dispatch:
-    inputs:
+  repository_dispatch:
+    types: [dota2-schedule-fallback]
   # Keep this bootstrap trigger scoped to this workflow file; normal polling remains on the five-minute schedule.
   push:
     branches: [ main ]
@@ -22,6 +23,9 @@ on:
       - 'dota2/telegram_bot.py'
       - 'dota2/tests/test_scheduler_health.py'
       - 'dota2/tests/test_scheduler_remote.py'
+      - 'dota2/scheduler_watchdog.py'
+      - 'dota2/tests/test_scheduler_watchdog.py'
+      - 'render.yaml'
 
 permissions:
   contents: write
@@ -120,12 +124,13 @@ jobs:
           git -C "$temp_dir" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
-      - name: Record successful schedule after snapshot publication
-        if: success() && github.event_name == 'schedule' && hashFiles('dota2/output/latest.json') != ''
+      - name: Record successful collector cycle after snapshot publication
+        if: success() && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'dota2-schedule-fallback')) && hashFiles('dota2/output/latest.json') != ''
         env:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_ACTION: ${{ github.event.action || '' }}
           DATA_DIR: data/runtime
           OUTPUT_DIR: dota2/output
           FIXTURES_PATH: data/runtime/fixtures.json
