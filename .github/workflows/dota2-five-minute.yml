@@ -115,6 +115,11 @@ jobs:
 
       - name: Record successful schedule after snapshot publication
         if: success() && github.event_name == 'schedule' && hashFiles('dota2/output/latest.json') != ''
+        env:
+          DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
+          DATA_DIR: data/runtime
+          OUTPUT_DIR: dota2/output
+          FIXTURES_PATH: data/runtime/fixtures.json
         run: python -m dota2.scheduler_finalize
 
       - name: Upload encrypted runtime state for the next five-minute run
