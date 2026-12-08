@@ -10,6 +10,7 @@ from .store import Store
 def finalize_scheduled_cycle(
     store=None,
     save_state=None,
+    restore_state=None,
     environ=None,
     completed_at=None,
 ):
@@ -20,7 +21,15 @@ def finalize_scheduled_cycle(
         return False
 
     timestamp = completed_at or datetime.now(timezone.utc).isoformat()
-    state = store if store is not None else Store()
+    state = store
+    if state is None:
+        restore = restore_state
+        if restore is None:
+            from .github_runner import restore_local_runtime_state_artifact
+            restore = restore_local_runtime_state_artifact
+        restore()
+        state = Store()
+
     if not record_successful_scheduled_run(state, timestamp, event):
         raise RuntimeError("Could not persist a valid successful schedule timestamp")
 
