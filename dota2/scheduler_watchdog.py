@@ -255,6 +255,9 @@ def check_scheduler_watchdog(now=None, environ=None, opener=None):
                 if latest_schedule and latest_schedule.get("id") else None
             ),
             "watchdog": "render-background-worker",
+            "render_snapshot_id": render_snapshot.get("snapshot_id"),
+            "render_snapshot_at_utc": render_snapshot.get("captured_at_utc"),
+            "render_snapshot_age_seconds": render_snapshot.get("age_seconds"),
         },
     }
     _api_request(
