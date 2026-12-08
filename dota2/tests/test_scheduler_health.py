@@ -202,8 +202,12 @@ class SchedulerHealthTests(unittest.TestCase):
         artifact_step = workflow.index("name: Upload encrypted runtime state for the next five-minute run")
         self.assertLess(publish_step, finalize_step)
         self.assertLess(finalize_step, artifact_step)
-        self.assertIn("github.event_name == 'schedule'", workflow[finalize_step:artifact_step])
-        self.assertIn("hashFiles('dota2/output/latest.json') != ''", workflow[finalize_step:artifact_step])
+        finalize_block = workflow[finalize_step:artifact_step]
+        self.assertIn("github.event_name == 'schedule'", finalize_block)
+        self.assertIn("hashFiles('dota2/output/latest.json') != ''", finalize_block)
+        self.assertIn("DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}", finalize_block)
+        self.assertIn("DATA_DIR: data/runtime", finalize_block)
+        self.assertIn("OUTPUT_DIR: dota2/output", finalize_block)
 
 if __name__ == "__main__":
     unittest.main()
