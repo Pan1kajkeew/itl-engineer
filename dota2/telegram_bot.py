@@ -268,7 +268,8 @@ def _scheduler_status_line(scheduler):
     )
     return (
         f"GitHub Actions schedule: {status} · source: {scheduler.get('authoritative_source', 'UNKNOWN')} · "
-        f"lookup: {lookup} · latest: {latest_label} · last success: {last_success} · "
+        f"trigger: {trigger} · lookup: {lookup} · latest: {latest_label} · "
+        f"last success: {last_success} · "
         f"age: {age_label} · missed: {missed_label} · reason: {reason}"
     )
 
