@@ -30,7 +30,10 @@ def _build_runtime_scheduler_health(store, captured_at, environ=None):
     """Use local restored state for schedule runs; remote Actions history for other runtimes."""
     env = os.environ if environ is None else environ
     event = str(env.get("GITHUB_EVENT_NAME") or "").strip().lower()
-    if event == "schedule":
+    action = str(env.get("GITHUB_EVENT_ACTION") or "").strip()
+    if event == "schedule" or (
+        event == "repository_dispatch" and action == "dota2-schedule-fallback"
+    ):
         return build_scheduler_health(store, captured_at, environ=env)
     return fetch_authoritative_scheduler_health(
         now=captured_at,
