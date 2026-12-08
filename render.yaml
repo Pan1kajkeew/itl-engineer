@@ -48,3 +48,18 @@ services:
         value: "2016"
       - key: OUTPUT_RETENTION_DAYS
         value: "14"
+
+  - type: web
+    name: dota2ty-api
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.dota2
+    dockerContext: .
+    startCommand: python -m dota2.api
+    healthCheckPath: /health
+    envVars:
+      - key: DOTA2_API_SNAPSHOT_URL
+        value: https://raw.githubusercontent.com/Pan1kajkeew/itl-engineer/chatgpt-bridge-inbox/bridge/latest.json
+      - key: DOTA2_API_STALE_SECONDS
+        value: "900"
