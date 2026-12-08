@@ -270,13 +270,19 @@ class SchedulerHealthTests(unittest.TestCase):
         def fail_save():
             raise OSError("artifact write failed")
 
-        with self.assertRaisesRegex(OSError, "artifact write failed"):
-            finalize_scheduled_cycle(
-                store=store,
-                save_state=fail_save,
-                environ={"GITHUB_EVENT_NAME": "schedule"},
-                completed_at="2026-12-08T15:00:00Z",
-            )
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = self._write_current_schedule_snapshot(folder)
+            with self.assertRaisesRegex(OSError, "artifact write failed"):
+                finalize_scheduled_cycle(
+                    store=store,
+                    save_state=fail_save,
+                    environ={
+                        "GITHUB_EVENT_NAME": "schedule",
+                        "GITHUB_RUN_ID": "run-123",
+                    },
+                    completed_at="2026-12-08T15:00:00Z",
+                    snapshot_path=snapshot_path,
+                )
         # The timestamp exists only in this runner's transient SQLite state.
         # The failed workflow step prevents artifact publication of this state.
         self.assertEqual(
@@ -289,14 +295,20 @@ class SchedulerHealthTests(unittest.TestCase):
     def test_finalizer_restores_previous_encrypted_state_before_writing_timestamp(self):
         events = []
         store = MemoryStore()
-        with patch("dota2.scheduler_finalize.Store", return_value=store):
-            result = finalize_scheduled_cycle(
-                store=None,
-                restore_state=lambda: events.append("restore"),
-                save_state=lambda: events.append("save"),
-                environ={"GITHUB_EVENT_NAME": "schedule"},
-                completed_at="2026-12-08T15:00:00Z",
-            )
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = self._write_current_schedule_snapshot(folder)
+            with patch("dota2.scheduler_finalize.Store", return_value=store):
+                result = finalize_scheduled_cycle(
+                    store=None,
+                    restore_state=lambda: events.append("restore"),
+                    save_state=lambda: events.append("save"),
+                    environ={
+                        "GITHUB_EVENT_NAME": "schedule",
+                        "GITHUB_RUN_ID": "run-123",
+                    },
+                    completed_at="2026-12-08T15:00:00Z",
+                    snapshot_path=snapshot_path,
+                )
         self.assertTrue(result)
         self.assertEqual(events, ["restore", "save"])
         self.assertEqual(
