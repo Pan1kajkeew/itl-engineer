@@ -63,13 +63,26 @@ def _validate_config(repository, workflow_id):
     return "/".join(parts), workflow
 
 
+def _run_completed_at(row):
+    """Read completion time from GitHub Actions run-list payloads.
+
+    The list-workflow-runs endpoint returns `updated_at` for completed runs,
+    but does not include the `completed_at` field exposed by job objects.
+    Prefer an explicit completed_at when supplied by a compatible payload;
+    otherwise use updated_at only after status=completed.
+    """
+    if not isinstance(row, dict) or row.get("status") != "completed":
+        return None
+    return parse_time(row.get("completed_at")) or parse_time(row.get("updated_at"))
+
+
 def _has_completed_successful_schedule(rows):
     return any(
         isinstance(row, dict)
         and str(row.get("event") or "").lower() == "schedule"
         and row.get("status") == "completed"
         and row.get("conclusion") == "success"
-        and parse_time(row.get("completed_at")) is not None
+        and _run_completed_at(row) is not None
         for row in rows
     )
 
@@ -130,10 +143,10 @@ def _summarize_runs(rows):
         row for row in runs
         if row.get("status") == "completed"
         and row.get("conclusion") == "success"
-        and parse_time(row.get("completed_at")) is not None
+        and _run_completed_at(row) is not None
     ]
     successful.sort(
-        key=lambda row: parse_time(row.get("completed_at")),
+        key=lambda row: _run_completed_at(row),
         reverse=True,
     )
     last_success = successful[0] if successful else None
@@ -142,7 +155,8 @@ def _summarize_runs(rows):
     oldest_created = min(valid_created) if valid_created else None
     return {
         "last_successful_run_at_utc": (
-            last_success.get("completed_at") if last_success else None
+            _run_completed_at(last_success).isoformat().replace("+00:00", "Z")
+            if last_success else None
         ),
         "last_successful_run_id": (
             str(last_success.get("id")) if last_success and last_success.get("id") else None
@@ -157,7 +171,10 @@ def _summarize_runs(rows):
         "latest_schedule_run_status": latest.get("status") if latest else None,
         "latest_schedule_run_conclusion": latest.get("conclusion") if latest else None,
         "latest_schedule_run_created_at": latest.get("created_at") if latest else None,
-        "latest_schedule_run_completed_at": latest.get("completed_at") if latest else None,
+        "latest_schedule_run_completed_at": (
+            _run_completed_at(latest).isoformat().replace("+00:00", "Z")
+            if latest and _run_completed_at(latest) else None
+        ),
         "schedule_run_count_returned": len(runs),
         "recent_history_window_full": len(runs) >= 100,
         "history_window_oldest_run_created_at_utc": (
