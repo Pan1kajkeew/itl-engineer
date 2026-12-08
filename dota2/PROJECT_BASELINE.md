@@ -243,3 +243,47 @@ These per-team rows evaluate the **same single shared global map model** from ea
 - All provider mappings still lack proven all-time validity intervals. These counts do not merge legacy/renamed organizations with current IDs. Exact-ID filtering is intentionally conservative.
 - Per-team sample sizes vary from 73 to 497. Brier/log-loss/ECE are useful diagnostic slices but are not evidence of separate per-team calibration or a direct betting signal. The lowest Brier is not a team-strength ranking.
 - The model remains global and uses only Elo difference, recent form difference and 90-day activity difference. Roster continuity, exact MMR, role changes, patch and draft are not inputs to these archived map-model weights.
+
+
+## 11. Latest live runtime validation (8 December 2026, 07:52:30 UTC)
+
+The collector successfully published a new snapshot at `2026-12-08T07:52:30.408770Z` after the series-sample identifier fix. The collector run completed successfully: [Actions run #48014374923](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48014374923).
+
+### Owner-selected Top-10 diagnostics
+
+All ten owner-selected teams have at least 30 holdout maps and are reported as `SHARED_MODEL_DIAGNOSTIC_ONLY`. These metrics evaluate the one shared global map model from each team's perspective; they are not ten separate team models or team-specific calibrators.
+
+| Team | Train | Calibration | Holdout | Brier | Log loss | ECE-5 | Accuracy |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Team Yandex | 0 | 0 | 406 | 0.231995 | 0.656301 | 0.098081 | 61.58% |
+| PARIVISION | 0 | 0 | 152 | 0.233306 | 0.658309 | 0.139877 | 64.47% |
+| Team Spirit | 862 | 379 | 407 | 0.227354 | 0.645800 | 0.060168 | 60.69% |
+| Team Liquid | 2,283 | 403 | 464 | 0.230919 | 0.653354 | 0.050517 | 60.13% |
+| Natus Vincere | 2,140 | 178 | 364 | 0.228664 | 0.649320 | 0.049431 | 66.48% |
+| Aurora Gaming | 0 | 224 | 497 | 0.227146 | 0.645027 | 0.040298 | 62.58% |
+| BetBoom Team | 535 | 316 | 407 | 0.231449 | 0.655622 | 0.049894 | 62.16% |
+| Team Falcons | 134 | 409 | 340 | 0.234354 | 0.660778 | 0.062339 | 60.00% |
+| 1W Team | 0 | 0 | 105 | 0.243600 | 0.679903 | 0.062455 | 60.00% |
+| LGD Gaming | 2,780 | 56 | 73 | 0.236300 | 0.665563 | 0.013788 | 63.01% |
+
+The current live report records 409 Yandex, 157 PARIVISION, 1,654 Spirit, 3,181 Liquid, 2,735 NAVI, 728 Aurora, 1,268 BetBoom, 888 Falcons, 108 1W and 2,938 LGD exact-ID history appearances in its diagnostic lookback. The 7 December archive reconstruction in section 10 is retained as a separate dated baseline; small differences in per-team counts and metrics between the two reports must not be silently combined.
+
+Interpretation:
+- Team Yandex, PARIVISION and 1W have no train or calibration appearances under the current exact OpenDota IDs in this split. Their holdout slices are therefore less informative about temporal generalization for those current IDs.
+- Team Falcons is still `DIRECTORY_NAME_MATCH_ONLY` in the cross-provider identity map, not Cito-to-OpenDota match-linked.
+- Historical validity intervals remain unproven for every cross-provider mapping.
+- ECE-5 in this table is a team-perspective diagnostic; it is not the global model's ECE-10 metric.
+- Do not use these slices as a team-strength ranking or betting edge.
+
+### BO3/BO5 series model state
+
+The same live snapshot reports:
+- `COLLECTING_PLAYER_HISTORY`; numeric series probabilities remain disabled;
+- 5 usable series examples: 3 train, 1 calibration and 1 test;
+- 24,043 completed series candidates in the 1,095-day window;
+- details received for 18 first maps and 45 maps overall;
+- 58,688 map details available, 58,643 still waiting;
+- four map-detail requests per collector cycle, zero detail-fetch errors;
+- owner Top-10 queue: 1,344 series / 3,377 maps, with 11 first-map details and 26 map details collected; 1,333 series and 3,351 maps remain waiting.
+
+The `match_id` KeyError is fixed: each series training row now carries the first map's match ID required by the shared `(start_time, match_id)` chronological splitter. The 8 December 07:52 UTC collector run completed without the former series-collection error and advanced the series model to five usable examples. This does not make the series model calibrated; its minimum sample, temporal CV, recent holdout and history-completeness gates still have to pass.
