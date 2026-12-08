@@ -1,38 +1,28 @@
-# ITL Engineer
+# Dota2ty — Dota 2 Analytics System
 
-Мобильный инструмент для выездных IT-инженеров: каталог магазинов, чек-лист оборудования, история выездов и отчёты.
+This repository contains the Dota2ty analytics pipeline: historical match ingestion, team/player identity resolution, pre-match and map-level analysis, live monitoring, data-quality gates, SQLite runtime state, and Telegram delivery.
 
-## Web / Android
+## System boundaries
+
+- Core implementation: `dota2/`.
+- Data providers: OpenDota for professional matches, live feed and match details; PandaScore for fixtures and series status.
+- Automation: GitHub Actions collector, historical backfill/calibration workflow, and CI.
+- Runtime: SQLite state, persistent worker deployment, and Telegram Bot API.
+- Betting-market data is prohibited: no bookmaker odds, market probabilities, or bookmaker benchmarks are permitted in collection, features, training, calibration, or reports.
+
+## Historical model and training baseline
+
+The project owner has confirmed an existing pre-trained baseline built from **250,000 pre-match observations**. Treat its raw dataset, model weights, feature schema, temporal split, roster snapshots, patch metadata, and provenance as protected project assets. Do not overwrite or discard them during repository cleanup or migration.
+
+The current Git tree does not yet expose a verifiable manifest or tracked file for the 250,000-observation dataset. Its storage location and checksum must be reconciled with the owner-provided baseline before any model replacement. The Top-10 calibration artifact produced by GitHub Actions on 7 December 2026 is preserved separately; it must not be assumed to be identical to the 250,000-row pre-trained baseline until lineage is confirmed. See `dota2/PROJECT_BASELINE.md`.
+
+## Engineering checks
+
 ```bash
-npm install
-npm test
-npm run build
-npx cap sync android
+python -m pip install -r requirements-dota2.txt
+python -m compileall -q dota2
+python -m unittest discover -s dota2/tests -v
+docker build -f Dockerfile.dota2 -t dota2ty-intelligence .
 ```
 
-Android APK проверяется отдельным GitHub Actions workflow при изменениях мобильного приложения.
-
-## Dota 2 Team Intelligence
-Отдельная подсистема Dota 2 находится в `dota2/`: закреплённый фокус из 8 команд плюс динамический рейтинг OpenDota Top 150 (с дедупликацией).
-- OpenDota: профессиональные карты, live snapshots и post-match details.
-- PandaScore Fixtures: расписание и статусы серий, без per-game/live статистики в бесплатном плане.
-- Контрольные точки привязаны к реальному game clock, UTC schedule и свежести источника.
-- В JSON доступны историческая форма, описательный Elo, live-метрики и purchase logs после обработки реплея.
-- Серии и карты не смешиваются; неподтверждённая связь остаётся candidate.
-- Букмекерские источники, линии, коэффициенты и рыночные вероятности полностью исключены из сбора, анализа, отчётов и калибровки.
-- Пока модель не прошла временную валидацию и калибровку, система показывает только ограниченный игровой вывод; денежные и букмекерские рекомендации не формируются (`WAIT`).
-
-См. [dota2/README.md](dota2/README.md).
-
-## Telegram bot (VPS)
-Бот присылает:
-- `/pull` или `/snapshot` — свежий JSON;
-- `/bundle` — ZIP с последним снимком, prompt и свежими checkpoints для загрузки в ChatGPT;
-- `/last` — последний снимок;
-- автоматические предматчевые и игровые checkpoints при известном расписании и свежих данных.
-
-Файл из Telegram нужно вручную прикрепить в ChatGPT: передача из Telegram в текущий чат автоматически не выполняется.
-
-Развёртывание: `bash scripts/deploy_dota2_vps.sh` (Docker Compose) или `sudo bash scripts/deploy_dota2_systemd.sh` (Linux/systemd). Нужны Telegram BotFather token и Telegram chat ID; при желании автоматического расписания — PandaScore token. Секреты хранятся только в `.env`, который не коммитится.
-
-Полная инструкция по развёртыванию и командам — в [dota2/README.md](dota2/README.md).
+Deployment configuration is maintained in `render.yaml`, `docker-compose.yml`, and `deploy/systemd/`. Store runtime credentials only in environment variables or the host-side `.env`; never commit tokens, chat IDs, or private user data.
