@@ -1,5 +1,6 @@
 import unittest
 
+from dota2.scheduler_finalize import finalize_scheduled_cycle
 from dota2.scheduler_health import (
     LAST_SUCCESSFUL_SCHEDULE_KEY,
     build_scheduler_health,
@@ -134,6 +135,57 @@ class SchedulerHealthTests(unittest.TestCase):
         ))
         self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY))
 
+
+
+    def test_schedule_finalization_saves_state_after_successful_publish(self):
+        store = MemoryStore()
+        saved = []
+        result = finalize_scheduled_cycle(
+            store=store,
+            save_state=lambda: saved.append("saved"),
+            environ={"GITHUB_EVENT_NAME": "schedule"},
+            completed_at="2026-12-08T15:00:00Z",
+        )
+        self.assertTrue(result)
+        self.assertEqual(saved, ["saved"])
+        self.assertEqual(
+            store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
+            "2026-12-08T15:00:00Z",
+        )
+
+    def test_push_or_manual_runs_never_finalize_schedule_success(self):
+        for event in ("push", "workflow_dispatch", "pull_request"):
+            store = MemoryStore()
+            saved = []
+            result = finalize_scheduled_cycle(
+                store=store,
+                save_state=lambda: saved.append("saved"),
+                environ={"GITHUB_EVENT_NAME": event},
+                completed_at="2026-12-08T15:00:00Z",
+            )
+            self.assertFalse(result, event)
+            self.assertEqual(saved, [], event)
+            self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY), event)
+
+    def test_schedule_finalization_fails_closed_when_artifact_save_fails(self):
+        store = MemoryStore()
+
+        def fail_save():
+            raise OSError("artifact write failed")
+
+        with self.assertRaisesRegex(OSError, "artifact write failed"):
+            finalize_scheduled_cycle(
+                store=store,
+                save_state=fail_save,
+                environ={"GITHUB_EVENT_NAME": "schedule"},
+                completed_at="2026-12-08T15:00:00Z",
+            )
+        # The timestamp exists only in this runner's transient SQLite state.
+        # The failed workflow step prevents artifact publication of this state.
+        self.assertEqual(
+            store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
+            "2026-12-08T15:00:00Z",
+        )
 
 if __name__ == "__main__":
     unittest.main()
