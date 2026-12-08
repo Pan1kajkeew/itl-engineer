@@ -228,6 +228,7 @@ class SchedulerHealthTests(unittest.TestCase):
         self.assertIn("DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}", finalize_block)
         self.assertIn("DATA_DIR: data/runtime", finalize_block)
         self.assertIn("OUTPUT_DIR: dota2/output", finalize_block)
+        self.assertIn("FIXTURES_PATH: data/runtime/fixtures.json", finalize_block)
 
 if __name__ == "__main__":
     unittest.main()
