@@ -159,7 +159,8 @@ def build_player_identity_history(
         series_key = str(observation.get("series_key") or "") or None
 
         per_match_rosters = defaultdict(set)
-        per_match_team_ids = {}
+        per_match_team_ids = defaultdict(set)
+        per_match_team_id_sources = defaultdict(set)
         for player in observation.get("players") or []:
             if not isinstance(player, dict):
                 continue
@@ -244,7 +245,11 @@ def build_player_identity_history(
                 record["_team_observations"].append(team_obs)
                 per_match_rosters[team_name].add(account_id)
                 if team_id:
-                    per_match_team_ids[(match_id, _team_key(team_name))] = team_id
+                    team_key = (match_id, _team_key(team_name))
+                    per_match_team_ids[team_key].add(team_id)
+                    per_match_team_id_sources[team_key].add(
+                        str(player.get("team_id_provenance") or "NOT_RECORDED")
+                    )
 
             position = player.get("position")
             if position not in (1, 2, 3, 4, 5):
@@ -283,7 +288,18 @@ def build_player_identity_history(
             key = (match_id, team_key)
             roster_observations[key] = {
                 "team_name": team_name,
-                "team_id": per_match_team_ids.get((match_id, team_key)),
+                "team_id": (
+                    next(iter(per_match_team_ids[(match_id, team_key)]))
+                    if len(per_match_team_ids[(match_id, team_key)]) == 1 else None
+                ),
+                "team_id_status": (
+                    "EXACT_MATCH_SIDE_ID" if len(per_match_team_ids[(match_id, team_key)]) == 1
+                    else "CONFLICTING_TEAM_IDS" if len(per_match_team_ids[(match_id, team_key)]) > 1
+                    else "NOT_AVAILABLE"
+                ),
+                "team_id_provenance": sorted(
+                    per_match_team_id_sources[(match_id, team_key)]
+                ),
                 "owner_top10_team": owner_by_name.get(team_key),
                 "match_id": match_id,
                 "series_id": series_id,
