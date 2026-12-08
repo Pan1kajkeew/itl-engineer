@@ -125,3 +125,13 @@ References:
 5. The separate API/dashboard consumer is tracked in issue #46. Do not claim API/dashboard parity until that API consumes this same authoritative scheduler helper/status contract.
 
 **Decision:** code-side monitoring and retry-storm protections are being completed in PR #56. The external schedule-cadence criterion remains unverified until post-merge schedule evidence exists; do not close #44 solely because CI is green.
+
+## Post-merge live payload correction — 2026-12-08
+
+After PR #56 was merged as `4ed71537beb5181d8953ec9cb319a9290ee5d804`, the first bootstrap `push` cycle (run #82 / ID `48143003352`) completed collector, snapshot publication and encrypted runtime-state upload successfully. Its snapshot was captured at `2026-12-08T19:31:26.187588Z` and artifact `16208140811` was uploaded at `2026-12-08T19:32:17Z`.
+
+The post-merge snapshot exposed a production-payload mismatch: the GitHub Actions workflow-runs response reported the latest scheduled run as `status=completed` and `conclusion=success`, but did not include `completed_at`. The remote helper required that optional field and therefore returned `UNKNOWN / NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED` instead of classifying the known run. This was a real integration defect not caught by the earlier fixture payloads, which always supplied `completed_at`.
+
+PR #62 adds a safe fallback to `updated_at` only when `status=completed`; queued/in-progress runs never use `updated_at` as a completion timestamp. Regression tests cover both the completed response without `completed_at` and the in-progress response. Merge and post-merge production snapshot verification remain required before this correction is considered live.
+
+Important: run #82 was triggered by `push`, not `schedule`. The finalizer correctly skipped it; this run is useful to validate collection/publication/artifact transport, but it does not count as a successful cron cycle and must not update the persisted schedule heartbeat.
