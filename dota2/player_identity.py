@@ -154,7 +154,7 @@ def build_player_identity_history(
                 alias["observation_count"] += 1
                 alias["match_ids"].add(match_id)
                 alias["source_fields"].add(
-                    _field_source(player, "player_name", "OpenDotaMatchDetails.players.name_or_personaname")
+                    _field_source(player, "player_name", "LEGACY_OR_UNSPECIFIED")
                 )
                 if start_at:
                     current_first = parse_time(alias.get("first_observed_at_utc"))
@@ -372,10 +372,6 @@ def build_player_identity_history(
             "unique_player_count": len(values["player_ids"]),
             "roster_observation_count": values["roster_observations"],
         })
-    for roster in roster_rows:
-        team = team_coverage[roster["team_name"]]
-        team["roster_observations"] += 1
-
     owner_coverage = []
     for team, mapping_status in sorted(owner_catalog.items(), key=lambda item: _team_key(item[0])):
         match_linked = mapping_status == "MATCH_LINKED"
