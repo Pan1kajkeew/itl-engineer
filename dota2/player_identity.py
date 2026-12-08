@@ -349,6 +349,13 @@ def build_player_identity_history(
                 "last_observed_at_utc": items[-1]["observed_at_utc"],
                 "observed_match_count": len(items),
                 "match_ids": [item["match_id"] for item in items],
+                "team_ids_observed": sorted({
+                    str(item["team_id"]) for item in items if item.get("team_id")
+                }),
+                "team_id_provenance": sorted({
+                    str(item["team_id_provenance"]) for item in items
+                    if item.get("team_id_provenance")
+                }),
                 "valid_from_utc": None,
                 "valid_to_utc": None,
                 "interval_status": "NOT_ESTABLISHED_FROM_MATCH_OBSERVATIONS",
@@ -361,11 +368,13 @@ def build_player_identity_history(
                 "player_id": record["player_id"],
                 "from_team_observation": {
                     "team_name": previous["team_name"],
+                    "team_id": previous.get("team_id"),
                     "match_id": previous["match_id"],
                     "observed_at_utc": previous["observed_at_utc"],
                 },
                 "to_team_observation": {
                     "team_name": current["team_name"],
+                    "team_id": current.get("team_id"),
                     "match_id": current["match_id"],
                     "observed_at_utc": current["observed_at_utc"],
                 },
