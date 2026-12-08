@@ -149,3 +149,18 @@ Matched paths added:
 - `dota2/tests/test_scheduler_remote.py`
 
 This is a `push` smoke-test path only. It must not update the persisted schedule-success heartbeat; the finalizer remains gated to `github.event_name == 'schedule'`. A push smoke test can validate that the real Actions API response is parsed correctly and that snapshot/artifact publication works, but it does not prove cron delivery or cadence.
+
+
+## Render-backed API and runtime integration — 2026-12-08
+
+Implementation is proposed in [PR #68](https://github.com/Pan1kajkeew/itl-engineer/pull/68), based on the watchdog-aware main branch.
+
+- A versioned read-only API and mobile dashboard consume the same canonical `chatgpt-bridge-inbox:bridge/latest.json` snapshot; they do not create a second analytics database or recalculate decisions.
+- Render worker boot ID, start counter, snapshot ID/time, restart recovery status, and successful Telegram polling heartbeat are persisted in the existing `/app/data` SQLite store.
+- The Render worker publishes the same canonical snapshot on its existing 300-second loop. The Render-aware watchdog checks that snapshot before dispatching GitHub Actions fallback, so fresh Render cycles suppress unnecessary fallback runs.
+- GitHub Actions snapshot publication is skipped only when `TELEGRAM_UPDATES_MODE=render`; approved `repository_dispatch` fallback cycles are still allowed to publish.
+- Telegram `/status` exposes the same worker runtime/restart/poller state, while scheduler status continues to use the authoritative shared GitHub Actions history helper.
+
+The API's `/health` endpoint must not fetch the remote snapshot. PR #68 adds a regression test for that process-health contract.
+
+**Not yet runtime-proven:** Render Blueprint deployment, snapshot publication from the live worker, actual Render persistent-disk restart, and exclusive Telegram poller ownership. Do not switch the GitHub Actions repository variable until the Render worker is confirmed Live and its polling heartbeat is present.
