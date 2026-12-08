@@ -48,8 +48,8 @@ services:
         value: "2016"
       - key: OUTPUT_RETENTION_DAYS
         value: "14"
-      # Fine-grained GitHub token: repository Contents read/write only.
-      # This powers a standby watchdog; it does not own Telegram getUpdates.
+      # Fine-grained GitHub token: Actions read + Contents read/write.
+      # This powers the standby watchdog; it does not own Telegram getUpdates.
       - key: DOTA2_SCHEDULER_GITHUB_TOKEN
         sync: false
       - key: DOTA2_SCHEDULER_REPOSITORY
