@@ -1,12 +1,12 @@
 # Dota2ty project baseline — 8 December 2026
 
-This document records project-owner requirements and the evidence found during repository review. Owner-supplied project facts are explicitly separated from repository-verified evidence.
+This document separates owner-confirmed project facts, the uploaded seed workbook, and artifacts verified directly from GitHub Actions. These sources must not be silently treated as the same dataset or team cohort.
 
-## 1. Selected Top-10 cohort
+## 1. Owner-selected Top-10 cohort
 
-The uploaded workbook `Dota2_Historical_Base_Seed_2026-12-08.xlsx`, sheet `Top10_Teams`, contains these ten teams and source identifiers:
+The uploaded workbook Dota2_Historical_Base_Seed_2026-12-08.xlsx, sheet Top10_Teams, contains these ten teams and supplied identifiers:
 
-| Source rank | Team | Team ID |
+| Source rank | Team | Workbook Team ID |
 |---:|---|---:|
 | 1 | Team Yandex | 56702 |
 | 2 | PARIVISION | 54707 |
@@ -19,48 +19,112 @@ The uploaded workbook `Dota2_Historical_Base_Seed_2026-12-08.xlsx`, sheet `Top10
 | 8 | 1W Team | 52570 |
 | 9 | LGD Gaming | 2933 |
 
-Preserve the source ranks exactly as supplied: the seed has two rank-7 entries and no rank-10 entry. Do not silently renumber the list or interpret the source rank as a canonical global ranking.
+Preserve the ranks exactly as supplied: there are two rank-7 entries and no rank-10 entry. Do not silently renumber the cohort or treat the source rank as a canonical global rank.
 
-The repository currently has three different team layers that must not be conflated:
-- static name/alias resolution in `dota2/config/teams.json` (8 configured teams);
-- the OpenDota live directory (the current collector uses a Top-150 provider directory);
-- the separate historical model cohort loaded as `historical_top10`.
+## 2. Important distinction: the verified calibration run used a different Top-10
 
-The model's historical Top-10 cohort is the intended model-training scope. Any future synchronization of the static alias list must preserve the identity-resolution tests and must not broaden the model cohort accidentally.
+The successful Actions artifact described below does not use the exact ten-team cohort in the uploaded workbook. Its report lists this automatically selected Top-10:
 
-## 2. Owner-confirmed pre-trained baseline
+| Model rank | Team | Model Team ID | Activity |
+|---:|---|---:|---|
+| 1 | Team Yandex | 9823272 | ACTIVE |
+| 2 | TEAM VISION | 9572001 | ACTIVE |
+| 3 | Team Liquid | 2163 | ACTIVE |
+| 4 | Team Spirit | 7119388 | ACTIVE |
+| 5 | PARIVISION | 9824702 | ACTIVE |
+| 6 | Natus Vincere | 36 | ACTIVE |
+| 7 | Team Falcons | 9247354 | ACTIVE |
+| 8 | Tundra Esports | 8291895 | RECENT_365D |
+| 9 | SouthAmericaRejects | 10108947 | RECENT_365D |
+| 10 | Nigma Galaxy | 10136357 | ACTIVE |
 
-The project owner confirms that a model has already been pre-trained on **250,000 pre-match observations**. This is a protected asset and a first-class migration dependency.
+The two cohorts differ materially: Aurora Gaming, BetBoom Team, 1W Team and LGD Gaming appear in the workbook cohort but not in the artifact's Top-10; TEAM VISION, Tundra Esports, SouthAmericaRejects and Nigma Galaxy appear in the artifact but not in the workbook. The team IDs also differ for several shared names (for example Team Yandex, Liquid, Spirit and PARIVISION).
 
-Before replacing, retraining, or moving that model, capture:
+**Do not claim that this calibration run trained the workbook's selected Top-10.** Before future training, resolve the intended cohort using canonical team identity and validity intervals. Do not overwrite the supplied team IDs with IDs from the calibration report without a source-backed identity reconciliation.
+
+The repository has several separate team layers which must remain distinct:
+- static name/alias resolution in dota2/config/teams.json (8 configured aliases/groups today);
+- the dynamic OpenDota live directory (the runtime collector uses a Top-150 provider directory);
+- the historical Top-10 chosen by the backfill workflow;
+- the owner-selected Top-10 in the uploaded workbook.
+
+The static alias list is currently relied upon by tests and must not be casually changed to make the layers appear identical.
+
+## 3. Owner-confirmed 250,000 pre-match baseline
+
+The project owner confirms an existing pre-trained baseline built from approximately **250,000 pre-match observations**. Treat its raw dataset, model weights, feature schema, temporal split, roster snapshots, patch metadata, and provenance as protected assets. Do not overwrite, delete, or retrain over it during cleanup or migration.
+
+Before using or replacing that baseline, record:
 - exact dataset and model artifact locations;
 - SHA-256 checksums and artifact versions;
-- row count after deduplication (separate from raw records);
-- target definition and prediction horizon;
-- feature schema and feature availability timestamp;
-- chronological training/validation/holdout boundaries;
-- team/player canonical IDs and roster-validity intervals;
+- raw row count and deduplicated/accepted sample count separately;
+- target definition, unit of prediction (map or series), and prediction horizon;
+- feature schema and feature availability cutoff;
+- chronological train/calibration/holdout boundaries;
+- canonical team/player IDs and roster-validity intervals;
 - patch/version metadata and source provenance;
 - training code version and reproducible evaluation metrics.
 
 All features must be available before the prediction cutoff. No post-match fields, target-map outcomes, or later roster/MMR information may leak into pre-match features.
 
-**Repository verification status:** a file or manifest proving the 250,000-row baseline was not found in the current tracked `main` tree or by repository code search. Its external or Actions-artifact location remains to be identified. Do not treat the small seed workbook or the calibration artifact below as a substitute.
+**Repository verification status:** the exact owner-described 250,000-row baseline (its original dataset and model artifacts) was not identifiable as a tracked file or manifest in the current repository. It must remain a separate protected dependency until its actual location and lineage are supplied or discovered. The verified calibration artifact below is a different, explicitly measured run and must not be substituted for it.
 
-## 3. Separate verified Top-10 historical calibration run
+## 4. Verified historical calibration artifact from Actions
 
 GitHub Actions run [47904242971](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/47904242971), “Dota 2 Top-10 full-history calibration”, completed successfully on 7 December 2026.
 
-It uploaded artifact `dota2-historical-calibration` (artifact ID `16104808299`, approximately 6.5 MB), containing:
-- `historical/top10_map_history.json.gz`;
-- `calibration/model.json`;
-- `calibration/report.json`.
+Artifact:
+- name: dota2-historical-calibration;
+- artifact ID: 16104808299;
+- size: 6,544,089 bytes;
+- ZIP SHA-256: d72fe0dc20d14bd920be3dae74a250bb3f57005d6ecbb18c9dbba6687f0e3129;
+- contents:
+  - historical/top10_map_history.json.gz;
+  - calibration/model.json;
+  - calibration/report.json.
 
-The run log reports a holdout count of 30,186, Brier score 0.24184, log loss 0.676365, ECE (10 bins) 0.015161, and accuracy at a 50% threshold of 56.08%. It reports no failed quality gates or blockers. These are metrics for that run's calibration report; they are not the total 250,000 pre-match observation count and must not be merged into the owner-confirmed baseline without checking the report's complete sample-count and lineage fields.
+### Dataset accounting reported by the run
 
-Keep this Actions artifact intact during cleanup and migration. Record its checksum and source run before using it as a migration input.
+| Stage | Rows/maps |
+|---|---:|
+| Raw OpenDota /proMatches rows | 253,599 |
+| Unique map records after deduplication | 230,155 |
+| Accepted model observations | 201,165 |
+| Training split | 140,783 |
+| Calibration split | 30,196 |
+| Test / holdout split | 30,186 |
 
-## 4. Uploaded seed workbook is not the 250,000-row training set
+The source history was fully paginated to provider exhaustion: 2,536 pages, 10 teams successfully fetched, zero team fetch failures, no conflicting match IDs dropped, history complete. The reported history spans 5,298.16 days, from 5 June 2012 through 7 December 2026.
+
+This explains why a rounded “about 250,000” may describe the raw source rows, but it does **not** describe the accepted observations passed into the fitted model: the verified model report says 201,165 total observations. Keep all three counts visible and do not call them interchangeable.
+
+### Model scope and method
+
+- target: radiant_map_win (map-level result, not BO3/BO5 series winner);
+- method: chronological 70/15/15 logistic model followed by Platt calibration;
+- features: elo_diff_400, form_diff_20, activity_diff_90_log;
+- scope: one shared global map model with Top-10 team holdout diagnostics;
+- individual team models: 0;
+- individual team calibrators: 0;
+- numeric_probabilities_allowed: true in this artifact's quality-gated report.
+
+### Holdout metrics
+
+| Metric | Value |
+|---|---:|
+| Holdout rows | 30,186 |
+| Brier score | 0.24184 |
+| Log loss | 0.676365 |
+| ECE, 10 bins | 0.015161 |
+| Accuracy at 50% threshold | 56.0823% |
+| Holdout calibration slope | 1.08028 |
+| Holdout calibration intercept | 0.053308 |
+
+All reported quality gates passed; failed_quality_gates and blockers are empty. These measurements belong only to this shared map-level calibration run. They are not validation evidence for the separate owner-described 250,000-observation baseline or for a series-winner model.
+
+The GitHub Actions artifact is temporary storage with a 90-day retention period. Preserve an external durable copy and checksum during migration; do not rely on the Actions retention window as the only archive.
+
+## 5. Uploaded seed workbook is not the 250,000-row training set
 
 The workbook contains:
 - 10 team aggregate rows;
@@ -70,10 +134,12 @@ The workbook contains:
 
 It is an ingestion seed and schema reference, not a complete training set. It records unresolved identity, roster-history, MMR-history, and pagination issues. Do not train or claim full calibration from this workbook alone.
 
-## 5. Required modelling policy
+## 6. Required modelling and migration policy
 
-- Keep series-level and map-level targets separate.
+- Keep the owner-selected Top-10 separate from the auto-ranked Top-10 in the current calibration artifact until identities are reconciled.
+- Keep map-level targets and series-level targets separate.
 - Keep pre-match and live model outputs separate.
+- Preserve the original 250K baseline and its checksums before any retraining.
 - Use chronological evaluation and prevent target leakage.
 - Preserve roster intervals, player transfers/stand-ins, MMR/rank snapshots, patch versions, and source provenance when available.
 - Bookmaker odds, lines, market probabilities, CLV, and bookmaker benchmarks are excluded from all model inputs and reporting.
