@@ -54,8 +54,11 @@ def evaluate_scheduler_health(
         status = "FRESH"
         reason = "LAST_SUCCESS_WITHIN_ALLOWED_GAP"
 
+    # Count completed schedule opportunities that have passed, excluding
+    # the currently due/in-progress interval. Ceil is required for partial
+    # intervals: at 5m01s one five-minute opportunity has already been missed.
     missed = None if age is None or age < 0 else max(
-        0, int(age // interval) - 1
+        0, (age + interval - 1) // interval - 1
     )
     trigger = str(trigger_event or "unknown").strip().lower() or "unknown"
     return {
