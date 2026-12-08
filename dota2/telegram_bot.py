@@ -28,6 +28,7 @@ from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 from .store import Store
 from .scheduler_health import evaluate_scheduler_health
+from .scheduler_remote import fetch_authoritative_scheduler_health
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -257,10 +258,18 @@ def _scheduler_status_line(scheduler):
     status = scheduler.get("status", "UNKNOWN")
     trigger = scheduler.get("observed_trigger", "UNKNOWN")
     reason = scheduler.get("reason_code", "UNKNOWN")
+    lookup = scheduler.get("remote_lookup_status", "UNKNOWN")
+    latest_number = scheduler.get("latest_schedule_run_number")
+    latest_status = scheduler.get("latest_schedule_run_status")
+    latest_conclusion = scheduler.get("latest_schedule_run_conclusion")
+    latest_label = (
+        f"#{latest_number} {latest_status}/{latest_conclusion or 'in-progress'}"
+        if latest_number is not None else "UNKNOWN"
+    )
     return (
-        f"GitHub Actions schedule: {status} · trigger: {trigger} · "
-        f"last success: {last_success} · age: {age_label} · "
-        f"missed: {missed_label} · reason: {reason}"
+        f"GitHub Actions schedule: {status} · source: {scheduler.get('authoritative_source', 'UNKNOWN')} · "
+        f"lookup: {lookup} · latest: {latest_label} · last success: {last_success} · "
+        f"age: {age_label} · missed: {missed_label} · reason: {reason}"
     )
 
 
@@ -272,7 +281,11 @@ def _send_status(chat_id):
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
     scheduler_snapshot = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
-    scheduler = _scheduler_health_for_request(scheduler_snapshot)
+    # Render has a separate persistent disk and cannot read the GitHub runner's
+    # encrypted SQLite heartbeat. Query the Actions workflow history directly.
+    # An API/network failure returns UNKNOWN instead of trusting a stale local snapshot.
+    scheduler = fetch_authoritative_scheduler_health()
+    scheduler["snapshot_recorded_status"] = scheduler_snapshot.get("status", "UNKNOWN")
     scheduler_status_line = _scheduler_status_line(scheduler)
     q = data.get("data_quality", {})
     calibration = data.get("calibration") or {}
