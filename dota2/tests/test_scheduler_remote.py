@@ -386,6 +386,30 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertEqual(second["reason_code"], "SCHEDULE_SOURCE_UNAVAILABLE")
         self.assertEqual(second["remote_error_type"], "URLError")
 
+
+    def test_dedicated_scheduler_token_takes_precedence_over_bridge_token(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request)
+            return FakeResponse({"workflow_runs": []})
+
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T12:20:00Z",
+            environ={
+                "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+                "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+                "DOTA2_SCHEDULER_GITHUB_TOKEN": "scheduler-token",
+                "GITHUB_TOKEN": "bridge-token",
+            },
+            opener=opener,
+            cache_seconds=0,
+        )
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0].get_header("Authorization"), "Bearer scheduler-token")
+        self.assertEqual(calls[1].get_header("Authorization"), "Bearer scheduler-token")
+
     def test_github_api_failure_fails_closed_to_unknown(self):
         def opener(request, timeout):
             raise urllib.error.URLError("temporary network failure")
