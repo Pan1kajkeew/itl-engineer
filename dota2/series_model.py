@@ -304,6 +304,8 @@ def _normalize_players(match, map_row):
             slot = int(player.get("player_slot"))
         except (TypeError, ValueError):
             continue
+        if slot < 0 or slot > 255:
+            continue
         team_name = _team(map_row.get("radiant_name") if slot < 128 else map_row.get("dire_name"))
         team_id_value = (
             map_row.get("radiant_team_id") if slot < 128
