@@ -43,13 +43,13 @@ def evaluate_scheduler_health(
     )
 
     if previous is None:
-        status, reason = "UNKNOWN", "NO_SUCCESSFUL_COLLECTOR_CYCLE_RECORDED"
+        status, reason = "UNKNOWN", "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED"
     elif captured is None:
         status, reason = "UNKNOWN", "INVALID_CAPTURE_TIMESTAMP"
     elif age < -5:
         status, reason = "UNKNOWN", "LAST_SUCCESS_AFTER_CAPTURE_TIME"
     elif age > stale_after:
-        status, reason = "STALE", "COLLECTOR_CYCLE_GAP_EXCEEDED"
+        status, reason = "STALE", "SCHEDULE_GAP_EXCEEDED"
     else:
         status, reason = "FRESH", "LAST_SUCCESS_WITHIN_ALLOWED_GAP"
 
