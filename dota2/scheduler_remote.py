@@ -33,7 +33,7 @@ def _now_iso(now=None):
 
 
 def get_render_snapshot_health(now=None, stale_after_seconds=None):
-    """Read the persistent Render collector's latest snapshot independently of Actions."""
+    """Report only snapshots confirmed published to the canonical bridge."""
     if stale_after_seconds is None:
         try:
             snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
@@ -55,37 +55,37 @@ def get_render_snapshot_health(now=None, stale_after_seconds=None):
             "age_seconds": None,
         }
     try:
-        latest = Store().latest_snapshot()
-        if not latest:
+        store = Store()
+        published_at = store.get_state("render_worker_last_published_at_utc")
+        published_id = store.get_state("render_worker_last_published_snapshot_id")
+        if not published_at or not published_id:
             return {
                 "status": "UNKNOWN",
-                "reason_code": "NO_RENDER_SNAPSHOT_RECORDED",
+                "reason_code": "NO_RENDER_SNAPSHOT_PUBLISHED",
                 "snapshot_id": None,
                 "captured_at_utc": None,
                 "age_seconds": None,
             }
-        _, payload_json = latest
-        snapshot = json.loads(payload_json)
-        captured_snapshot = parse_time(snapshot.get("captured_at_utc"))
+        captured_snapshot = parse_time(published_at)
         if captured_snapshot is None:
-            raise ValueError("Render snapshot has no valid captured_at_utc")
+            raise ValueError("Render published snapshot has no valid timestamp")
         age = int((captured - captured_snapshot).total_seconds())
         if age < -5:
             status = "UNKNOWN"
             reason = "RENDER_SNAPSHOT_FROM_FUTURE"
-        elif age > max(1, int(stale_after_seconds)):
+        elif age > stale_after_seconds:
             status = "STALE"
-            reason = "RENDER_SNAPSHOT_GAP_EXCEEDED"
+            reason = "RENDER_PUBLISHED_SNAPSHOT_GAP_EXCEEDED"
         else:
             status = "FRESH"
-            reason = "RENDER_SNAPSHOT_WITHIN_ALLOWED_GAP"
+            reason = "RENDER_PUBLISHED_SNAPSHOT_WITHIN_ALLOWED_GAP"
         return {
             "status": status,
             "reason_code": reason,
-            "snapshot_id": snapshot.get("snapshot_id"),
+            "snapshot_id": str(published_id),
             "captured_at_utc": captured_snapshot.isoformat().replace("+00:00", "Z"),
             "age_seconds": max(0, age) if age >= 0 else None,
-            "stale_after_seconds": max(1, int(stale_after_seconds)),
+            "stale_after_seconds": stale_after_seconds,
         }
     except Exception as exc:
         return {
