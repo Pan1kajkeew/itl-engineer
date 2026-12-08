@@ -22,6 +22,26 @@ from .series_model import update_series_model_from_history
 from .map_forecast import build_confirmed_live_map_baselines
 
 
+def _series_collection_error(exc):
+    """Expose a bounded exception detail so runtime failures can be diagnosed."""
+    error_type = type(exc).__name__
+    error_message = str(exc).strip() or repr(exc)
+    return {
+        "model_status": "COLLECTION_ERROR",
+        "numeric_probabilities_allowed": False,
+        "sample_counts": {},
+        "collection": {},
+        "blockers": [
+            f"Series history cycle failed: {error_type}: {error_message[:160]}"
+        ],
+        "error": {
+            "type": error_type,
+            "message": error_message[:240],
+        },
+        "bookmaker_data_used": False,
+    }
+
+
 def _team_history(matches):
     result, seen = [], set()
     for match in matches:
@@ -229,14 +249,12 @@ class SnapshotCollector:
                 now=captured,
             )
         except Exception as series_exc:
-            series_calibration_report = {
-                "model_status": "COLLECTION_ERROR",
-                "numeric_probabilities_allowed": False,
-                "sample_counts": {},
-                "collection": {},
-                "blockers": [f"Series history cycle failed: {type(series_exc).__name__}"],
-                "bookmaker_data_used": False,
-            }
+            series_calibration_report = _series_collection_error(series_exc)
+            print(
+                "SERIES HISTORY COLLECTION ERROR: "
+                f"{series_calibration_report['error']['type']}: "
+                f"{series_calibration_report['error']['message']}"
+            )
 
         details = []
         for record in detail_payloads:
