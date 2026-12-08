@@ -16,7 +16,7 @@ from .providers.opendota import fetch_live, fetch_pro_matches
 from .store import Store
 from .forecast_audit import audit_map_forecast
 from .access import authorized_chat_ids
-from .runtime_health import record_worker_snapshot
+from .runtime_health import record_worker_publish, record_worker_snapshot
 from .bridge_publish import publish_snapshot
 
 DEFAULT_INTERVAL = 30
@@ -361,7 +361,13 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                     record_worker_snapshot(store, snapshot, snapshot_path)
                     if os.getenv("DOTA2_BRIDGE_PUBLISH_ENABLED", "").strip().lower() in {"1", "true", "yes"}:
                         bridge_result = publish_snapshot(snapshot)
-                        print("RENDER SNAPSHOT PUBLISH:", json.dumps(bridge_result, ensure_ascii=False))
+                        published = record_worker_publish(store, snapshot, bridge_result)
+                        print(
+                            "RENDER SNAPSHOT PUBLISH:",
+                            json.dumps(bridge_result, ensure_ascii=False),
+                            "| heartbeat_confirmed:",
+                            published,
+                        )
                     postmatch_sent = _send_new_map_results(
                         snapshot, store, send_document, chat_ids
                     )
