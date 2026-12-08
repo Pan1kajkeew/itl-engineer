@@ -27,6 +27,8 @@ from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 from .store import Store
+from .scheduler_health import evaluate_scheduler_health
+from .scheduler_remote import fetch_authoritative_scheduler_health
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -231,6 +233,60 @@ def _process_contact(message):
         )
 
 
+def _scheduler_health_for_request(scheduler_snapshot, now=None):
+    """Re-evaluate persisted schedule heartbeat at request time, not snapshot capture time."""
+    source = scheduler_snapshot if isinstance(scheduler_snapshot, dict) else {}
+    captured = now or datetime.now(timezone.utc).isoformat()
+    return evaluate_scheduler_health(
+        source.get("last_successful_run_at_utc"),
+        captured,
+        trigger_event=source.get("observed_trigger", "unknown"),
+        run_id=source.get("current_run_id"),
+        run_number=source.get("current_run_number"),
+        expected_interval_seconds=source.get("expected_interval_seconds", 300),
+        grace_intervals=source.get("grace_intervals", 3),
+    )
+
+
+def _scheduler_status_line(scheduler):
+    scheduler = scheduler if isinstance(scheduler, dict) else {}
+    age = scheduler.get("age_seconds")
+    age_lower_bound = scheduler.get("last_successful_run_age_lower_bound_seconds")
+    if age is not None:
+        age_label = f"{int(age)}s"
+    elif age_lower_bound is not None:
+        age_label = f"≥{int(age_lower_bound)}s"
+    else:
+        age_label = "UNKNOWN"
+
+    last_success = scheduler.get("last_successful_run_at_utc") or "UNKNOWN"
+    missed = scheduler.get("estimated_missed_intervals")
+    missed_lower_bound = scheduler.get("estimated_missed_intervals_lower_bound")
+    if missed is not None:
+        missed_label = str(int(missed))
+    elif missed_lower_bound is not None:
+        missed_label = f"≥{int(missed_lower_bound)}"
+    else:
+        missed_label = "UNKNOWN"
+    status = scheduler.get("status", "UNKNOWN")
+    trigger = scheduler.get("observed_trigger", "UNKNOWN")
+    reason = scheduler.get("reason_code", "UNKNOWN")
+    lookup = scheduler.get("remote_lookup_status", "UNKNOWN")
+    latest_number = scheduler.get("latest_schedule_run_number")
+    latest_status = scheduler.get("latest_schedule_run_status")
+    latest_conclusion = scheduler.get("latest_schedule_run_conclusion")
+    latest_label = (
+        f"#{latest_number} {latest_status}/{latest_conclusion or 'in-progress'}"
+        if latest_number is not None else "UNKNOWN"
+    )
+    return (
+        f"GitHub Actions schedule: {status} · source: {scheduler.get('authoritative_source', 'UNKNOWN')} · "
+        f"trigger: {trigger} · lookup: {lookup} · latest: {latest_label} · "
+        f"last success: {last_success} · "
+        f"age: {age_label} · missed: {missed_label} · reason: {reason}"
+    )
+
+
 def _send_status(chat_id):
     path = _latest_snapshot()
     if not path:
@@ -238,6 +294,13 @@ def _send_status(chat_id):
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
+    scheduler_snapshot = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
+    # Render has a separate persistent disk and cannot read the GitHub runner's
+    # encrypted SQLite heartbeat. Query the Actions workflow history directly.
+    # An API/network failure returns UNKNOWN instead of trusting a stale local snapshot.
+    scheduler = fetch_authoritative_scheduler_health()
+    scheduler["snapshot_recorded_status"] = scheduler_snapshot.get("status", "UNKNOWN")
+    scheduler_status_line = _scheduler_status_line(scheduler)
     q = data.get("data_quality", {})
     calibration = data.get("calibration") or {}
     calibration_counts = calibration.get("sample_counts") or {}
@@ -310,6 +373,7 @@ def _send_status(chat_id):
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
+        f"{scheduler_status_line}\n"
         f"Core/extended: {len(tracked_team_names())} · OpenDota /teams: "
         f"{(data.get('team_universe') or {}).get('returned_count', 0)} "
         f"(active: {(data.get('team_universe') or {}).get('active_count', 0)})\n"

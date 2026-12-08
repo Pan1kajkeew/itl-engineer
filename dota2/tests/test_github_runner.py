@@ -10,6 +10,8 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.fernet import Fernet
+
 import dota2.github_runner as github_runner
 from dota2.historical_calibration import HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME
 from dota2.github_runner import _GitHubRedirectHandler
@@ -168,6 +170,43 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
             self.assertTrue(restored)
             self.assertEqual(request.call_count, 1)
             self.assertEqual(history_path.read_bytes(), b"runtime-history")
+
+
+
+class LocalRuntimeStateRestoreTests(unittest.TestCase):
+    def test_restores_local_encrypted_state_before_post_publish_finalization(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "data" / "runtime"
+            artifact_path = root / "data" / "runtime-state.enc"
+            db_path = runtime / "dota2.sqlite3"
+            fixtures_path = runtime / "fixtures.json"
+            latest_path = root / "dota2" / "output" / "latest.json"
+
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("dota2.sqlite3", b"sqlite-state")
+                archive.writestr("fixtures.json", b'{"fixtures":[]}')
+                archive.writestr("latest.json", b'{"snapshot_id":"same-cycle"}')
+
+            key = Fernet.generate_key()
+            artifact_path.parent.mkdir(parents=True, exist_ok=True)
+            artifact_path.write_bytes(Fernet(key).encrypt(buffer.getvalue()))
+
+            with patch.multiple(
+                github_runner,
+                STATE_KEY=key.decode("ascii"),
+                STATE_ARTIFACT_PATH=artifact_path,
+                RUNTIME_DIR=runtime,
+                DB_PATH=db_path,
+                FIXTURES_PATH=fixtures_path,
+                LATEST_PATH=latest_path,
+            ):
+                self.assertTrue(github_runner.restore_local_runtime_state_artifact())
+
+            self.assertEqual(db_path.read_bytes(), b"sqlite-state")
+            self.assertEqual(fixtures_path.read_bytes(), b'{"fixtures":[]}')
+            self.assertEqual(latest_path.read_bytes(), b'{"snapshot_id":"same-cycle"}')
 
 
 if __name__ == "__main__":

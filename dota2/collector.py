@@ -17,11 +17,51 @@ from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
+from .scheduler_health import build_scheduler_health
+from .scheduler_remote import fetch_authoritative_scheduler_health
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
 from .series_model import update_series_model_from_history
 from .map_forecast import build_confirmed_live_map_baselines
+
+
+def _build_runtime_scheduler_health(store, captured_at, environ=None):
+    """Use local restored state for schedule runs; remote Actions history for other runtimes."""
+    env = os.environ if environ is None else environ
+    event = str(env.get("GITHUB_EVENT_NAME") or "").strip().lower()
+    if event == "schedule":
+        return build_scheduler_health(store, captured_at, environ=env)
+    return fetch_authoritative_scheduler_health(
+        now=captured_at,
+        environ=env,
+    )
+
+
+
+def _provider_response_health(response):
+    payload = response if isinstance(response, dict) else {}
+    records = payload.get("matches")
+    try:
+        record_count = len(records) if records is not None else 0
+    except TypeError:
+        record_count = 0
+    return {
+        "status": payload.get("status", "UNKNOWN"),
+        "meta": payload.get("meta"),
+        "records_received": record_count,
+    }
+
+
+def _build_collector_health(store, captured_at, environ, pro_response, live_response):
+    """Build provider and scheduler health side by side from independent signals."""
+    return {
+        "scheduler": _build_runtime_scheduler_health(store, captured_at, environ),
+        "providers": {
+            "OpenDotaProMatches": _provider_response_health(pro_response),
+            "OpenDotaLive": _provider_response_health(live_response),
+        },
+    }
 
 
 def _series_collection_error(exc):
@@ -162,6 +202,15 @@ class SnapshotCollector:
         # Capture the wall-clock timestamp after the live response has arrived.
         # This prevents valid upstream update_time values being classified as future.
         captured = datetime.now(timezone.utc).isoformat()
+        collector_health = _build_collector_health(
+            self.store,
+            captured,
+            os.environ,
+            pro,
+            live_source,
+        )
+        scheduler_health = collector_health["scheduler"]
+        provider_health = collector_health["providers"]
         history = _team_history(pro.get("matches", []))
         maps = build_map_records(history)
         team_id_to_name = {
@@ -272,6 +321,7 @@ class SnapshotCollector:
             "snapshot_id": str(uuid4()),
             "report_type": "DOTA2_TEAM_INTELLIGENCE_SNAPSHOT",
             "captured_at_utc": captured,
+            "scheduler_health": scheduler_health,
             "timezone": "UTC",
             "target_teams": tracked_team_names(),
             "top_150_teams": top_teams,
@@ -333,11 +383,7 @@ class SnapshotCollector:
                     "fetched_at_utc": team_universe.get("fetched_at_utc"),
                     "returned_count": team_universe.get("returned_count", 0),
                 },
-                "OpenDotaProMatches": {
-                    "status": pro.get("status"),
-                    "meta": pro.get("meta"),
-                    "records_received": len(pro.get("matches", [])),
-                },
+                "OpenDotaProMatches": provider_health["OpenDotaProMatches"],
                 "HistoricalSeriesModel": {
                     "status": series_calibration_report.get("model_status"),
                     "sample_counts": series_calibration_report.get("sample_counts", {}),
@@ -351,12 +397,9 @@ class SnapshotCollector:
                     "refit_triggered": calibration_report.get("refit_triggered", False),
                     "sample_counts": calibration_report.get("sample_counts", {}),
                 },
-                "OpenDotaLive": {
-                    "status": live_source.get("status"),
-                    "meta": live_source.get("meta"),
-                    "records_received": len(live_source.get("matches", [])),
-                },
+                "OpenDotaLive": provider_health["OpenDotaLive"],
                 "PandaScoreSchedule": schedule_sync,
+                "GitHubActionsScheduler": scheduler_health,
                 "OpenDotaMatchDetails": {
                     "requested": len(detail_payloads),
                     "successful": sum(x.get("status") == "OK" for x in detail_payloads),

@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .quality import parse_time
+from .scheduler_health import record_successful_scheduled_run
+from .store import Store
+
+
+def finalize_scheduled_cycle(
+    store=None,
+    save_state=None,
+    restore_state=None,
+    environ=None,
+    completed_at=None,
+    snapshot_path=None,
+):
+    """Persist schedule success only after the collector and snapshot publish steps succeeded."""
+    env = os.environ if environ is None else environ
+    event = str(env.get("GITHUB_EVENT_NAME") or "").strip().lower()
+    if event != "schedule":
+        return False
+
+    run_id = str(env.get("GITHUB_RUN_ID") or "").strip()
+    if not run_id:
+        raise RuntimeError("GITHUB_RUN_ID is required to verify the published snapshot")
+
+    latest_path = Path(
+        snapshot_path
+        or (Path(env.get("OUTPUT_DIR", "dota2/output")) / "latest.json")
+    )
+    try:
+        snapshot = json.loads(latest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError) as exc:
+        raise RuntimeError("Published Dota2ty snapshot is missing or invalid") from exc
+    if not isinstance(snapshot, dict):
+        raise RuntimeError("Published Dota2ty snapshot must be a JSON object")
+
+    scheduler = snapshot.get("scheduler_health")
+    if not isinstance(scheduler, dict):
+        source_health = snapshot.get("source_health")
+        scheduler = (
+            source_health.get("GitHubActionsScheduler")
+            if isinstance(source_health, dict) else None
+        )
+    if not isinstance(scheduler, dict):
+        raise RuntimeError("Published snapshot has no scheduler health metadata")
+    if str(scheduler.get("current_run_id") or "") != run_id:
+        raise RuntimeError(
+            "Published snapshot does not belong to this GitHub Actions run"
+        )
+    if scheduler.get("current_run_is_schedule") is not True:
+        raise RuntimeError(
+            "Published snapshot is not marked as a schedule-triggered run"
+        )
+    if parse_time(snapshot.get("captured_at_utc")) is None:
+        raise RuntimeError(
+            "Published snapshot has no valid captured_at_utc timestamp"
+        )
+
+    timestamp = completed_at or datetime.now(timezone.utc).isoformat()
+    state = store
+    if state is None:
+        restore = restore_state
+        if restore is None:
+            from .github_runner import restore_local_runtime_state_artifact
+            restore = restore_local_runtime_state_artifact
+        restore()
+        state = Store()
+
+    if not record_successful_scheduled_run(state, timestamp, event):
+        raise RuntimeError("Could not persist a valid successful schedule timestamp")
+
+    saver = save_state
+    if saver is None:
+        from .github_runner import save_runtime_state
+        saver = save_runtime_state
+
+    # The timestamp is already in SQLite, so the encrypted artifact uploaded
+    # by the workflow will carry it across the next scheduled runner restart.
+    saver()
+    print("SCHEDULED WORKFLOW SUCCESS FINALIZED:", timestamp)
+    return True
+
+
+def main():
+    finalize_scheduled_cycle()
+
+
+if __name__ == "__main__":
+    main()
