@@ -943,7 +943,7 @@ def _team_holdout_coverage(matches, test_rows, probabilities, top_teams, start_t
             "individual_calibrator_trained": False,
             "holdout_metrics": (
                 _metrics(labels, team_probabilities, bins=5)
-                if holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
+                if probabilities_complete and holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
                 else None
             ),
         })
@@ -1036,9 +1036,12 @@ def _owner_top10_holdout_coverage(
         seen_ids.add(team_id)
         labels = results[team_id]["labels"]
         team_probabilities = results[team_id]["probabilities"]
-        holdout_count = len(labels)
+        holdout_count = test_counts.get(team_id, 0)
+        probabilities_complete = len(labels) == holdout_count
         if holdout_count == 0:
             status = "NO_HOLDOUT_OBSERVATIONS"
+        elif not probabilities_complete:
+            status = "MODEL_NOT_FIT_OR_INCOMPLETE_HOLDOUT_OUTPUT"
         elif holdout_count < MIN_TEAM_HOLDOUT_DIAGNOSTIC:
             status = "INSUFFICIENT_TEAM_HOLDOUT"
         else:
