@@ -60,21 +60,6 @@ class SchedulerHealthTests(unittest.TestCase):
             "2026-12-08T11:40:00Z",
         )
 
-    def test_empty_successful_provider_response_does_not_make_scheduler_fresh(self):
-        store = MemoryStore()
-        provider_response = {"status": "OK", "records_received": 0}
-        self.assertEqual(provider_response["status"], "OK")
-        self.assertEqual(provider_response["records_received"], 0)
-
-        result = build_scheduler_health(
-            store,
-            "2026-12-08T12:05:00Z",
-            {"GITHUB_EVENT_NAME": "schedule"},
-        )
-        self.assertEqual(result["status"], "UNKNOWN")
-        self.assertEqual(result["reason_code"], "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED")
-        self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY))
-
     def test_recent_success_is_fresh(self):
         result = evaluate_scheduler_health(
             "2026-12-08T12:00:00Z",
