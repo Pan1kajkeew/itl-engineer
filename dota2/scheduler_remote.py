@@ -47,6 +47,9 @@ def _unknown(now, reason, remote_status="ERROR", error_type=None):
         "latest_schedule_run_number": None,
         "latest_schedule_run_status": None,
         "latest_schedule_run_conclusion": None,
+        "native_schedule_status": "UNKNOWN",
+        "fallback_dispatch_status": "UNKNOWN",
+        "effective_cadence_source": None,
     })
     return result
 
@@ -102,7 +105,7 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "Dota2ty-Scheduler-Health",
     }
-    token = str(env.get("GITHUB_TOKEN") or "").strip()
+    token = str(env.get("GITHUB_TOKEN") or env.get("DOTA2_SCHEDULER_GITHUB_TOKEN") or "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
     timeout = env.get("DOTA2_SCHEDULER_API_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)
@@ -111,75 +114,111 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
     except (TypeError, ValueError):
         timeout = DEFAULT_TIMEOUT_SECONDS
 
-    # One bounded request only. The newest 100 schedule events are enough to
-    # classify recent health. If they contain no successful run, the source is
-    # already demonstrably stale; paging further only burns the unauthenticated
-    # GitHub REST budget and does not improve the operational decision.
-    query = urllib.parse.urlencode({
-        "event": "schedule",
-        "per_page": 100,
-        "page": 1,
-    })
-    request = urllib.request.Request(
-        f"{base_url}?{query}",
-        headers=headers,
-        method="GET",
-    )
-    response_context = opener(request, timeout=timeout)
-    with response_context as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
-        raise ValueError("GitHub Actions API returned an invalid workflow run payload")
-    return payload["workflow_runs"]
+    # Query the two accepted trigger classes separately so frequent push runs
+    # cannot obscure native schedule or watchdog recovery history.
+    rows = []
+    seen_ids = set()
+    for event in ("schedule", "repository_dispatch"):
+        query = urllib.parse.urlencode({"event": event, "per_page": 100, "page": 1})
+        request = urllib.request.Request(
+            f"{base_url}?{query}", headers=headers, method="GET"
+        )
+        response_context = opener(request, timeout=timeout)
+        with response_context as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+            raise ValueError("GitHub Actions API returned an invalid workflow run payload")
+        for row in payload["workflow_runs"]:
+            if not isinstance(row, dict):
+                continue
+            row_id = str(row.get("id") or "")
+            if row_id and row_id in seen_ids:
+                continue
+            if row_id:
+                seen_ids.add(row_id)
+            rows.append(row)
+    return rows
 
 
 def _summarize_runs(rows):
     runs = [
         row for row in rows
-        if isinstance(row, dict) and str(row.get("event") or "").lower() == "schedule"
+        if isinstance(row, dict)
+        and str(row.get("event") or "").lower() in {"schedule", "repository_dispatch"}
     ]
-    runs.sort(
-        key=lambda row: parse_time(row.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc),
-        reverse=True,
-    )
-    latest = runs[0] if runs else None
-    successful = [
-        row for row in runs
-        if row.get("status") == "completed"
-        and row.get("conclusion") == "success"
-        and _completed_at(row) is not None
+    schedule_runs = [row for row in runs if row.get("event") == "schedule"]
+    fallback_runs = [row for row in runs if row.get("event") == "repository_dispatch"]
+
+    def sort_created(items):
+        return sorted(
+            items,
+            key=lambda row: parse_time(row.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+
+    def last_success(items):
+        successful = [
+            row for row in items
+            if row.get("status") == "completed"
+            and row.get("conclusion") == "success"
+            and _completed_at(row) is not None
+        ]
+        successful.sort(key=_completed_at, reverse=True)
+        return successful[0] if successful else None
+
+    schedule_runs = sort_created(schedule_runs)
+    fallback_runs = sort_created(fallback_runs)
+    latest_schedule = schedule_runs[0] if schedule_runs else None
+    latest_fallback = fallback_runs[0] if fallback_runs else None
+    last_schedule_success = last_success(schedule_runs)
+    last_fallback_success = last_success(fallback_runs)
+    effective = [
+        row for row in (last_schedule_success, last_fallback_success) if row is not None
     ]
-    successful.sort(key=_completed_at, reverse=True)
-    last_success = successful[0] if successful else None
-    valid_created = [parse_time(row.get("created_at")) for row in runs]
-    valid_created = [value for value in valid_created if value is not None]
-    oldest_created = min(valid_created) if valid_created else None
+    effective.sort(key=_completed_at, reverse=True)
+    last_successful = effective[0] if effective else None
+
+    valid_schedule_created = [
+        parse_time(row.get("created_at")) for row in schedule_runs
+    ]
+    valid_schedule_created = [value for value in valid_schedule_created if value is not None]
+    oldest = min(valid_schedule_created) if valid_schedule_created else None
+
     return {
-        "last_successful_run_at_utc": (
-            _timestamp_utc(_completed_at(last_success)) if last_success else None
-        ),
+        "last_successful_run_at_utc": _timestamp_utc(_completed_at(last_successful)) if last_successful else None,
         "last_successful_run_id": (
-            str(last_success.get("id")) if last_success and last_success.get("id") else None
+            str(last_successful.get("id")) if last_successful and last_successful.get("id") else None
         ),
-        "last_successful_run_number": (
-            last_success.get("run_number") if last_success else None
+        "last_successful_run_number": last_successful.get("run_number") if last_successful else None,
+        "last_successful_run_event": last_successful.get("event") if last_successful else None,
+        "last_successful_schedule_run_at_utc": (
+            _timestamp_utc(_completed_at(last_schedule_success)) if last_schedule_success else None
         ),
-        "latest_schedule_run_id": (
-            str(latest.get("id")) if latest and latest.get("id") else None
+        "last_successful_schedule_run_id": (
+            str(last_schedule_success.get("id")) if last_schedule_success and last_schedule_success.get("id") else None
         ),
-        "latest_schedule_run_number": latest.get("run_number") if latest else None,
-        "latest_schedule_run_status": latest.get("status") if latest else None,
-        "latest_schedule_run_conclusion": latest.get("conclusion") if latest else None,
-        "latest_schedule_run_created_at": latest.get("created_at") if latest else None,
-        "latest_schedule_run_completed_at": (
-            _timestamp_utc(_completed_at(latest)) if latest else None
+        "last_successful_fallback_run_at_utc": (
+            _timestamp_utc(_completed_at(last_fallback_success)) if last_fallback_success else None
         ),
-        "latest_schedule_run_updated_at": latest.get("updated_at") if latest else None,
-        "schedule_run_count_returned": len(runs),
-        "recent_history_window_full": len(runs) >= 100,
+        "last_successful_fallback_run_id": (
+            str(last_fallback_success.get("id")) if last_fallback_success and last_fallback_success.get("id") else None
+        ),
+        "latest_schedule_run_id": str(latest_schedule.get("id")) if latest_schedule and latest_schedule.get("id") else None,
+        "latest_schedule_run_number": latest_schedule.get("run_number") if latest_schedule else None,
+        "latest_schedule_run_status": latest_schedule.get("status") if latest_schedule else None,
+        "latest_schedule_run_conclusion": latest_schedule.get("conclusion") if latest_schedule else None,
+        "latest_schedule_run_created_at": latest_schedule.get("created_at") if latest_schedule else None,
+        "latest_schedule_run_completed_at": _timestamp_utc(_completed_at(latest_schedule)) if latest_schedule else None,
+        "latest_schedule_run_updated_at": latest_schedule.get("updated_at") if latest_schedule else None,
+        "latest_fallback_run_id": str(latest_fallback.get("id")) if latest_fallback and latest_fallback.get("id") else None,
+        "latest_fallback_run_status": latest_fallback.get("status") if latest_fallback else None,
+        "latest_fallback_run_conclusion": latest_fallback.get("conclusion") if latest_fallback else None,
+        "latest_fallback_run_created_at": latest_fallback.get("created_at") if latest_fallback else None,
+        "schedule_run_count_returned": len(schedule_runs),
+        "fallback_run_count_returned": len(fallback_runs),
+        "recent_history_window_full": len(schedule_runs) >= 100,
         "history_window_oldest_run_created_at_utc": (
-            oldest_created.isoformat().replace("+00:00", "Z")
-            if oldest_created else None
+            oldest.isoformat().replace("+00:00", "Z") if oldest else None
         ),
     }
 
@@ -192,18 +231,34 @@ def _classify(summary, now, cached=False):
         run_id=summary.get("last_successful_run_id"),
         run_number=summary.get("last_successful_run_number"),
     )
+    native = evaluate_scheduler_health(
+        summary.get("last_successful_schedule_run_at_utc"),
+        now,
+        trigger_event="native-schedule-monitor",
+    )
+    fallback = evaluate_scheduler_health(
+        summary.get("last_successful_fallback_run_at_utc"),
+        now,
+        trigger_event="fallback-dispatch-monitor",
+    )
     result.update(summary)
     result.update({
         "authoritative_source": "GitHubActionsWorkflowRuns",
         "remote_lookup_status": "CACHED" if cached else "OK",
         "remote_error_type": None,
+        "effective_cadence_source": summary.get("last_successful_run_event"),
+        "native_schedule_status": native["status"],
+        "native_schedule_reason_code": native["reason_code"],
+        "native_schedule_age_seconds": native["age_seconds"],
+        "fallback_dispatch_status": fallback["status"],
+        "fallback_dispatch_reason_code": fallback["reason_code"],
+        "fallback_dispatch_age_seconds": fallback["age_seconds"],
     })
 
-    # If all of the newest 100 scheduled runs have no completed success, the
-    # last success (if any) predates the oldest row in this full window. That is
-    # sufficient proof of STALE; do not page through historical failures.
+    # The native schedule remains independently diagnosable if the Render
+    # watchdog is keeping the actual collector cadence healthy.
     if summary.get("recent_history_window_full") and not summary.get(
-        "last_successful_run_at_utc"
+        "last_successful_schedule_run_at_utc"
     ):
         oldest = parse_time(summary.get("history_window_oldest_run_created_at_utc"))
         captured = parse_time(now)
@@ -211,16 +266,23 @@ def _classify(summary, now, cached=False):
         if oldest is not None and captured is not None:
             lower_bound = max(0, int((captured - oldest).total_seconds()))
         result.update({
-            "status": "STALE",
-            "reason_code": "NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW",
-            "last_successful_run_age_lower_bound_seconds": lower_bound,
-            "estimated_missed_intervals_lower_bound": (
-                lower_bound // result["expected_interval_seconds"]
-                if lower_bound is not None else None
-            ),
+            "native_schedule_status": "STALE",
+            "native_schedule_reason_code": "NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW",
+            "native_schedule_age_lower_bound_seconds": lower_bound,
         })
+        if not summary.get("last_successful_run_at_utc"):
+            result.update({
+                "status": "STALE",
+                "reason_code": "NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW",
+                "last_successful_run_age_lower_bound_seconds": lower_bound,
+                "estimated_missed_intervals_lower_bound": (
+                    lower_bound // result["expected_interval_seconds"]
+                    if lower_bound is not None else None
+                ),
+            })
     else:
         result.update({
+            "native_schedule_age_lower_bound_seconds": None,
             "last_successful_run_age_lower_bound_seconds": None,
             "estimated_missed_intervals_lower_bound": None,
         })
