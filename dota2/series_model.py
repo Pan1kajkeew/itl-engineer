@@ -17,6 +17,7 @@ from .roster_quality import build_roster_quality_report
 from .player_identity import (
     IDENTITY_HISTORY_FILENAME,
     build_player_identity_history,
+    enrich_observations_with_match_team_ids,
     write_player_identity_history,
 )
 
@@ -1165,6 +1166,9 @@ def update_series_model(
                 mark_detail_failure(match_id, response_error or "PLAYER_IDENTITY_NOT_AVAILABLE")
             fetched += 1
 
+    observations, team_id_enrichment = enrich_observations_with_match_team_ids(
+        observations, historical_matches
+    )
     observations.sort(key=lambda row: (int(row.get("start_time") or 0), str(row.get("match_id") or "")))
     _write_observations(observation_path, observations, fetch_attempts)
     player_identity_history = build_player_identity_history(
@@ -1175,6 +1179,7 @@ def update_series_model(
     identity_coverage = player_identity_history.get("coverage") or {}
     identity_summary = {
         "schema_version": player_identity_history.get("schema_version", 1),
+        "team_id_enrichment": team_id_enrichment,
         "file": PLAYER_IDENTITY_HISTORY_FILENAME,
         "identity_key": player_identity_history.get("identity_key"),
         "identity_policy": player_identity_history.get("identity_policy"),
