@@ -173,3 +173,21 @@ The Cito IDs were checked with Cito team search and team statistics. Nine OpenDo
 - Team Falcons is not yet match-linked across providers. Its current OpenDota ID is supported by the exact-name directory record and the historical calibration report, but that is weaker than a Cito map link.
 - Current Cito team aggregates are snapshots and do not have a specified observation window in the provider contract. The workbook values differ by one loss from current Cito snapshots for Team Yandex, Team Liquid and LGD Gaming; treat this as snapshot drift, not as a source to backfill training labels.
 - Do not use this crosswalk to rewrite all historical rows until provider-specific IDs, historical name transitions, and team-identity validity intervals have been checked against actual matches.
+
+
+## 8. Series-model collection status and next action
+
+The latest available runtime snapshot from `chatgpt-bridge-inbox:bridge/latest.json`, captured at `2026-12-07T23:54:00Z`, reported:
+- `series_calibration_model.status = COLLECTING_PLAYER_HISTORY`;
+- 0 usable series examples (0 train / 0 calibration / 0 test);
+- 24,045 completed BO3/BO5 series candidates in the 1,095-day window;
+- first-map details collected for 10 series; all-map details collected for 30 maps;
+- 58,664 map-detail records still waiting;
+- current detail budget: 4 map-detail requests per collector cycle;
+- no bookmaker data used.
+
+A local count over the verified historical archive, using the exact completed-series selection rules and the owner Top-10 OpenDota IDs, found **1,343** completed series involving the selected cohort, representing **3,374** map-detail records. Counts by team overlap are recorded in the engineering notes and can overlap because a series may involve more than one selected team.
+
+The detail-fetch queue is therefore updated to prioritize exact owner-Top-10 team-ID matches first, then continue with every other professional series. This does not restrict model fitting to the owner cohort: all series remain eligible for the shared series model, and every example is still constructed chronologically with a pre-series cutoff. The report exposes owner-cohort queue progress separately.
+
+The series model must remain `COLLECTING_PLAYER_HISTORY` and numeric series probabilities must remain disabled until its minimum sample requirements, temporal calibration, recent holdout coverage, and all quality gates pass.
