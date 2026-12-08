@@ -24,12 +24,12 @@ from .access import (
 from .export import build_analysis_bundle
 from .identity import canonical_team, tracked_team_names, tracked_teams_by_tier
 from .live_worker import start_live_monitor
+from .scheduler_watchdog import start_watchdog_thread
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 from .store import Store
 from .scheduler_health import evaluate_scheduler_health
 from .scheduler_remote import fetch_authoritative_scheduler_health
-from .scheduler_watchdog import start_watchdog_thread
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
