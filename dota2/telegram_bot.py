@@ -283,8 +283,13 @@ def _scheduler_status_line(scheduler):
         f"#{latest_number} {latest_status}/{latest_conclusion or 'in-progress'}"
         if latest_number is not None else "UNKNOWN"
     )
+    render_status = scheduler.get("render_snapshot_status", "UNKNOWN")
+    render_snapshot = scheduler.get("render_snapshot") or {}
+    render_age = render_snapshot.get("age_seconds")
+    render_age_label = f"{int(render_age)}s" if render_age is not None else "UNKNOWN"
     return (
-        f"Collector cadence: {status} · last source: {cadence_source} · "
+        f"Actions cadence: {status} · last source: {cadence_source} · "
+        f"Render snapshot: {render_status} ({render_age_label}) · "
         f"native schedule: {native_status} · fallback: {fallback_status} · "
         f"trigger: {trigger} · lookup: {lookup} · latest native: {latest_label} · "
         f"last success: {last_success} · "
