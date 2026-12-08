@@ -680,18 +680,86 @@ def send_document(chat_id, path, caption):
     return payload.get("result")
 
 
-def _load_offset():
+def _load_offset(store=None):
+    if store is not None:
+        persisted = store.get_state("telegram_update_offset")
+        if persisted is not None:
+            try:
+                return max(0, int(persisted))
+            except (TypeError, ValueError):
+                pass
     try:
-        return int(json.loads(OFFSET_FILE.read_text(encoding="utf-8")).get("offset", 0))
+        offset = max(0, int(json.loads(OFFSET_FILE.read_text(encoding="utf-8")).get("offset", 0)))
     except Exception:
-        return 0
+        offset = 0
+    if store is not None:
+        store.set_state("telegram_update_offset", offset)
+    return offset
 
 
-def _save_offset(offset):
+def _save_offset(offset, store=None):
+    value = max(0, int(offset))
+    if store is not None:
+        # SQLite is the canonical offset store shared with the Actions runner.
+        store.set_state("telegram_update_offset", value)
     OFFSET_FILE.parent.mkdir(parents=True, exist_ok=True)
     temp = OFFSET_FILE.with_suffix(".tmp")
-    temp.write_text(json.dumps({"offset": offset}), encoding="utf-8")
-    temp.replace(OFFSET_FILE)
+    with temp.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"offset": value}))
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, OFFSET_FILE)
+
+
+def _dispatch_telegram_update(update):
+    if update.get("message"):
+        _handle_message(update["message"])
+    elif update.get("callback_query"):
+        _handle_callback(update["callback_query"])
+
+
+def _process_telegram_updates(updates, offset, store, handler=None):
+    """Process updates in order; persist the offset only after each update is acknowledged."""
+    dispatch = handler or _dispatch_telegram_update
+    for update in updates or []:
+        candidate_offset = max(offset, int(update.get("update_id", 0)) + 1)
+        try:
+            dispatch(update)
+        except Exception as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                code, description, retry_after = telegram_http_error_info(exc)
+                print(
+                    "Telegram update HTTP error:",
+                    code,
+                    description or type(exc).__name__,
+                )
+                if telegram_error_is_retryable(exc, code):
+                    return offset, True, retry_after
+            elif telegram_error_is_retryable(exc):
+                print("Telegram update transport error:", type(exc).__name__)
+                return offset, True, None
+            else:
+                print("Telegram update handler failed:", type(exc).__name__)
+                chat = (update.get("message") or {}).get("chat") or {}
+                if chat.get("id"):
+                    try:
+                        send_message(
+                            chat["id"],
+                            f"Команда завершилась ошибкой: {type(exc).__name__}",
+                        )
+                    except Exception:
+                        pass
+            # Permanent handler failures are acknowledged to avoid a poison
+            # update blocking the private chat queue indefinitely.
+        offset = candidate_offset
+        _save_offset(offset, store)
+
+    # A heartbeat means Telegram getUpdates succeeded and all returned updates
+    # were either handled or permanently acknowledged.
+    successful_poll_at = datetime.now(timezone.utc).isoformat()
+    store.set_state("telegram_worker_heartbeat_utc", successful_poll_at)
+    store.set_state("telegram_worker_poll_success_utc", successful_poll_at)
+    return offset, False, None
 
 
 def _help():
