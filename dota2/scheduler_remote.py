@@ -32,8 +32,19 @@ def _now_iso(now=None):
     return str(now)
 
 
-def get_render_snapshot_health(now=None, stale_after_seconds=420):
+def get_render_snapshot_health(now=None, stale_after_seconds=None):
     """Read the persistent Render collector's latest snapshot independently of Actions."""
+    if stale_after_seconds is None:
+        try:
+            snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
+        except (TypeError, ValueError):
+            snapshot_interval = 300
+        try:
+            configured_stale = int(os.getenv("DOTA2_RENDER_SNAPSHOT_STALE_AFTER_SECONDS", "0"))
+        except (TypeError, ValueError):
+            configured_stale = 0
+        stale_after_seconds = configured_stale if configured_stale > 0 else max(420, snapshot_interval * 2 + 60)
+    stale_after_seconds = max(1, int(stale_after_seconds))
     captured = parse_time(_now_iso(now))
     if captured is None:
         return {
