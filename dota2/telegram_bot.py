@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import errno
 import json
 import re
 import mimetypes
@@ -27,6 +28,7 @@ from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 from .store import Store
+from .quality import freshness_status
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -41,6 +43,76 @@ OFFSET_FILE = Path(os.getenv("TELEGRAM_OFFSET_FILE", str(Path(os.getenv("OUTPUT_
 API = "https://api.telegram.org/bot{token}/{method}"
 
 STOP_EVENT = threading.Event()
+
+
+class TelegramPollerLock:
+    """Process lock for pollers sharing the same persistent DATA_DIR filesystem."""
+
+    def __init__(self, path=None):
+        data_dir = Path(os.getenv("DATA_DIR", "data/runtime"))
+        self.path = Path(
+            path
+            or os.getenv("TELEGRAM_POLL_LOCK_FILE", str(data_dir / "telegram-poller.lock"))
+        )
+        self._handle = None
+        self._fcntl = None
+
+    def acquire(self):
+        try:
+            import fcntl
+        except ImportError as exc:
+            raise RuntimeError("Telegram poller lock requires a POSIX filesystem lock") from exc
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle = self.path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            handle.close()
+            if exc.errno in (errno.EACCES, errno.EAGAIN):
+                raise RuntimeError(
+                    "Another Telegram polling process already owns this DATA_DIR lock"
+                ) from exc
+            raise
+
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"pid={os.getpid()}\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+        self._handle = handle
+        self._fcntl = fcntl
+        return self
+
+    def release(self):
+        if self._handle is None:
+            return
+        try:
+            self._fcntl.flock(self._handle.fileno(), self._fcntl.LOCK_UN)
+        finally:
+            self._handle.close()
+            self._handle = None
+            self._fcntl = None
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.release()
+        return False
+
+
+def _positive_env_int(name, default):
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def _heartbeat_status(timestamp, stale_after_seconds, now=None):
+    captured = now or datetime.now(timezone.utc).isoformat()
+    return freshness_status(timestamp, captured, stale_after=stale_after_seconds)
 
 
 def _request_shutdown(signum, frame):
@@ -232,9 +304,29 @@ def _process_contact(message):
 
 
 def _send_status(chat_id):
+    store = Store()
+    now = datetime.now(timezone.utc).isoformat()
+    telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
+    live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
+    telegram_status = _heartbeat_status(
+        telegram_heartbeat,
+        _positive_env_int("TELEGRAM_HEARTBEAT_STALE_SECONDS", 90),
+        now,
+    )
+    live_status = _heartbeat_status(
+        live_heartbeat,
+        _positive_env_int("LIVE_HEARTBEAT_STALE_SECONDS", 120),
+        now,
+    )
     path = _latest_snapshot()
     if not path:
-        send_message(chat_id, "🩺 Система доступна. Снимков ещё нет. Нажмите «Получить снимок».")
+        send_message(
+            chat_id,
+            "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
+            f"Telegram worker: {telegram_status} · heartbeat {telegram_heartbeat or 'UNKNOWN'}\n"
+            f"Live monitor: {live_status} · heartbeat {live_heartbeat or 'UNKNOWN'}\n"
+            "Снимков ещё нет. Доступность процессов не подтверждает свежесть игровых источников.",
+        )
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
@@ -254,9 +346,6 @@ def _send_status(chat_id):
         and row.get("radiant_win_probability") is not None
         and row.get("dire_win_probability") is not None
     ]
-    store = Store()
-    telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
-    live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
     decision = data.get("decision") or {}
     series_pick = decision.get("recommended_team")
     series_market = decision.get("market") or "series_winner"
@@ -305,8 +394,8 @@ def _send_status(chat_id):
     reason_line = "; ".join(str(x) for x in reasons[:2]) if isinstance(reasons, list) else str(reasons)
     text = (
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
-        f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
-        f"Live monitor heartbeat: {live_heartbeat or 'UNKNOWN'}\n"
+        f"Telegram worker: {telegram_status} · heartbeat {telegram_heartbeat or 'UNKNOWN'}\n"
+        f"Live monitor: {live_status} · heartbeat {live_heartbeat or 'UNKNOWN'}\n"
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
