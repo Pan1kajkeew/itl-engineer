@@ -197,6 +197,10 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         yandex_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Yandex")
         self.assertEqual(yandex_coverage["roster_observation_count"], 1)
         self.assertEqual(yandex_coverage["unique_player_count"], 1)
+        self.assertEqual(
+            yandex_coverage["evidence_status"],
+            "EXACT_DISPLAY_NAME_MATCH_CANDIDATE_CURRENT_CROSSWALK_UNBOUNDED",
+        )
         falcons_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Falcons")
         self.assertEqual(falcons_coverage["evidence_status"], "CROSS_PROVIDER_MAPPING_NOT_MATCH_LINKED")
 
