@@ -174,8 +174,16 @@ class SeriesModelTests(unittest.TestCase):
         examples, skipped = build_series_examples(series_rows, observations)
         self.assertEqual(len(examples), 1)
         self.assertEqual(examples[0]["series_id"], "3")
+        self.assertEqual(examples[0]["match_id"], "3")
         self.assertAlmostEqual(examples[0]["features"][2], 0.3, places=3)
         self.assertIn("INSUFFICIENT_PRE_SERIES_PLAYER_HISTORY", skipped)
+
+        # The shared timestamp splitter requires both start_time and match_id.
+        # Running the normal fit gate must not fail even while the series sample
+        # count is far below the minimum needed for any series probabilities.
+        report = _fit_series_model(examples, now="2026-12-08T00:00:00Z")
+        self.assertEqual(report["model_status"], "COLLECTING_PLAYER_HISTORY")
+        self.assertEqual(report["sample_counts"]["total"], 1)
 
     def test_all_maps_in_prior_series_contribute_to_future_player_history(self):
         first_key = "1:77:team alpha:team beta"
