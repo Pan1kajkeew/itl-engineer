@@ -15,6 +15,13 @@ on:
       - 'dota2/collector.py'
       - 'dota2/series_model.py'
       - 'dota2/tests/test_series_model.py'
+      # Run a collector smoke-test when scheduler health contracts change.
+      - 'dota2/scheduler_health.py'
+      - 'dota2/scheduler_remote.py'
+      - 'dota2/scheduler_finalize.py'
+      - 'dota2/telegram_bot.py'
+      - 'dota2/tests/test_scheduler_health.py'
+      - 'dota2/tests/test_scheduler_remote.py'
 
 permissions:
   contents: write
