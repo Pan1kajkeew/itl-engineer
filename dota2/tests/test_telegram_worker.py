@@ -129,14 +129,17 @@ class TelegramUpdateAcknowledgementTests(unittest.TestCase):
 
     def test_empty_successful_poll_still_refreshes_heartbeat(self):
         with tempfile.TemporaryDirectory() as folder:
-            store = Store()
-            with patch.dict(os.environ, {"DATA_DIR": folder}):
+            with (
+                patch.dict(os.environ, {"DATA_DIR": folder}),
+                patch.object(telegram_bot, "OFFSET_FILE", Path(folder) / "offset.json"),
+            ):
+                store = Store()
                 offset, retryable, _ = telegram_bot._process_telegram_updates(
                     [], 5, store, handler=lambda update: None
                 )
-            self.assertEqual(offset, 5)
-            self.assertFalse(retryable)
-            self.assertIsNotNone(store.get_state("telegram_worker_heartbeat_utc"))
+                self.assertEqual(offset, 5)
+                self.assertFalse(retryable)
+                self.assertIsNotNone(store.get_state("telegram_worker_heartbeat_utc"))
 
     def test_permanent_handler_error_is_acknowledged_but_not_retried_forever(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -156,6 +159,39 @@ class TelegramUpdateAcknowledgementTests(unittest.TestCase):
                 self.assertEqual(offset, 45)
                 self.assertFalse(retryable)
                 self.assertEqual(store.get_state("telegram_update_offset"), 45)
+
+
+class WorkerStateRecoveryTests(unittest.TestCase):
+    def test_first_boot_is_unknown_and_second_boot_proves_state_survived(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.dict(os.environ, {"DATA_DIR": folder}):
+                first_store = Store()
+                first = telegram_bot.record_worker_start(
+                    first_store,
+                    "2026-12-08T12:00:00Z",
+                )
+                self.assertEqual(first["status"], "UNKNOWN_FIRST_BOOT")
+                self.assertEqual(first["restart_count"], 1)
+
+                restarted_store = Store()
+                second = telegram_bot.record_worker_start(
+                    restarted_store,
+                    "2026-12-08T12:10:00Z",
+                )
+                self.assertEqual(second["status"], "RECOVERED")
+                self.assertEqual(second["restart_count"], 2)
+                self.assertEqual(
+                    second["previous_started_at_utc"],
+                    "2026-12-08T12:00:00Z",
+                )
+
+    def test_render_polling_owner_rejects_github_actions_mode(self):
+        with self.assertRaisesRegex(RuntimeError, "not configured as the Telegram"):
+            telegram_bot._require_render_polling_owner("github-actions")
+        self.assertEqual(
+            telegram_bot._require_render_polling_owner("render"),
+            "render",
+        )
 
 
 class WorkerHeartbeatStatusTests(unittest.TestCase):
