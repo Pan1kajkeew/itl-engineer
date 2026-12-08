@@ -27,6 +27,7 @@ from .live_worker import start_live_monitor
 from .providers.opendota import fetch_match_details
 from .schedule import sync_pandascore_fixtures
 from .store import Store
+from .scheduler_health import evaluate_scheduler_health
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -231,6 +232,21 @@ def _process_contact(message):
         )
 
 
+def _scheduler_health_for_request(scheduler_snapshot, now=None):
+    """Re-evaluate persisted schedule heartbeat at request time, not snapshot capture time."""
+    source = scheduler_snapshot if isinstance(scheduler_snapshot, dict) else {}
+    captured = now or datetime.now(timezone.utc).isoformat()
+    return evaluate_scheduler_health(
+        source.get("last_successful_run_at_utc"),
+        captured,
+        trigger_event=source.get("observed_trigger", "unknown"),
+        run_id=source.get("current_run_id"),
+        run_number=source.get("current_run_number"),
+        expected_interval_seconds=source.get("expected_interval_seconds", 300),
+        grace_intervals=source.get("grace_intervals", 3),
+    )
+
+
 def _scheduler_status_line(scheduler):
     scheduler = scheduler if isinstance(scheduler, dict) else {}
     age = scheduler.get("age_seconds")
@@ -255,7 +271,8 @@ def _send_status(chat_id):
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
-    scheduler = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
+    scheduler_snapshot = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
+    scheduler = _scheduler_health_for_request(scheduler_snapshot)
     scheduler_status_line = _scheduler_status_line(scheduler)
     q = data.get("data_quality", {})
     calibration = data.get("calibration") or {}
