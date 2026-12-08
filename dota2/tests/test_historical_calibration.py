@@ -454,6 +454,17 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertFalse(team["individual_calibrator_trained"])
         self.assertAlmostEqual(team["holdout_metrics"]["brier_score"], 0.04, places=6)
 
+        unfit = _owner_top10_holdout_coverage(
+            matches, train_rows, calibration_rows, test_rows, [],
+            start_ts, end_ts, owner_teams=owner_teams,
+        )
+        self.assertEqual(unfit["teams"][0]["holdout_maps"], 30)
+        self.assertEqual(
+            unfit["teams"][0]["status"],
+            "MODEL_NOT_FIT_OR_INCOMPLETE_HOLDOUT_OUTPUT",
+        )
+        self.assertIsNone(unfit["teams"][0]["holdout_metrics"])
+
     def test_owner_top10_identity_map_loads_ten_distinct_provider_ids(self):
         teams = _load_owner_top10_teams()
         self.assertEqual(len(teams), 10)
