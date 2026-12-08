@@ -19,10 +19,10 @@ The watchdog is a separate thread, not a separate Render service or an external 
 1. Sync the Blueprint from \`render.yaml\` in the existing Render workspace. This adds the watchdog secret variable to the existing \`dota2-intelligence-bot\` worker; it does not add a separate paid service.
 2. Create a GitHub fine-grained personal access token restricted to this repository only.
 3. Grant only **Actions: Read** and **Contents: Read and write**. Actions read is required to inspect workflow-run history; Contents write is required for \`POST /repos/{owner}/{repo}/dispatches\`.
-4. Save the token in Render as \`DOTA2_SCHEDULER_GITHUB_TOKEN\`. The worker also accepts an existing Render \`GITHUB_TOKEN\` as a fallback, but that token must have both permission groups. Never commit the token, place it in a public issue, or paste it into application logs.
+4. Save the token in Render as `GITHUB_TOKEN`. This one repository-scoped token is shared by bridge publishing and the watchdog; grant Actions: Read and Contents: Read and write. The watchdog also accepts `DOTA2_SCHEDULER_GITHUB_TOKEN` as a preferred override. Never commit the token, place it in a public issue, or paste it into application logs.
 5. Redeploy the existing Render worker and confirm its logs contain \`DOTA2 SCHEDULE WATCHDOG:\` records and no \`WATCHDOG DISABLED\` message.
 
-GitHub Actions continues to use its built-in \`GITHUB_TOKEN\` for operations inside the workflow. The fine-grained token is used by the Render worker to inspect workflow history and create the fallback dispatch.
+GitHub Actions continues to use its built-in \`GITHUB_TOKEN\` for operations inside the workflow. The Render `GITHUB_TOKEN` is used by the worker for bridge publishing, workflow-history reads and fallback dispatch. GitHub Actions continues to use its own built-in `GITHUB_TOKEN`.
 
 ## Expected evidence
 
@@ -44,3 +44,8 @@ A successful \`push\`, manual run, CI run, or watchdog dispatch request alone is
 The design reuses the already-running Render worker and its persistent disk, avoiding a second Render Cron Job. The watchdog thread itself is stateless; the Dota collector's SQLite snapshot history remains on the existing persistent Render disk. GitHub Actions runtime state continues to be stored as an encrypted artifact for subsequent runners.
 
 If the token is not configured, the Render worker stays operational but logs that the watchdog is disabled. The system must remain reported as externally blocked until a real fallback dispatch and successful collector run are observed.
+
+
+### Canonical bridge publication is the freshness signal
+
+The watchdog does not treat a local SQLite snapshot alone as proof that the API/dashboard can read fresh data. The worker advances `render_worker_last_published_at_utc` and `render_worker_last_published_snapshot_id` only after the GitHub Contents API confirms that the exact snapshot ID was published to `chatgpt-bridge-inbox:bridge/latest.json`. A local collection followed by a failed bridge publish leaves the publication heartbeat unchanged and therefore cannot suppress the GitHub Actions fallback.
