@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from datetime import datetime, timezone
@@ -80,7 +81,7 @@ def record_worker_snapshot(store, snapshot, snapshot_path, captured_at=None):
     })
     snapshot["runtime_health"] = current
     snapshot_path.write_text(
-        __import__("json").dumps(snapshot, ensure_ascii=False, indent=2),
+        json.dumps(snapshot, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     store.set_state("render_worker_last_snapshot_at_utc", now)
