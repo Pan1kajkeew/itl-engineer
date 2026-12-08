@@ -14,11 +14,17 @@ from .historical_calibration import (
 )
 from .quality import parse_time
 from .roster_quality import build_roster_quality_report
+from .player_identity import (
+    IDENTITY_HISTORY_FILENAME,
+    build_player_identity_history,
+    write_player_identity_history,
+)
 
 
 HISTORY_FILENAME = "historical/player_series_observations.json.gz"
 MODEL_FILENAME = "calibration/series_model.json"
 REPORT_FILENAME = "calibration/series_report.json"
+PLAYER_IDENTITY_HISTORY_FILENAME = IDENTITY_HISTORY_FILENAME
 SERIES_LOOKBACK_DAYS = 1095
 SERIES_DETAIL_BUDGET_PER_CYCLE = 4
 MIN_SERIES_SAMPLES = 1500
@@ -298,6 +304,11 @@ def _normalize_players(match, map_row):
         except (TypeError, ValueError):
             continue
         team_name = _team(map_row.get("radiant_name") if slot < 128 else map_row.get("dire_name"))
+        team_id_value = (
+            map_row.get("radiant_team_id") if slot < 128
+            else map_row.get("dire_team_id")
+        )
+        team_id = str(team_id_value).strip() if team_id_value not in (None, "") else None
         if not team_name:
             continue
 
@@ -330,6 +341,12 @@ def _normalize_players(match, map_row):
             "account_id": account_id,
             "player_name": str(player.get("name") or player.get("personaname") or "")[:80],
             "team_name": team_name,
+            "team_id": team_id,
+            "team_id_provenance": (
+                "OpenDotaProMatches.match.radiant_team_id" if slot < 128 and team_id
+                else "OpenDotaProMatches.match.dire_team_id" if team_id
+                else None
+            ),
             "player_slot": slot,
             "position": direct_position,
             "position_source": "DIRECT" if direct_position else "UNKNOWN",
@@ -1044,6 +1061,7 @@ def update_series_model(
     model_path = root / MODEL_FILENAME
     report_path = root / REPORT_FILENAME
     observation_path = root / HISTORY_FILENAME
+    identity_history_path = root / PLAYER_IDENTITY_HISTORY_FILENAME
     observations, fetch_attempts = _read_observation_state(observation_path)
     by_match_id = {str(row.get("match_id")): row for row in observations if row.get("match_id")}
     now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
@@ -1149,6 +1167,20 @@ def update_series_model(
 
     observations.sort(key=lambda row: (int(row.get("start_time") or 0), str(row.get("match_id") or "")))
     _write_observations(observation_path, observations, fetch_attempts)
+    player_identity_history = build_player_identity_history(
+        observations,
+        generated_at_utc=now_dt.isoformat(),
+    )
+    write_player_identity_history(identity_history_path, player_identity_history)
+    identity_coverage = player_identity_history.get("coverage") or {}
+    identity_summary = {
+        "schema_version": player_identity_history.get("schema_version", 1),
+        "file": PLAYER_IDENTITY_HISTORY_FILENAME,
+        "identity_key": player_identity_history.get("identity_key"),
+        "identity_policy": player_identity_history.get("identity_policy"),
+        "coverage": identity_coverage,
+        "owner_top10_coverage": player_identity_history.get("owner_top10_coverage") or [],
+    }
     examples, skipped = build_series_examples(targets, observations)
     report = _fit_series_model(examples, now=now, history_complete=history_complete)
     observed_ids = set(by_match_id)
@@ -1208,6 +1240,7 @@ def update_series_model(
         expected_series=targets,
         generated_at_utc=now_dt.isoformat(),
     )
+    report["player_identity_history"] = identity_summary
     report["data_sources"] = [
         "OpenDota /proMatches (series identity and results)",
         "OpenDota /matches/{match_id} (lineup, match-time player statistics and rank_tier snapshots)",
