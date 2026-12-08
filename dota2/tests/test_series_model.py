@@ -7,14 +7,10 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-
-def parse_datetime(value):
-    return datetime.fromisoformat(value.replace('Z', '+00:00'))
-
-
 from dota2.series_model import (
     _read_observation_state,
     _retry_after_utc,
+    _is_retryable_detail_meta,
     _write_observations,
     HISTORY_FILENAME,
     update_series_model,
@@ -30,6 +26,10 @@ from dota2.series_model import (
     prioritize_owner_top10_series,
     _fit_series_model,
 )
+
+
+def parse_datetime(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 class SeriesModelTests(unittest.TestCase):
@@ -406,6 +406,24 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(queue, [])
         self.assertEqual(metrics["first_map_backoff"], 1)
         self.assertEqual(metrics["additional_map_candidates"], 0)
+
+    def test_transient_meta_classifies_network_errors_without_http_status(self):
+        self.assertTrue(_is_retryable_detail_meta({
+            "status": "ERROR",
+            "error": "URLError: temporary DNS resolution failure",
+        }))
+        self.assertTrue(_is_retryable_detail_meta({
+            "http_status": 429,
+            "retry_after_seconds": 30,
+        }))
+        self.assertFalse(_is_retryable_detail_meta({
+            "http_status": 404,
+            "error": "HTTP 404",
+        }))
+        self.assertFalse(_is_retryable_detail_meta({
+            "status": "OK",
+            "fetched_at_utc": "2026-12-08T12:00:00Z",
+        }))
 
     def test_retry_after_honors_provider_429_and_shortens_transient_5xx_backoff(self):
         now = datetime(2026, 12, 8, tzinfo=timezone.utc)
