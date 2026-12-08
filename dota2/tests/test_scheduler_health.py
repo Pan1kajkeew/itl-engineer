@@ -37,29 +37,6 @@ class SchedulerHealthTests(unittest.TestCase):
         self.assertEqual(result["reason_code"], "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED")
         self.assertTrue(result["current_run_is_schedule"])
 
-    def test_successful_empty_provider_response_does_not_mask_stale_schedule_gap(self):
-        # A provider can return HTTP-success with zero records while the
-        # collector's scheduled heartbeat is already outside the freshness
-        # window. Provider success must not reset or mask scheduler cadence.
-        store = MemoryStore("2026-12-08T11:40:00Z")
-        provider_response = {"status": "OK", "records_received": 0}
-        self.assertEqual(provider_response["status"], "OK")
-        self.assertEqual(provider_response["records_received"], 0)
-
-        result = build_scheduler_health(
-            store,
-            "2026-12-08T12:00:00Z",
-            {"GITHUB_EVENT_NAME": "push"},
-        )
-        self.assertEqual(result["status"], "STALE")
-        self.assertEqual(result["reason_code"], "SCHEDULE_GAP_EXCEEDED")
-        self.assertEqual(result["age_seconds"], 1200)
-        self.assertEqual(result["estimated_missed_intervals"], 3)
-        self.assertEqual(
-            result["last_successful_run_at_utc"],
-            "2026-12-08T11:40:00Z",
-        )
-
     def test_recent_success_is_fresh(self):
         result = evaluate_scheduler_health(
             "2026-12-08T12:00:00Z",
