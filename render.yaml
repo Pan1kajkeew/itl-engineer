@@ -20,6 +20,12 @@ services:
         sync: false
       - key: DATA_DIR
         value: /app/data/runtime
+      - key: TELEGRAM_POLL_LOCK_FILE
+        value: /app/data/runtime/telegram-poller.lock
+      - key: TELEGRAM_HEARTBEAT_STALE_SECONDS
+        value: "90"
+      - key: LIVE_HEARTBEAT_STALE_SECONDS
+        value: "120"
       - key: OUTPUT_DIR
         value: /app/data/output
       - key: FIXTURES_PATH
