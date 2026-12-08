@@ -72,3 +72,19 @@ Team changes are reconstructed from observed player lineups; they are not labell
 ## Explicitly excluded
 
 Bookmaker feeds, odds, market probabilities and market benchmarks are prohibited from collection, features, training, calibration and output. A model with insufficient roster history remains `COLLECTING_PLAYER_HISTORY`; it does not turn a candidate into a BET signal.
+
+
+## Owner-selected Top-10 queue priority
+
+The incremental detail collector now uses the versioned identity map in `config/owner_top10_identity_map.json` to prioritize series containing an exact owner-selected OpenDota team ID. The remaining professional BO3/BO5 series stay in the queue after the owner cohort; this is a priority policy, not a filter that removes non-Top-10 training examples.
+
+The queue order is used only for downloading map details. `build_series_examples()` still sorts completed series by start time, applies a strict pre-series cutoff, builds the target series' feature row before adding that series' player observations to future history, and retains all maps from earlier series for subsequent player/roster history. Thus the queue optimization does not relax chronological evaluation or permit current-series/future-map leakage.
+
+The daily collector report records owner-cohort series and map counts separately:
+- `owner_top10_series_in_window`;
+- `owner_top10_first_map_details_collected`;
+- `owner_top10_map_details_available`;
+- `owner_top10_map_details_collected`;
+- `owner_top10_maps_waiting_for_details`.
+
+The owner-team priority uses exact OpenDota IDs only. It does not rewrite team names, join historical organizations across unverified ID transitions, or create individual team calibrators.
