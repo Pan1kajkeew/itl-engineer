@@ -177,7 +177,7 @@ The Cito IDs were checked with Cito team search and team statistics. Nine OpenDo
 
 ## 8. Series-model collection status and next action
 
-The latest available runtime snapshot from `chatgpt-bridge-inbox:bridge/latest.json`, captured at `2026-12-07T23:54:00Z`, reported:
+An earlier runtime snapshot from `chatgpt-bridge-inbox:bridge/latest.json`, captured at `2026-12-07T23:54:00Z` before the owner Top-10 diagnostics refresh and series sample-ID fix, reported:
 - `series_calibration_model.status = COLLECTING_PLAYER_HISTORY`;
 - 0 usable series examples (0 train / 0 calibration / 0 test);
 - 24,045 completed BO3/BO5 series candidates in the 1,095-day window;
