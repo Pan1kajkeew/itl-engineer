@@ -215,3 +215,31 @@ These rows are per-team intersections and must not be summed to infer the unique
 The map calibration report now includes `owner_team_coverage`, and the collector snapshot exposes it as `owner_top10_team_coverage`. Diagnostics are keyed by exact OpenDota ID from the source-backed owner identity map, with source rank, Cito ID and mapping status retained.
 
 The block reports each team's appearances in the chronological train, calibration and holdout splits. Per-team metrics are emitted only after the minimum 30 holdout map threshold; smaller samples are explicitly marked insufficient. These are diagnostics of the single shared map model, not team-specific models. The complete global professional-map dataset remains eligible for training, and the existing model features and weights are unchanged by this reporting addition.
+
+
+## 10. Owner-selected Top-10 map-model holdout snapshot (7 December 2026 artifact)
+
+A separate owner-selected Top-10 diagnostic was independently reconstructed from the archived [historical calibration run #47904242971](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/47904242971), artifact `dota2-historical-calibration` (artifact ID `16104808299`). The reconstruction used the exact saved global model weights, feature-generation logic and chronological split from the repository. It reproduced the archive's global holdout counts and all headline global metrics exactly: 30,186 holdout maps, Brier 0.241840, log loss 0.676365, ECE-10 0.015161 and 56.0823% accuracy at 50%.
+
+These per-team rows evaluate the **same single shared global map model** from each selected team's perspective. They are diagnostics, not ten fitted team models and not ten independently calibrated predictors.
+
+| Owner-selected team | Source rank | OpenDota ID | History maps | Train | Calibration | Holdout | Brier | Log loss | ECE-5 | Accuracy |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Team Yandex | 1 | 9823272 | 409 | 0 | 0 | 406 | 0.232049 | 0.656414 | 0.097991 | 61.58% |
+| PARIVISION | 2 | 9824702 | 157 | 0 | 0 | 150 | 0.236031 | 0.664389 | 0.139142 | 63.33% |
+| Team Spirit | 3 | 7119388 | 1,654 | 862 | 379 | 407 | 0.227552 | 0.646254 | 0.060341 | 60.44% |
+| Team Liquid | 4 | 2163 | 3,181 | 2,283 | 403 | 463 | 0.231215 | 0.654006 | 0.050061 | 60.26% |
+| Natus Vincere | 5 | 36 | 2,735 | 2,140 | 178 | 364 | 0.228621 | 0.649231 | 0.049435 | 66.48% |
+| Aurora Gaming | 6 | 9467224 | 728 | 0 | 224 | 497 | 0.227019 | 0.644727 | 0.040274 | 62.78% |
+| BetBoom Team | 7 | 8255888 | 1,268 | 535 | 316 | 407 | 0.231524 | 0.655781 | 0.048739 | 62.16% |
+| Team Falcons | 7 | 9247354 | 888 | 134 | 409 | 340 | 0.234324 | 0.660716 | 0.062411 | 60.00% |
+| 1W Team | 8 | 10182357 | 108 | 0 | 0 | 105 | 0.243762 | 0.680235 | 0.062918 | 60.00% |
+| LGD Gaming | 9 | 15 | 2,938 | 2,779 | 56 | 73 | 0.236394 | 0.665766 | 0.013572 | 64.38% |
+
+### Reading these diagnostics safely
+
+- The chronological model split ends training at 29 March 2024, calibration at 28 May 2025, and the holdout begins after that timestamp. Teams such as Yandex, PARIVISION and 1W have no train/calibration rows under their current exact OpenDota IDs; this is a consequence of their current identity/history window in the archived dataset, not missing global training.
+- Team Falcons' cross-provider mapping is still directory-name-only; its Cito-to-OpenDota match-level link is not confirmed. Treat its row as provisional identity evidence.
+- All provider mappings still lack proven all-time validity intervals. These counts do not merge legacy/renamed organizations with current IDs. Exact-ID filtering is intentionally conservative.
+- Per-team sample sizes vary from 73 to 497. Brier/log-loss/ECE are useful diagnostic slices but are not evidence of separate per-team calibration or a direct betting signal. The lowest Brier is not a team-strength ranking.
+- The model remains global and uses only Elo difference, recent form difference and 90-day activity difference. Roster continuity, exact MMR, role changes, patch and draft are not inputs to these archived map-model weights.
