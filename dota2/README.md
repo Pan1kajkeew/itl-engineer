@@ -287,6 +287,8 @@ The read-only API service is declared in the root `render.yaml` as `dota2ty-api`
 - `/api/v1/freshness` — snapshot freshness, GitHub Actions schedule health, and runtime worker health as separate fields.
 - `/api/v1/snapshot` — exact canonical snapshot.
 - `/api/v1/teams` — tracked, provider and historical team cohorts.
+- `/api/v1/players` — player identities keyed by OpenDota account ID, with per-match observations and purchase logs.
+- `/api/v1/rosters` — observed five-player lineups per match, with side, account IDs and provenance; not a current-roster claim.
 - `/api/v1/series` — fixtures and series.
 - `/api/v1/matches` — live games, maps and post-match details.
 - `/api/v1/decisions` — existing decision output and model status; the API does not calculate new probabilities.
@@ -294,12 +296,12 @@ The read-only API service is declared in the root `render.yaml` as `dota2ty-api`
 
 Data freshness is computed from `captured_at_utc`; scheduler cadence remains a separate status from `scheduler_health`. Missing or invalid timestamps are `UNKNOWN`, not `FRESH`. If the snapshot source is unavailable, data endpoints return 503 with `UNKNOWN`; `/health` still reports whether the HTTP process is alive.
 
-The API exposes the same canonical snapshot fields used by the collector and Telegram status path. The Render API service is read-only and requires no bot token or provider credentials.
+The API exposes the same canonical snapshot fields used by the collector and Telegram status path. The Render API service is read-only and requires no bot token or provider credentials. Player identity is merged only by stable account ID; missing IDs remain unresolved. `lane_role` and `is_roaming` are exposed as source evidence and are not promoted to verified player positions.
 
 
 ### Render runtime cadence and restart proof
 
-The Render Background Worker is the persistent five-minute runtime owner. Its live monitor already runs a periodic snapshot loop using `DOTA2_SNAPSHOT_INTERVAL_SECONDS=300`; this is distinct from GitHub Actions scheduled events, which remain best-effort backup/diagnostics.
+The Render Background Worker is designed to be the persistent five-minute runtime owner. The service must be deployed and verified in the Render workspace before this design is considered active. Its live monitor already runs a periodic snapshot loop using `DOTA2_SNAPSHOT_INTERVAL_SECONDS=300`; this is distinct from GitHub Actions scheduled events, which remain best-effort backup/diagnostics.
 
 - The worker records a durable boot ID, start counter, last successful snapshot ID/time, and Telegram poller heartbeat in the SQLite database on the persistent `/app/data` disk.
 - Each periodic snapshot carries a `runtime_health` object and is republished to `chatgpt-bridge-inbox:bridge/latest.json` when `DOTA2_BRIDGE_PUBLISH_ENABLED=true`.
