@@ -231,6 +231,23 @@ def _process_contact(message):
         )
 
 
+def _scheduler_status_line(scheduler):
+    scheduler = scheduler if isinstance(scheduler, dict) else {}
+    age = scheduler.get("age_seconds")
+    age_label = "UNKNOWN" if age is None else f"{int(age)}s"
+    last_success = scheduler.get("last_successful_run_at_utc") or "UNKNOWN"
+    missed = scheduler.get("estimated_missed_intervals")
+    missed_label = "UNKNOWN" if missed is None else str(int(missed))
+    status = scheduler.get("status", "UNKNOWN")
+    trigger = scheduler.get("observed_trigger", "UNKNOWN")
+    reason = scheduler.get("reason_code", "UNKNOWN")
+    return (
+        f"GitHub Actions schedule: {status} · trigger: {trigger} · "
+        f"last success: {last_success} · age: {age_label} · "
+        f"missed: {missed_label} · reason: {reason}"
+    )
+
+
 def _send_status(chat_id):
     path = _latest_snapshot()
     if not path:
@@ -239,9 +256,7 @@ def _send_status(chat_id):
     data = json.loads(path.read_text(encoding="utf-8"))
     health = data.get("source_health", {})
     scheduler = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
-    scheduler_age = scheduler.get("age_seconds")
-    scheduler_age_label = "UNKNOWN" if scheduler_age is None else f"{int(scheduler_age)}s"
-    scheduler_last_success = scheduler.get("last_successful_run_at_utc") or "UNKNOWN"
+    scheduler_status_line = _scheduler_status_line(scheduler)
     q = data.get("data_quality", {})
     calibration = data.get("calibration") or {}
     calibration_counts = calibration.get("sample_counts") or {}
@@ -314,7 +329,7 @@ def _send_status(chat_id):
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
-        f"GitHub Actions schedule: {scheduler.get('status', 'UNKNOWN')} · trigger: {scheduler.get('observed_trigger', 'UNKNOWN')} · last success: {scheduler_last_success} · age: {scheduler_age_label}\n"
+        f"{scheduler_status_line}\n"
         f"Core/extended: {len(tracked_team_names())} · OpenDota /teams: "
         f"{(data.get('team_universe') or {}).get('returned_count', 0)} "
         f"(active: {(data.get('team_universe') or {}).get('active_count', 0)})\n"
