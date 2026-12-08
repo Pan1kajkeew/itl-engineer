@@ -295,3 +295,15 @@ The read-only API service is declared in the root `render.yaml` as `dota2ty-api`
 Data freshness is computed from `captured_at_utc`; scheduler cadence remains a separate status from `scheduler_health`. Missing or invalid timestamps are `UNKNOWN`, not `FRESH`. If the snapshot source is unavailable, data endpoints return 503 with `UNKNOWN`; `/health` still reports whether the HTTP process is alive.
 
 The API exposes the same canonical snapshot fields used by the collector and Telegram status path. The Render API service is read-only and requires no bot token or provider credentials.
+
+
+### Render runtime cadence and restart proof
+
+The Render Background Worker is the persistent five-minute runtime owner. Its live monitor already runs a periodic snapshot loop using `DOTA2_SNAPSHOT_INTERVAL_SECONDS=300`; this is distinct from GitHub Actions scheduled events, which remain best-effort backup/diagnostics.
+
+- The worker records a durable boot ID, start counter, last successful snapshot ID/time, and Telegram poller heartbeat in the SQLite database on the persistent `/app/data` disk.
+- Each periodic snapshot carries a `runtime_health` object and is republished to `chatgpt-bridge-inbox:bridge/latest.json` when `DOTA2_BRIDGE_PUBLISH_ENABLED=true`.
+- The Render worker needs a GitHub token with repository Contents: Read and write permission in its `GITHUB_TOKEN` environment variable. Configure it as a Render secret; never commit it.
+- After Render is confirmed Live, set the GitHub Actions repository variable `TELEGRAM_UPDATES_MODE=render`. The Actions collector then disables its `getUpdates` polling and skips snapshot publishing, preventing a second Telegram poller and a competing bridge writer.
+- Do not set that GitHub variable before the Render worker is Live and verified; otherwise Telegram command polling would be disabled without a confirmed replacement owner.
+- A restart is considered proven only after a new boot ID appears with an incremented start counter and `restart_recovery=PERSISTED_STATE_RESTORED`, referencing the previous persisted snapshot. A CI run or a single artifact upload is not restart proof.
