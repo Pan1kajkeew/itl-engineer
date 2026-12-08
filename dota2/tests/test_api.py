@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from dota2.api import API_VERSION, build_freshness, build_response
+from dota2.api import API_VERSION, build_freshness, build_response, load_api_response
 
 
 class Dota2tyApiContractTests(unittest.TestCase):
@@ -130,6 +130,16 @@ class Dota2tyApiContractTests(unittest.TestCase):
         status, body = build_response("/api/v1/freshness", self.snapshot, now=self.now)
         self.assertEqual(status, 200)
         self.assertEqual(body["api_version"], API_VERSION)
+
+
+    def test_process_health_does_not_fetch_remote_snapshot(self):
+        class Provider:
+            def load(self):
+                raise AssertionError("process health must not fetch the snapshot")
+
+        status, body = load_api_response("/health", Provider(), now=self.now)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "OK")
 
 
 if __name__ == "__main__":
