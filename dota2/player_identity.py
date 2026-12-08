@@ -70,15 +70,18 @@ def build_player_identity_history(
 
     owners = owner_team_rows if isinstance(owner_team_rows, list) else _owner_top10_rows()
     owner_by_name = {}
+    owner_catalog = {}
     for owner in owners:
-        if owner.get("mapping_status") != "MATCH_LINKED":
-            continue
         canonical = str(owner.get("canonical_name") or "").strip()
         display = str(owner.get("opendota_display_name") or "").strip()
-        if canonical:
-            owner_by_name[_team_key(canonical)] = canonical
+        if not canonical:
+            continue
+        owner_catalog[canonical] = str(owner.get("mapping_status") or "UNKNOWN")
+        if owner.get("mapping_status") != "MATCH_LINKED":
+            continue
+        owner_by_name[_team_key(canonical)] = canonical
         if display:
-            owner_by_name[_team_key(display)] = canonical or display
+            owner_by_name[_team_key(display)] = canonical
 
     players = {}
     unresolved_rows = []
@@ -374,13 +377,18 @@ def build_player_identity_history(
         team["roster_observations"] += 1
 
     owner_coverage = []
-    for team in sorted(set(owner_by_name.values()), key=_team_key):
+    for team, mapping_status in sorted(owner_catalog.items(), key=lambda item: _team_key(item[0])):
+        match_linked = mapping_status == "MATCH_LINKED"
         owner_coverage.append({
             "team_name": team,
+            "mapping_status": mapping_status,
             "observed_match_count": len(owner_match_ids[team]),
             "unique_player_count": len(owner_player_ids[team]),
-            "evidence_status": "EXACT_DISPLAY_NAME_MATCH_IN_MATCH_LINEUPS"
-            if owner_match_ids[team] else "NO_MATCH_LINEUP_EVIDENCE",
+            "evidence_status": (
+                "CROSS_PROVIDER_MAPPING_NOT_MATCH_LINKED" if not match_linked
+                else "EXACT_DISPLAY_NAME_MATCH_IN_MATCH_LINEUPS" if owner_match_ids[team]
+                else "NO_MATCH_LINEUP_EVIDENCE"
+            ),
             "identity_validity_intervals_established": False,
         })
 
