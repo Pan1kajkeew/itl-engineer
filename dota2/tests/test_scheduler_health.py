@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from dota2.scheduler_finalize import finalize_scheduled_cycle
 from dota2.scheduler_health import (
@@ -188,6 +189,25 @@ class SchedulerHealthTests(unittest.TestCase):
             "2026-12-08T15:00:00Z",
         )
 
+
+
+    def test_finalizer_restores_previous_encrypted_state_before_writing_timestamp(self):
+        events = []
+        store = MemoryStore()
+        with patch("dota2.scheduler_finalize.Store", return_value=store):
+            result = finalize_scheduled_cycle(
+                store=None,
+                restore_state=lambda: events.append("restore"),
+                save_state=lambda: events.append("save"),
+                environ={"GITHUB_EVENT_NAME": "schedule"},
+                completed_at="2026-12-08T15:00:00Z",
+            )
+        self.assertTrue(result)
+        self.assertEqual(events, ["restore", "save"])
+        self.assertEqual(
+            store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
+            "2026-12-08T15:00:00Z",
+        )
 
     def test_workflow_finalizes_schedule_only_after_snapshot_publish_and_before_artifact_upload(self):
         workflow_path = (
