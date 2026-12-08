@@ -300,7 +300,7 @@ def build_player_identity_history(
                 "team_id_provenance": sorted(
                     per_match_team_id_sources[(match_id, team_key)]
                 ),
-                "owner_top10_team": owner_by_name.get(team_key),
+                "owner_top10_display_name_candidate": owner_by_name.get(team_key),
                 "match_id": match_id,
                 "series_id": series_id,
                 "observed_at_utc": start_at,
@@ -360,7 +360,7 @@ def build_player_identity_history(
         for key, items in grouped_teams.items():
             memberships.append({
                 "team_name": items[0]["team_name"],
-                "owner_top10_team": owner_by_name.get(key),
+                "owner_top10_display_name_candidate": owner_by_name.get(key),
                 "first_observed_at_utc": items[0]["observed_at_utc"],
                 "last_observed_at_utc": items[-1]["observed_at_utc"],
                 "observed_match_count": len(items),
@@ -448,7 +448,7 @@ def build_player_identity_history(
     for team_name, values in sorted(team_coverage.items(), key=lambda item: _team_key(item[0])):
         coverage_rows.append({
             "team_name": team_name,
-            "owner_top10_team": owner_by_name.get(_team_key(team_name)),
+            "owner_top10_display_name_candidate": owner_by_name.get(_team_key(team_name)),
             "observed_match_count": len(values["match_ids"]),
             "unique_player_count": len(values["player_ids"]),
             "roster_observation_count": values["roster_observations"],
@@ -463,7 +463,8 @@ def build_player_identity_history(
             "unique_player_count": len(owner_player_ids[team]),
             "evidence_status": (
                 "CROSS_PROVIDER_MAPPING_NOT_MATCH_LINKED" if not match_linked
-                else "EXACT_DISPLAY_NAME_MATCH_IN_MATCH_LINEUPS" if owner_match_ids[team]
+                else "EXACT_DISPLAY_NAME_MATCH_CANDIDATE_CURRENT_CROSSWALK_UNBOUNDED"
+                if owner_match_ids[team]
                 else "NO_MATCH_LINEUP_EVIDENCE"
             ),
             "identity_validity_intervals_established": False,
