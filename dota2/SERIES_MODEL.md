@@ -94,7 +94,7 @@ The owner-team priority uses exact OpenDota IDs only. It does not rewrite team n
 
 The global map model now reports a second, separate holdout-coverage block for the owner-selected Top-10 from `config/owner_top10_identity_map.json`. This block is computed by exact OpenDota team ID, not display name, because provider display names and historical organization IDs can change.
 
-For each selected team it records history appearances and split appearances (train/calibration/holdout), then evaluates the existing shared model's holdout predictions from that team's perspective. Metrics are shown only when the team has at least 30 holdout maps; otherwise the status is explicitly `NO_HOLDOUT_OBSERVATIONS` or `INSUFFICIENT_TEAM_HOLDOUT`.
+For each selected team it records history appearances and split appearances (train/calibration/holdout), then evaluates the existing shared model's holdout predictions from that team's perspective. Metrics are shown only when the team has at least 30 holdout maps; otherwise the status is explicitly `NO_HOLDOUT_OBSERVATIONS`, `INSUFFICIENT_TEAM_HOLDOUT`, or `MODEL_NOT_FIT_OR_INCOMPLETE_HOLDOUT_OUTPUT` when no complete set of fitted holdout scores exists.
 
 This is diagnostic reporting only:
 - the global model still trains on the full accepted professional-map dataset;
