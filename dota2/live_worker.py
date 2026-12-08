@@ -316,7 +316,14 @@ def _send_new_map_results(snapshot, store, send_document, chat_ids):
     return sent_count
 
 
-def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
+def _wait_for_stop(stop_event, seconds):
+    if stop_event is not None:
+        return stop_event.wait(seconds)
+    time.sleep(seconds)
+    return False
+
+
+def live_monitor_loop(send_document, send_message, chat_ids, interval=None, stop_event=None):
     interval = int(interval or os.getenv("LIVE_POLL_SECONDS", DEFAULT_INTERVAL))
     idle_interval = int(os.getenv("IDLE_POLL_SECONDS", "300"))
     snapshot_interval = max(60, int(os.getenv("DOTA2_SNAPSHOT_INTERVAL_SECONDS", "300")))
@@ -347,7 +354,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
         except Exception as exc:
             print("Live team ID bootstrap failed; will retry after next snapshot:", type(exc).__name__)
 
-    while True:
+    while stop_event is None or not stop_event.is_set():
         try:
             now_utc = datetime.now(timezone.utc)
             if time.monotonic() - last_heartbeat >= 60:
@@ -404,7 +411,7 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
 
             current_interval = interval if (active_fixture_window or time.monotonic() < active_live_until) else idle_interval
             if time.monotonic() - last_live_poll < current_interval:
-                time.sleep(5)
+                _wait_for_stop(stop_event, 5)
                 continue
 
             source = fetch_live()
@@ -523,14 +530,14 @@ def live_monitor_loop(send_document, send_message, chat_ids, interval=None):
                         )
         except Exception as exc:
             print("Live monitor error:", type(exc).__name__, str(exc)[:200])
-        time.sleep(5)
+        _wait_for_stop(stop_event, 5)
 
 
-def start_live_monitor(send_document, send_message, chat_ids=None):
+def start_live_monitor(send_document, send_message, chat_ids=None, stop_event=None):
     import threading
     thread = threading.Thread(
         target=live_monitor_loop,
-        args=(send_document, send_message, list(chat_ids or [])),
+        args=(send_document, send_message, list(chat_ids or []), None, stop_event),
         daemon=True,
         name="opendota-live-monitor",
     )
