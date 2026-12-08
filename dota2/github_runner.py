@@ -358,6 +358,68 @@ def _restore_historical_calibration_artifact() -> bool:
     return HISTORY_PATH.is_file()
 
 
+def restore_local_runtime_state_artifact() -> bool:
+    """Restore the just-created encrypted state artifact for a post-collector workflow step."""
+    if not STATE_KEY:
+        raise RuntimeError("DOTA2_STATE_KEY is not configured")
+    if not STATE_ARTIFACT_PATH.is_file():
+        raise RuntimeError("Local encrypted runtime-state artifact is missing")
+
+    encrypted = STATE_ARTIFACT_PATH.read_bytes()
+    plain = Fernet(STATE_KEY.encode("ascii")).decrypt(encrypted)
+    required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    optional_members = {
+        HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
+        SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
+    }
+    destinations = {
+        "dota2.sqlite3": DB_PATH,
+        "fixtures.json": FIXTURES_PATH,
+        "latest.json": LATEST_PATH,
+        HISTORY_FILENAME: HISTORY_PATH,
+        MODEL_FILENAME: CALIBRATION_MODEL_PATH,
+        REPORT_FILENAME: CALIBRATION_REPORT_PATH,
+        SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
+        SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
+        SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
+    }
+
+    with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        available = set(archive.namelist())
+        missing = required_members - available
+        if missing:
+            raise RuntimeError(
+                "Local encrypted runtime-state is incomplete; missing: "
+                + ", ".join(sorted(missing))
+            )
+        restored_files = {
+            name: archive.read(name)
+            for name in (required_members | optional_members)
+            if name in available
+        }
+
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    for name, payload in restored_files.items():
+        target = destinations[name]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(target.name + ".restore.tmp")
+        try:
+            with temporary.open("wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        except Exception:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+            raise
+
+    print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
+    return True
+
+
 def save_runtime_state() -> Path:
     """Encrypt PII-bearing SQLite state before it is uploaded as a public-repo artifact."""
     if not STATE_KEY:
