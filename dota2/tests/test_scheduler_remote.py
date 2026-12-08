@@ -82,6 +82,72 @@ class SchedulerRemoteTests(unittest.TestCase):
         self.assertTrue(result["latest_schedule_failure_visible"])
         self.assertEqual(result["authoritative_source"], "GitHubActionsWorkflowRuns")
 
+
+    def test_uses_updated_at_when_actions_run_list_omits_completed_at(self):
+        # The real GitHub list-workflow-runs object for run #79 has no
+        # completed_at field; updated_at is its completed timestamp.
+        payload = {
+            "workflow_runs": [{
+                "id": 48039895531,
+                "run_number": 79,
+                "event": "schedule",
+                "status": "completed",
+                "conclusion": "success",
+                "created_at": "2026-12-08T10:27:31Z",
+                "updated_at": "2026-12-08T10:28:27Z",
+                "run_started_at": "2026-12-08T10:27:31Z",
+            }]
+        }
+
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T19:31:26Z",
+            environ={
+                "DOTA2_SCHEDULER_REPOSITORY": "owner/repo",
+                "DOTA2_SCHEDULER_WORKFLOW_ID": "123",
+            },
+            opener=lambda request, timeout: FakeResponse(payload),
+            cache_seconds=0,
+        )
+
+        self.assertEqual(result["status"], "STALE")
+        self.assertEqual(result["reason_code"], "SCHEDULE_GAP_EXCEEDED")
+        self.assertEqual(result["last_successful_run_id"], "48039895531")
+        self.assertEqual(
+            result["last_successful_run_at_utc"],
+            "2026-12-08T10:28:27Z",
+        )
+        self.assertEqual(
+            result["latest_schedule_run_completed_at"],
+            "2026-12-08T10:28:27Z",
+        )
+        self.assertEqual(result["age_seconds"], 32579)
+        self.assertEqual(result["estimated_missed_intervals"], 108)
+
+    def test_updated_at_does_not_count_as_success_for_in_progress_run(self):
+        payload = {
+            "workflow_runs": [{
+                "id": 1001,
+                "run_number": 100,
+                "event": "schedule",
+                "status": "in_progress",
+                "conclusion": None,
+                "created_at": "2026-12-08T12:00:00Z",
+                "updated_at": "2026-12-08T12:00:30Z",
+            }]
+        }
+
+        result = fetch_authoritative_scheduler_health(
+            now="2026-12-08T12:01:00Z",
+            environ={},
+            opener=lambda request, timeout: FakeResponse(payload),
+            cache_seconds=0,
+        )
+
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertEqual(result["reason_code"], "NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED")
+        self.assertIsNone(result["last_successful_run_at_utc"])
+
+
     def test_no_successful_schedule_is_unknown_even_if_push_succeeded(self):
         payload = {
             "workflow_runs": [
