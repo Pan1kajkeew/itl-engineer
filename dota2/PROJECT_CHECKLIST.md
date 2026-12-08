@@ -31,6 +31,8 @@ This document is the project-level execution checklist. Existing issues #31 and 
 - [ ] Preserve null/unknown values; do not infer missing IDs, dates, roles, MMR, map numbers or events without explicit provenance.
 - [ ] Version schemas and provide backward-compatible migrations.
 - [ ] Separate raw ingestion, normalized entities, derived features, training datasets, model artifacts and user-facing snapshots.
+- [ ] Evaluate Firecrawl Alexandria as a historical discovery/ingestion adapter; record the exact provider, source URL/ID, retrieval time, rights/availability constraints, provenance and deduplication outcome. Do not treat scraped output as verified fact without source validation.
+- [ ] Evaluate Airtable as an operational catalogue / workflow layer mapped to canonical IDs and versioned fields; do not create a second conflicting team/player/match database. If the integration is not proven end-to-end, mark it NOT_INTEGRATED with the exact blocker.
 - [ ] Define a single application/service layer for all business decisions; clients must not reimplement analytics.
 - [ ] Add contract tests proving the same entity and decision fields are used by API, dashboard, exports and Telegram.
 
@@ -47,6 +49,8 @@ This document is the project-level execution checklist. Existing issues #31 and 
 - [ ] Maintain separate counts for raw rows, deduplicated maps, accepted map samples, completed series, map details, player observations, roster coverage and rejected rows.
 - [ ] Implement durable backfill queues with pagination, checkpoints, retries, backoff, rate limits, deduplication and resumability.
 - [ ] Record missing pages, provider caps, 429/5xx/network errors, incomplete responses and data gaps.
+- [ ] Validate Firecrawl Alexandria and other candidate historical sources against the existing canonical dataset using exact IDs, source timestamps, duplicate/conflict rates and sample audits before backfill use.
+- [ ] Validate any Airtable sync with a round-trip contract test for canonical IDs, field types, timestamps and quality flags; Airtable must not overwrite raw evidence or model artifacts.
 - [ ] Reconcile provider identities using exact match/team/player identifiers and evidence; keep ambiguous links unresolved.
 - [ ] Produce a coverage report by team, season, patch, tournament, map, series and source.
 
