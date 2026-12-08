@@ -76,18 +76,33 @@ Bookmaker feeds, odds, market probabilities and market benchmarks are prohibited
 
 ## Owner-selected Top-10 queue priority
 
-The incremental detail collector now uses the versioned identity map in `config/owner_top10_identity_map.json` to prioritize series containing an exact owner-selected OpenDota team ID. The remaining professional BO3/BO5 series stay in the queue after the owner cohort; this is a priority policy, not a filter that removes non-Top-10 training examples.
+The incremental detail collector uses the versioned identity map in `config/owner_top10_identity_map.json` and exact per-match OpenDota team IDs. Its queue tiers are:
+
+1. Team Yandex and Team Liquid first-map details;
+2. first-map details for the remaining owner-selected Top-10;
+3. first-map details for all other completed professional series;
+4. additional map details, using the same focus → owner Top-10 → general tiers.
+
+Within each tier, series remain chronologically ordered. This prioritizes the evidence needed to create one valid sample per series before spending the bounded detail budget on later maps. The default budget remains four direct detail requests per five-minute collector cycle; the interval between consecutive direct requests is at least 1.1 seconds by default. Existing details fetched by the main collector are reused and are not requested a second time.
+
+The queue is reconstructed deterministically from the archived map history, exact observed match IDs and the persisted `fetch_attempts` checkpoint in `historical/player_series_observations.json.gz`. The checkpoint survives scheduled-run restarts through the encrypted runtime-state artifact. Duplicate match IDs are skipped. First-map identity is matched only by the explicit `first_match_id`; no fixture, team-name or approximate-time mapping is used to manufacture a link.
+
+Retry policy distinguishes transient provider failures from permanent missing/unusable detail:
+- HTTP 429 honours OpenDota's `Retry-After` value (bounded to one hour); without a usable header it uses a short exponential delay.
+- HTTP 5xx and transport exceptions use a short exponential delay capped at one hour.
+- Permanently unavailable or unparseable player details keep the longer exponential retry, capped at 30 days, so they cannot consume every five-minute slot.
+- Failed responses retain the exact `requested_match_id`, even when no match payload was returned.
 
 The queue order is used only for downloading map details. `build_series_examples()` still sorts completed series by start time, applies a strict pre-series cutoff, builds the target series' feature row before adding that series' player observations to future history, and retains all maps from earlier series for subsequent player/roster history. Thus the queue optimization does not relax chronological evaluation or permit current-series/future-map leakage.
 
-The collector snapshot/report records owner-cohort series and map counts separately:
-- `owner_top10_series_in_window`;
-- `owner_top10_first_map_details_collected`;
-- `owner_top10_map_details_available`;
-- `owner_top10_map_details_collected`;
-- `owner_top10_maps_waiting_for_details`.
+The collector snapshot/report exposes progress and throughput:
+- `owner_top10_series_in_window`, `owner_top10_first_map_details_collected`, `owner_top10_maps_waiting_for_details`;
+- `focus_team_series_in_window`, `focus_team_first_map_details_collected`, `focus_team_series_waiting_for_details`;
+- `first_map_queue_due`, `first_map_queue_backoff`, `additional_map_queue_due`, `additional_map_queue_backoff`;
+- `first_map_details_added_this_cycle`, `additional_map_details_added_this_cycle`;
+- `detail_fetches_this_cycle`, `detail_fetch_successes_this_cycle`, `detail_fetch_errors_this_cycle`, `next_queue_stage`.
 
-The owner-team priority uses exact OpenDota IDs only. It does not rewrite team names, join historical organizations across unverified ID transitions, or create individual team calibrators.
+The priority uses exact per-match OpenDota IDs. It does not rewrite team names, join historical organizations across unverified ID transitions, infer series identity, change model gates or create individual team calibrators.
 
 
 ## Owner-selected Top-10 diagnostics for the shared map model
