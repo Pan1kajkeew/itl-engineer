@@ -193,6 +193,8 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         self.assertEqual(yandex["team_id"], "9823272")
         self.assertEqual(yandex["lineup_status"], "PARTIAL_LINEUP")
         self.assertEqual(yandex["team_id"], "9823272")
+        self.assertEqual(yandex["team_id_status"], "EXACT_MATCH_SIDE_ID")
+        self.assertEqual(yandex["team_id_provenance"], ["OpenDotaProMatches.match.team_id"])
         self.assertEqual(yandex_coverage["roster_observation_count"], 1)
         yandex_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Yandex")
         self.assertEqual(yandex_coverage["unique_player_count"], 1)
@@ -393,6 +395,24 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
                 for player_row in registry["players"]
                 for row in player_row["membership_intervals"]
             ))
+
+
+
+    def test_conflicting_team_ids_for_same_match_side_are_not_silently_selected(self):
+        rows = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", "9823272"),
+                player(112, "Second", "Team Yandex", "999999"),
+            ])
+        ]
+        report = build_player_identity_history(rows, owner_team_rows=self.owner_rows)
+        roster = report["roster_observations"][0]
+        self.assertIsNone(roster["team_id"])
+        self.assertEqual(roster["team_id_status"], "CONFLICTING_TEAM_IDS")
+        self.assertEqual(
+            roster["team_id_provenance"],
+            ["OpenDotaProMatches.match.team_id"],
+        )
 
 
 
