@@ -186,8 +186,25 @@ The latest available runtime snapshot from `chatgpt-bridge-inbox:bridge/latest.j
 - current detail budget: 4 map-detail requests per collector cycle;
 - no bookmaker data used.
 
-A local count over the verified historical archive, using the exact completed-series selection rules and the owner Top-10 OpenDota IDs, found **1,343** completed series involving the selected cohort, representing **3,374** map-detail records. Counts by team overlap are recorded in the engineering notes and can overlap because a series may involve more than one selected team.
+A local count over the verified historical archive, using the exact completed-series selection rules and the owner Top-10 OpenDota IDs, found **1,343** completed series involving the selected cohort, representing **3,374** map-detail records. Counts by team overlap are shown below and can overlap because a series may involve more than one selected team.
 
 The detail-fetch queue is therefore updated to prioritize exact owner-Top-10 team-ID matches first, then continue with every other professional series. This does not restrict model fitting to the owner cohort: all series remain eligible for the shared series model, and every example is still constructed chronologically with a pre-series cutoff. The report exposes owner-cohort queue progress separately.
 
 The series model must remain `COLLECTING_PLAYER_HISTORY` and numeric series probabilities must remain disabled until its minimum sample requirements, temporal calibration, recent holdout coverage, and all quality gates pass.
+
+Per-team overlap counts in the verified archive (series / map-detail records; rows overlap when two selected teams meet in the same series):
+
+| Owner-selected team | Series | Map-detail records |
+|---|---:|---:|
+| Team Yandex | 119 | 301 |
+| PARIVISION | 51 | 125 |
+| Team Spirit | 246 | 613 |
+| Team Liquid | 263 | 674 |
+| Natus Vincere | 196 | 501 |
+| Aurora Gaming | 222 | 558 |
+| BetBoom Team | 221 | 555 |
+| Team Falcons | 224 | 572 |
+| 1W Team | 37 | 90 |
+| LGD Gaming | 65 | 151 |
+
+These rows are per-team intersections and must not be summed to infer the unique 1,343 series or 3,374 map-detail records.
