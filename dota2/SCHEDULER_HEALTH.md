@@ -1,6 +1,6 @@
 # Dota2ty scheduler cadence audit
 
-**Audit timestamp:** 2026-12-08 15:47 UTC (18:47 UTC+03)  
+**Audit timestamp:** 2026-12-08 16:15:35 UTC (19:15:35 UTC+03)  
 **Workflow:** `.github/workflows/dota2-five-minute.yml`  
 **Workflow ID:** `439535751`  
 **Configured cadence:** `2-59/5 * * * *` UTC (every five minutes, offset from minute zero)  
@@ -36,7 +36,7 @@ There are 12 observed intervals between the 13 scheduled starts:
 - Longest gap: **13 h 39 min 44 sec** (#40 → #72).
 - Gaps exceeding the configured 15-minute stale threshold: **12 of 12**.
 
-The most recent scheduled run was #79 at 10:27:31 UTC. It completed at 10:28:27 UTC. The published bridge snapshot `24995612-9dc0-47da-8d3f-0b19b4626768` was captured at 10:28:00.200658 UTC. At the audit timestamp (15:47 UTC), the snapshot was approximately **5 h 19 min old**.
+The most recent scheduled run was #79 at 10:27:31 UTC. It completed at 10:28:27 UTC. The published bridge snapshot `24995612-9dc0-47da-8d3f-0b19b4626768` was captured at 10:28:00.200658 UTC. At the audit timestamp (16:15:35 UTC), the snapshot was approximately **5 h 47 min 35 sec old**; the last successful schedule event was approximately **5 h 48 min 04 sec old** (20,884 seconds). With a 300-second expected cadence, that represents **69 estimated missed schedule opportunities** after excluding the currently due interval. The 900-second grace threshold had been exceeded by more than five hours.
 
 The snapshot showed successful provider responses at capture time, including OpenDota live at 10:28:00 UTC. That provider response status does not make the snapshot current several hours later. A successful old response and a successful empty response are distinct from scheduler continuity; the scheduler signal must be evaluated independently.
 
@@ -55,3 +55,15 @@ The implementation classifies cadence as `FRESH`, `STALE` or `UNKNOWN`, persists
 5. Confirm the runtime-state artifact persists the last-success timestamp across a new GitHub-hosted runner.
 
 **Conclusion:** the configured five-minute cron is not supported by the observed run history. The data proves sparse scheduled execution, not 24/7 or five-minute continuity. Operational acceptance remains blocked until PR #56 is merged and subsequent production schedule runs provide evidence of regular execution.
+
+
+## Verification addendum — 2026-12-08 16:15:35 UTC
+
+- No later `event=schedule` run appeared in the workflow-specific history query; the latest remains run #79 at 10:27:31 UTC. The workflow metadata still reports `state=active`. Other push/PR runs are not counted as scheduled cycles.
+- PR #56 latest HEAD: `84946b1440b253c5ca3532069ff796a708e0a49b`. [PR CI run #515](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48103676101) succeeded: compile, **167 unit tests**, and Docker container build. The current PR remains open and unmerged.
+- Missed-interval estimation now handles partial intervals: at 5m01s one five-minute opportunity is counted as missed; exactly 5m does not count the currently due interval.
+- The schedule success timestamp is finalized only after snapshot publication. The workflow step restores the local encrypted runtime artifact, updates SQLite, re-encrypts the state, and runs before the artifact upload. The finalizer step now explicitly receives `DOTA2_STATE_KEY`, `DATA_DIR`, `OUTPUT_DIR` and `FIXTURES_PATH`.
+- Telegram `/status` recomputes the scheduler age at request time from the last successful schedule timestamp. It no longer trusts a `FRESH` value frozen into an old snapshot. The test suite verifies a snapshot that was once FRESH becomes STALE after the 900-second threshold.
+- API parity remains dependent on the separate Dota2ty API PR being merged/deployed against the same snapshot source. The API endpoint must also recompute scheduler age at request time; otherwise the same stale-snapshot issue would remain.
+
+**Current decision:** code and CI are ready, but operational continuity is still not demonstrated. The available production run history continues to prove sparse schedule execution, not five-minute or 24/7 execution. Do not close #44 until PR #56 is merged by the authorized owner, the API parity change is deployed, and several successive real schedule events with fresh snapshot/artifact timestamps are observed.
