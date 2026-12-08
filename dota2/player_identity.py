@@ -49,6 +49,62 @@ def _field_source(player, field, fallback):
     return str(source or fallback)
 
 
+def enrich_observations_with_match_team_ids(observations, historical_matches):
+    """Attach provider team IDs only via exact match_id + player_slot side linkage."""
+    by_match_id = {
+        str(row.get("match_id")): row
+        for row in (historical_matches if isinstance(historical_matches, list) else [])
+        if isinstance(row, dict) and row.get("match_id") not in (None, "")
+    }
+    enriched = 0
+    unmatched_match_ids = 0
+    unchanged = []
+    for observation in observations if isinstance(observations, list) else []:
+        if not isinstance(observation, dict):
+            continue
+        row = dict(observation)
+        match_id = str(row.get("match_id") or row.get("map_id") or "").strip()
+        match = by_match_id.get(match_id)
+        if match is None:
+            unmatched_match_ids += 1
+            unchanged.append(row)
+            continue
+        players = []
+        radiant_id = match.get("radiant_team_id")
+        dire_id = match.get("dire_team_id")
+        for player in row.get("players") or []:
+            if not isinstance(player, dict):
+                continue
+            item = dict(player)
+            if item.get("team_id") in (None, ""):
+                try:
+                    slot = int(item.get("player_slot"))
+                except (TypeError, ValueError):
+                    slot = None
+                candidate = radiant_id if slot is not None and 0 <= slot < 128 else (
+                    dire_id if slot is not None and 128 <= slot < 256 else None
+                )
+                if candidate not in (None, ""):
+                    item["team_id"] = str(candidate)
+                    item["team_id_provenance"] = (
+                        "OpenDotaProMatches.exact_match_id+player_slot.radiant_team_id"
+                        if slot < 128
+                        else "OpenDotaProMatches.exact_match_id+player_slot.dire_team_id"
+                    )
+                    enriched += 1
+            players.append(item)
+        row["players"] = players
+        unchanged.append(row)
+    return unchanged, {
+        "source": "OpenDotaProMatches",
+        "join_key": "exact_match_id",
+        "side_key": "player_slot",
+        "player_team_ids_added": enriched,
+        "observations_without_exact_match_link": unmatched_match_ids,
+        "nickname_or_approximate_time_join_used": False,
+    }
+
+
 def build_player_identity_history(
     observations,
     generated_at_utc=None,
