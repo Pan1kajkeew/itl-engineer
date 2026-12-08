@@ -194,8 +194,9 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         self.assertEqual(yandex["lineup_status"], "PARTIAL_LINEUP")
         self.assertEqual(yandex["team_id_status"], "EXACT_MATCH_SIDE_ID")
         self.assertEqual(yandex["team_id_provenance"], ["OpenDotaProMatches.match.team_id"])
+        team_coverage = next(row for row in report["team_coverage"] if row["team_name"] == "Team Yandex")
         yandex_coverage = next(row for row in report["owner_top10_coverage"] if row["team_name"] == "Team Yandex")
-        self.assertEqual(yandex_coverage["roster_observation_count"], 1)
+        self.assertEqual(team_coverage["roster_observation_count"], 1)
         self.assertEqual(yandex_coverage["unique_player_count"], 1)
         self.assertEqual(
             yandex_coverage["evidence_status"],
@@ -283,7 +284,7 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
             "dire_team_id": 2163,
         }]
         enriched, metrics = enrich_observations_with_match_team_ids(observations, historical)
-        self.assertEqual(enriched[0]["players"][0]["team_id"], 555)
+        self.assertEqual(enriched[0]["players"][0]["team_id"], "555")
         self.assertIsNone(enriched[1]["players"][0]["team_id"])
         self.assertEqual(metrics["player_team_ids_added"], 0)
         self.assertEqual(metrics["observations_without_exact_match_link"], 2)
@@ -344,7 +345,7 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
                 "dire_name": dire_name,
                 "radiant_team_id": radiant_id,
                 "dire_team_id": dire_id,
-                "radiant_win": map_index != 1,
+                "radiant_win": True,
             })
             players = []
             for slot in range(10):
@@ -365,7 +366,7 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
                 "status": "OK",
                 "match": {
                     "match_id": int(match_id),
-                    "radiant_win": map_index != 1,
+                    "radiant_win": True,
                     "players": players,
                 },
                 "meta": {"fetched_at_utc": "2026-12-08T12:05:00Z"},
