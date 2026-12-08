@@ -84,3 +84,44 @@ Telegram `/status` now calls the read-only GitHub Actions workflow-runs endpoint
 Tests cover last successful schedule selection, push/manual exclusion, later failed scheduled runs, cache expiry, and fail-closed behavior on GitHub API errors.
 
 This removes the independent-Render-disk mismatch in Telegram. The standalone API must use the same helper and source before API/dashboard parity can be marked complete.
+
+## Diagnostic and recovery follow-up — 2026-12-08
+
+### What the evidence says
+
+- The workflow file exists on the default branch and defines a valid five-minute schedule. The current cron was offset from minute zero; it was not a malformed expression.
+- The observed schedule history contains 13 successful event=schedule runs (#26, #27, #28, #29, #30, #31, #32, #33, #35, #39, #40, #72 and #79). The 12 observed gaps range from 5 h 07 min 37 sec to 13 h 39 min 44 sec; every gap exceeds the 15-minute stale threshold.
+- Run #79 completed successfully. Its log shows the collector, snapshot publication and encrypted runtime-state artifact upload completed successfully. Snapshot capture was 2026-12-08 10:28:00 UTC; artifact 16158452681 was uploaded at 10:28:23 UTC.
+- Therefore, the observed symptom is missing schedule-triggered workflow runs, not a series of collector failures. The runs that did start were successful.
+- Push, pull-request and manual runs are not evidence of cron continuity.
+
+### Root-cause assessment
+
+The repository evidence does **not** identify one definitive external cause. The GitHub workflow is active and the cron expression is valid, but that does not prove that the GitHub scheduler delivered each event.
+
+GitHub documents two relevant failure modes:
+1. Scheduled events may be delayed or dropped during high Actions load.
+2. A scheduled workflow can stop even while enabled and manual dispatch still works if its associated actor is suspended, deleted or deprovisioned; changing the cron expression in a commit by a writer can reactivate it.
+
+The available run payload/log evidence does not expose a definitive actor-suspension signal or a GitHub scheduler incident identifier. High load and a deactivated schedule actor are therefore **plausible causes, not confirmed root cause**. Public-repository auto-disable after 60 days without activity is not established by this evidence and should not be assumed.
+
+References:
+- https://docs.github.com/en/actions/how-tos/troubleshoot-workflows
+- https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
+
+### Changes prepared in PR #56
+
+- Bound schedule-history lookups to one request (event=schedule, per_page=100). If all 100 newest schedule events contain no successful completion, health is STALE with a lower-bound age diagnostic; the monitor no longer pages through an arbitrarily long failure history.
+- Cache GitHub API lookup failures for the configured TTL and continue to return UNKNOWN; this prevents repeated /status calls from hammering a rate-limited endpoint.
+- Added regression coverage for the full failed history window, partial history with no success, and negative caching.
+- Shifted the cron offset from minute 2 to minute 4 while retaining a five-minute cadence. After this change is merged to the default branch, it provides the documented schedule-expression reactivation trigger if the prior workflow actor was deactivated. It does not guarantee GitHub will never delay or drop a scheduled event.
+
+### Still required for operational acceptance
+
+1. Merge PR #56 through the repository's normal owner review process.
+2. Observe several consecutive real event=schedule runs after the cron change reaches main.
+3. For each run, verify the run interval, successful collector, snapshot captured_at_utc, matching run ID, and encrypted dota2-runtime-state artifact; verify a runner restart restores the prior successful heartbeat.
+4. If schedule events remain sparse, inspect the workflow's configured actor/account status and GitHub Actions service-side delivery; repository code cannot repair a disabled/deprovisioned GitHub actor or force GitHub's scheduler to deliver events.
+5. The separate API/dashboard consumer is tracked in issue #46. Do not claim API/dashboard parity until that API consumes this same authoritative scheduler helper/status contract.
+
+**Decision:** code-side monitoring and retry-storm protections are being completed in PR #56. The external schedule-cadence criterion remains unverified until post-merge schedule evidence exists; do not close #44 solely because CI is green.
