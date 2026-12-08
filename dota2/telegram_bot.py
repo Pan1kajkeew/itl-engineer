@@ -321,6 +321,7 @@ def _send_status(chat_id):
     store = Store()
     telegram_heartbeat = store.get_state("telegram_worker_heartbeat_utc")
     live_heartbeat = store.get_state("live_monitor_heartbeat_utc")
+    render_runtime = store.get_state("render_worker_runtime", {}) or {}
     decision = data.get("decision") or {}
     series_pick = decision.get("recommended_team")
     series_market = decision.get("market") or "series_winner"
@@ -371,6 +372,7 @@ def _send_status(chat_id):
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
         f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
         f"Live monitor heartbeat: {live_heartbeat or 'UNKNOWN'}\n"
+        f"Render worker: {render_runtime.get('status', 'UNKNOWN')} · restart: {render_runtime.get('restart_recovery', 'UNKNOWN')} · poller: {render_runtime.get('telegram_poller_owner', 'UNKNOWN')}\n"
         f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
         f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
         f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
@@ -1107,7 +1109,6 @@ def run_bot():
             if not live_thread.is_alive():
                 print("Live monitor thread stopped; restarting it.")
                 live_thread = start_live_monitor(send_document, send_message, [])
-            record_worker_heartbeat(worker_store, datetime.now(timezone.utc).isoformat())
             params = urllib.parse.urlencode({
                 "timeout": 25,
                 "offset": offset,
@@ -1118,6 +1119,7 @@ def run_bot():
                 payload = json.loads(response.read().decode("utf-8"))
             if not payload.get("ok"):
                 raise RuntimeError(payload.get("description", "Telegram getUpdates failed"))
+            record_worker_heartbeat(worker_store, datetime.now(timezone.utc).isoformat())
             for update in payload.get("result", []):
                 offset = max(offset, int(update["update_id"]) + 1)
                 try:
