@@ -101,3 +101,10 @@ This is diagnostic reporting only:
 - no per-team weights or calibrators are fitted;
 - the existing global feature schema and weights are not changed by this report;
 - exact current OpenDota IDs do not assert all-time historical organization continuity; transitions must be proven separately.
+
+
+## Refreshing owner diagnostics from persisted map-model weights
+
+The incremental collector does not retrain the global map model on every five-minute cycle. When it opens a legacy report that predates owner-selected diagnostics, it reconstructs the original chronological train/calibration/holdout rows inside that report's saved training period, applies the saved base and Platt weights, and writes only the missing owner Top-10 diagnostic block.
+
+This refresh does not fit weights, change model gates, move split boundaries, or use maps recorded after the saved training-period end. Subsequent collector snapshots expose the saved diagnostic block; a new model fit regenerates it from that fit's own split.
