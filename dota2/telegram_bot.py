@@ -699,9 +699,6 @@ def _load_offset(store=None):
 
 def _save_offset(offset, store=None):
     value = max(0, int(offset))
-    if store is not None:
-        # SQLite is the canonical offset store shared with the Actions runner.
-        store.set_state("telegram_update_offset", value)
     OFFSET_FILE.parent.mkdir(parents=True, exist_ok=True)
     temp = OFFSET_FILE.with_suffix(".tmp")
     with temp.open("w", encoding="utf-8") as handle:
@@ -709,6 +706,10 @@ def _save_offset(offset, store=None):
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(temp, OFFSET_FILE)
+    if store is not None:
+        # SQLite is the canonical offset store shared with the Actions runner.
+        # Commit only after the durable legacy mirror write has succeeded.
+        store.set_state("telegram_update_offset", value)
 
 
 def _dispatch_telegram_update(update):
