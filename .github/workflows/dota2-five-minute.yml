@@ -117,6 +117,8 @@ jobs:
         if: success() && github.event_name == 'schedule' && hashFiles('dota2/output/latest.json') != ''
         env:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
           DATA_DIR: data/runtime
           OUTPUT_DIR: dota2/output
           FIXTURES_PATH: data/runtime/fixtures.json
