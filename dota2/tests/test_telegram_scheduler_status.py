@@ -19,6 +19,33 @@ class TelegramSchedulerStatusTests(unittest.TestCase):
         self.assertIn("missed: 68", line)
         self.assertIn("reason: SCHEDULE_GAP_EXCEEDED", line)
 
+    def test_status_line_shows_lower_bounds_when_exact_age_is_unavailable(self):
+        line = _scheduler_status_line({
+            "status": "STALE",
+            "observed_trigger": "external-monitor",
+            "reason_code": "NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW",
+            "age_seconds": None,
+            "estimated_missed_intervals": None,
+            "last_successful_run_age_lower_bound_seconds": 29700,
+            "estimated_missed_intervals_lower_bound": 99,
+        })
+        self.assertIn("STALE", line)
+        self.assertIn("age: ≥29700s", line)
+        self.assertIn("missed: ≥99", line)
+        self.assertIn("reason: NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW", line)
+
+    def test_exact_age_and_missed_count_take_precedence_over_lower_bounds(self):
+        line = _scheduler_status_line({
+            "status": "STALE",
+            "age_seconds": 1800,
+            "estimated_missed_intervals": 5,
+            "last_successful_run_age_lower_bound_seconds": 29700,
+            "estimated_missed_intervals_lower_bound": 99,
+        })
+        self.assertIn("age: 1800s", line)
+        self.assertIn("missed: 5", line)
+        self.assertNotIn("≥", line)
+
     def test_request_time_reclassifies_a_snapshot_that_has_become_stale(self):
         snapshot_scheduler = {
             "status": "FRESH",
