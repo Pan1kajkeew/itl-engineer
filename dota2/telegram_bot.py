@@ -29,6 +29,7 @@ from .schedule import sync_pandascore_fixtures
 from .store import Store
 from .scheduler_health import evaluate_scheduler_health
 from .scheduler_remote import fetch_authoritative_scheduler_health
+from .scheduler_watchdog import start_watchdog_thread
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -272,6 +273,9 @@ def _scheduler_status_line(scheduler):
     trigger = scheduler.get("observed_trigger", "UNKNOWN")
     reason = scheduler.get("reason_code", "UNKNOWN")
     lookup = scheduler.get("remote_lookup_status", "UNKNOWN")
+    native_status = scheduler.get("native_schedule_status", "UNKNOWN")
+    fallback_status = scheduler.get("fallback_dispatch_status", "UNKNOWN")
+    cadence_source = scheduler.get("effective_cadence_source", "UNKNOWN")
     latest_number = scheduler.get("latest_schedule_run_number")
     latest_status = scheduler.get("latest_schedule_run_status")
     latest_conclusion = scheduler.get("latest_schedule_run_conclusion")
@@ -280,8 +284,9 @@ def _scheduler_status_line(scheduler):
         if latest_number is not None else "UNKNOWN"
     )
     return (
-        f"GitHub Actions schedule: {status} · source: {scheduler.get('authoritative_source', 'UNKNOWN')} · "
-        f"trigger: {trigger} · lookup: {lookup} · latest: {latest_label} · "
+        f"Collector cadence: {status} · last source: {cadence_source} · "
+        f"native schedule: {native_status} · fallback: {fallback_status} · "
+        f"trigger: {trigger} · lookup: {lookup} · latest native: {latest_label} · "
         f"last success: {last_success} · "
         f"age: {age_label} · missed: {missed_label} · reason: {reason}"
     )
@@ -1088,6 +1093,7 @@ def run_bot():
     )
     initialize_auth()
     worker_store = Store()
+    watchdog_thread = start_watchdog_thread(STOP_EVENT)
     live_thread = start_live_monitor(send_document, send_message, [])
     for chat_id in authorized_chat_ids():
         try:
