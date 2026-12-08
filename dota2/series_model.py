@@ -147,7 +147,7 @@ def build_series_detail_queue(series_rows, observed_match_ids, fetch_attempts, n
         "additional_map_due": 0,
         "additional_map_backoff": 0,
         "first_map_unresolved": 0,
-        "focus_first_map_due": 0,
+        "focus_team_first_map_due": 0,
         "owner_top10_first_map_due": 0,
         "general_first_map_due": 0,
     }
