@@ -149,3 +149,25 @@ Matched paths added:
 - `dota2/tests/test_scheduler_remote.py`
 
 This is a `push` smoke-test path only. It must not update the persisted schedule-success heartbeat; the finalizer remains gated to `github.event_name == 'schedule'`. A push smoke test can validate that the real Actions API response is parsed correctly and that snapshot/artifact publication works, but it does not prove cron delivery or cadence.
+
+
+## Post-fix live collector verification — 2026-12-08 19:45 UTC
+
+### Verified production-shaped smoke run
+
+- Workflow run [#83](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48145743674) completed successfully on commit `ed8779ecb14eb6178c9b6e912fd8cf950583b773`. Its trigger was `push`, not `schedule`.
+- Collector job `collect-and-notify` succeeded. Snapshot `d1544743-54db-4db3-a6af-59a88595af93` was captured at `2026-12-08T19:45:38.062100Z` and published to `chatgpt-bridge-inbox` (bridge commit `944ab69b2bbb399b1f1758889cd04000257fa86a`).
+- The snapshot now reports `GitHubActionsScheduler=STALE`, reason `SCHEDULE_GAP_EXCEEDED`, `remote_lookup_status=OK`, and authoritative source `GitHubActionsWorkflowRuns`. It correctly identifies run #79 (ID `48039895531`) as the last successful scheduled run, with completion `2026-12-08T10:28:27Z`, age `33431` seconds, stale threshold `900` seconds, and `111` estimated missed intervals at snapshot capture.
+- This is the first production-shaped snapshot after PR #62 proving the `updated_at` fallback is active: the prior false `UNKNOWN / NO_SUCCESSFUL_SCHEDULE_RUN_RECORDED` is now the correct `STALE / SCHEDULE_GAP_EXCEEDED`.
+- Encrypted `dota2-runtime-state` artifact ID `16207942810` (22,201,292 bytes) uploaded successfully at `2026-12-08T19:46:09Z`.
+- The step `Record successful schedule after snapshot publication` was correctly **SKIPPED**, because run #83 was a push event. The push smoke test did not advance the successful-schedule heartbeat and is not counted as cron evidence.
+
+### Current cadence and remaining #44 acceptance blockers
+
+1. The repository Actions API still returns 13 genuine `event=schedule` runs; the latest is run #79 at `2026-12-08T10:27:31Z`. No new scheduled cycle after the cron offset change and PR #62 merge has appeared. The five-minute delivery requirement is therefore still unproven.
+2. Several sequential post-fix `event=schedule` runs are required. Each must have a successful collector, matching snapshot/run identity and capture timestamp, published snapshot, and encrypted runtime-state artifact.
+3. Persistence across a newly provisioned GitHub-hosted runner has not been demonstrated. A single successful artifact upload is not runner-restart continuity proof.
+4. API/Dashboard parity remains unverified. Issue [#46](https://github.com/Pan1kajkeew/itl-engineer/issues/46) is OPEN; `dota2/api.py` is not present on main. Telegram status alone does not satisfy the API/Dashboard criterion in #44.
+5. Render worker state, persistent storage, and exclusive Telegram `getUpdates` poller ownership remain UNKNOWN from the available evidence. Run #83 logged `TELEGRAM_UPDATES_MODE=github-actions`, but does not establish that no Render worker is polling.
+
+**Decision:** the post-PR #62 parser integration check is now PASS. #44 remains **OPEN / BLOCKED ON REAL SCHEDULE CADENCE, RUNNER-RESTART PERSISTENCE, API/DASHBOARD PARITY, AND RENDER POLLER OWNERSHIP**. Do not start #45. No secrets, production settings, or freshness gates were changed.
