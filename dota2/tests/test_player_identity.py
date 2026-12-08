@@ -418,6 +418,22 @@ class PlayerIdentityHistoryTests(unittest.TestCase):
         )
 
 
+    def test_conflicting_pro_matches_team_ids_exclude_exact_match_enrichment(self):
+        observations = [
+            observation("100", 1000, [
+                player(111, "Ace", "Team Yandex", None, player_slot=0),
+            ])
+        ]
+        historical = [
+            {"match_id": "100", "radiant_team_id": "9823272", "dire_team_id": "2163"},
+            {"match_id": 100, "radiant_team_id": "999999", "dire_team_id": "2163"},
+        ]
+        enriched, metrics = enrich_observations_with_match_team_ids(observations, historical)
+        self.assertIsNone(enriched[0]["players"][0]["team_id"])
+        self.assertEqual(metrics["conflicting_match_ids_excluded"], 1)
+        self.assertEqual(metrics["player_team_ids_added"], 0)
+
+
 
 if __name__ == "__main__":
     unittest.main()
