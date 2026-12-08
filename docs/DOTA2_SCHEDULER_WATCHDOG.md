@@ -4,7 +4,7 @@
 
 GitHub Actions remains the primary five-minute collector trigger. The existing Render background worker runs a small watchdog thread as an independent recovery path. It does not collect Dota data and does not poll Telegram updates.
 
-The Render background worker already performs a Dota snapshot every 300 seconds and saves it in its own persistent SQLite database. Every 60 seconds the watchdog reads that local latest-snapshot timestamp as the primary collector heartbeat, then reads the workflow's native \`schedule\` and approved \`repository_dispatch\` run histories. A fresh Render snapshot suppresses unnecessary fallback runs even when GitHub's native schedule is stale. Only when the Render snapshot is older than 660 seconds and there is no recent successful Actions cycle, no active run, and no recent fallback attempt does it dispatch \`dota2-schedule-fallback\`.
+The Render background worker already performs a Dota snapshot every 300 seconds and saves it in its own persistent SQLite database. Every 60 seconds the watchdog reads the persisted timestamp and ID of the latest snapshot that was successfully published to the canonical bridge, then reads the workflow's native \`schedule\` and approved \`repository_dispatch\` run histories. Only a confirmed successful bridge publication advances Render's external freshness heartbeat. A local snapshot whose bridge publication failed does not suppress fallback runs, even when the local SQLite timestamp is fresh. Only when the Render snapshot is older than 660 seconds and there is no recent successful Actions cycle, no active run, and no recent fallback attempt does it dispatch \`dota2-schedule-fallback\`.
 
 The workflow concurrency group prevents parallel collector execution. The watchdog also checks for queued/in-progress runs and applies a 300-second retry cooldown after a fallback attempt.
 
@@ -20,7 +20,7 @@ The watchdog's token is used only by the Render worker. GitHub Actions continues
 
 ## Expected evidence
 
-- Render collector healthy: \`action=healthy\`, \`reason=render_persistent_snapshot_fresh\`, with the current snapshot ID and age in the log.
+- Render collector healthy: \`action=healthy\`, \`reason=render_persistent_snapshot_fresh\`, with the last successfully published snapshot ID and age in the log.
 - Native healthy cadence: \`action=healthy\`, \`last_successful_run_event=schedule\`.
 - Recovery used: \`action=dispatched\`, followed by a GitHub Actions run with \`event=repository_dispatch\`.
 - Duplicate prevention: \`reason=collector_workflow_already_running_or_queued\` or \`reason=fallback_retry_cooldown\`.
