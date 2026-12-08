@@ -105,7 +105,7 @@ jobs:
         run: python -m dota2.github_runner
 
       - name: Publish latest Dota snapshot to ChatGPT inbox branch
-        if: success() && hashFiles('dota2/output/latest.json') != ''
+        if: success() && (github.event_name == 'repository_dispatch' || vars.TELEGRAM_UPDATES_MODE != 'render') && hashFiles('dota2/output/latest.json') != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
