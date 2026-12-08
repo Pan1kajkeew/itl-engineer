@@ -10,6 +10,8 @@ from dota2.scheduler_health import (
     build_scheduler_health,
     evaluate_scheduler_health,
     record_successful_scheduled_run,
+    record_successful_collector_cycle,
+    FALLBACK_DISPATCH_EVENT,
 )
 
 
@@ -132,6 +134,20 @@ class SchedulerHealthTests(unittest.TestCase):
             "2026-12-08T12:05:00Z",
         )
 
+
+    def test_only_approved_recovery_dispatch_updates_collector_heartbeat(self):
+        store = MemoryStore()
+        self.assertFalse(record_successful_collector_cycle(
+            store, "2026-12-08T12:05:00Z", "repository_dispatch", "unapproved-event"
+        ))
+        self.assertTrue(record_successful_collector_cycle(
+            store, "2026-12-08T12:10:00Z", "repository_dispatch", FALLBACK_DISPATCH_EVENT
+        ))
+        self.assertEqual(
+            store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
+            "2026-12-08T12:10:00Z",
+        )
+
     def test_invalid_success_timestamp_is_not_persisted(self):
         store = MemoryStore()
         self.assertFalse(record_successful_scheduled_run(
@@ -234,6 +250,41 @@ class SchedulerHealthTests(unittest.TestCase):
                 )
         self.assertEqual(saved, [])
         self.assertIsNone(store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY))
+
+
+    def test_fallback_dispatch_finalization_requires_matching_published_snapshot(self):
+        store = MemoryStore()
+        saved = []
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = Path(folder) / "latest.json"
+            snapshot_path.write_text(json.dumps({
+                "snapshot_id": "fallback-snapshot",
+                "captured_at_utc": "2026-12-08T15:09:30Z",
+                "scheduler_health": {
+                    "current_run_id": "dispatch-run",
+                    "current_run_is_schedule": False,
+                    "current_run_is_fallback": True,
+                    "observed_trigger": "repository_dispatch",
+                    "observed_trigger_action": FALLBACK_DISPATCH_EVENT,
+                },
+            }), encoding="utf-8")
+            result = finalize_scheduled_cycle(
+                store=store,
+                save_state=lambda: saved.append("saved"),
+                environ={
+                    "GITHUB_EVENT_NAME": "repository_dispatch",
+                    "GITHUB_EVENT_ACTION": FALLBACK_DISPATCH_EVENT,
+                    "GITHUB_RUN_ID": "dispatch-run",
+                },
+                completed_at="2026-12-08T15:10:00Z",
+                snapshot_path=snapshot_path,
+            )
+        self.assertTrue(result)
+        self.assertEqual(saved, ["saved"])
+        self.assertEqual(
+            store.get_state(LAST_SUCCESSFUL_SCHEDULE_KEY),
+            "2026-12-08T15:10:00Z",
+        )
 
     def test_push_or_manual_runs_never_finalize_schedule_success(self):
         for event in ("push", "workflow_dispatch", "pull_request"):
