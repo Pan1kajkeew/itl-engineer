@@ -9,6 +9,8 @@ from dota2.series_model import (
     build_series_examples,
     normalize_series_match_detail,
     select_completed_series,
+    owner_top10_opendota_ids,
+    prioritize_owner_top10_series,
     _fit_series_model,
 )
 
@@ -51,6 +53,40 @@ class SeriesModelTests(unittest.TestCase):
             "start_time": start,
             "players": players,
         }
+
+    def test_owner_top10_queue_priority_uses_provider_ids_and_keeps_all_series(self):
+        rows = [
+            {
+                "series_key": "non-owner-old", "start_time": 10,
+                "map_rows": [{"radiant_team_id": "11", "dire_team_id": "12"}],
+            },
+            {
+                "series_key": "owner-new", "start_time": 100,
+                "map_rows": [{"radiant_team_id": "9823272", "dire_team_id": "12"}],
+            },
+            {
+                "series_key": "non-owner-new", "start_time": 200,
+                "map_rows": [{"radiant_team_id": "13", "dire_team_id": "14"}],
+            },
+            {
+                "series_key": "owner-old", "start_time": 5,
+                "map_rows": [{"radiant_team_id": "15", "dire_team_id": "9823272"}],
+            },
+        ]
+        prioritized = prioritize_owner_top10_series(rows, {"9823272"})
+        self.assertEqual(
+            [row["series_key"] for row in prioritized],
+            ["owner-old", "owner-new", "non-owner-old", "non-owner-new"],
+        )
+        self.assertEqual(prioritized[0]["owner_top10_team_ids"], ["9823272"])
+        self.assertEqual(prioritized[1]["owner_top10_team_ids"], ["9823272"])
+        self.assertEqual(len(prioritized), len(rows))
+
+    def test_owner_top10_ids_load_from_the_versioned_identity_map(self):
+        ids = owner_top10_opendota_ids()
+        self.assertEqual(len(ids), 10)
+        self.assertIn("9823272", ids)
+        self.assertIn("10182357", ids)
 
     def test_selects_completed_bo3_as_one_series_and_preserves_every_map(self):
         rows = select_completed_series(self._series_maps(), now=200, lookback_days=365)
