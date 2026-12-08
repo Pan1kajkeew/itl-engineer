@@ -94,33 +94,26 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
     except (TypeError, ValueError):
         timeout = DEFAULT_TIMEOUT_SECONDS
 
-    # GitHub returns newest runs first. Keep paging while the recent history
-    # contains no successful scheduled cycle; otherwise a long outage with
-    # more than 100 failed runs would hide the last known successful heartbeat.
-    all_runs = []
-    page = 1
-    while True:
-        query = urllib.parse.urlencode({
-            "event": "schedule",
-            "per_page": 100,
-            "page": page,
-        })
-        request = urllib.request.Request(
-            f"{base_url}?{query}",
-            headers=headers,
-            method="GET",
-        )
-        response_context = opener(request, timeout=timeout)
-        with response_context as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
-            raise ValueError("GitHub Actions API returned an invalid workflow run payload")
-
-        page_runs = payload["workflow_runs"]
-        all_runs.extend(page_runs)
-        if _has_completed_successful_schedule(page_runs) or len(page_runs) < 100:
-            return all_runs
-        page += 1
+    # One bounded request only. The newest 100 schedule events are enough to
+    # classify recent health. If they contain no successful run, the source is
+    # already demonstrably stale; paging further only burns the unauthenticated
+    # GitHub REST budget and does not improve the operational decision.
+    query = urllib.parse.urlencode({
+        "event": "schedule",
+        "per_page": 100,
+        "page": 1,
+    })
+    request = urllib.request.Request(
+        f"{base_url}?{query}",
+        headers=headers,
+        method="GET",
+    )
+    response_context = opener(request, timeout=timeout)
+    with response_context as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+        raise ValueError("GitHub Actions API returned an invalid workflow run payload")
+    return payload["workflow_runs"]
 
 
 def _summarize_runs(rows):
@@ -144,6 +137,9 @@ def _summarize_runs(rows):
         reverse=True,
     )
     last_success = successful[0] if successful else None
+    valid_created = [parse_time(row.get("created_at")) for row in runs]
+    valid_created = [value for value in valid_created if value is not None]
+    oldest_created = min(valid_created) if valid_created else None
     return {
         "last_successful_run_at_utc": (
             last_success.get("completed_at") if last_success else None
@@ -163,6 +159,11 @@ def _summarize_runs(rows):
         "latest_schedule_run_created_at": latest.get("created_at") if latest else None,
         "latest_schedule_run_completed_at": latest.get("completed_at") if latest else None,
         "schedule_run_count_returned": len(runs),
+        "recent_history_window_full": len(runs) >= 100,
+        "history_window_oldest_run_created_at_utc": (
+            oldest_created.isoformat().replace("+00:00", "Z")
+            if oldest_created else None
+        ),
     }
 
 
@@ -180,6 +181,32 @@ def _classify(summary, now, cached=False):
         "remote_lookup_status": "CACHED" if cached else "OK",
         "remote_error_type": None,
     })
+
+    # If all of the newest 100 scheduled runs have no completed success, the
+    # last success (if any) predates the oldest row in this full window. That is
+    # sufficient proof of STALE; do not page through historical failures.
+    if summary.get("recent_history_window_full") and not summary.get(
+        "last_successful_run_at_utc"
+    ):
+        oldest = parse_time(summary.get("history_window_oldest_run_created_at_utc"))
+        captured = parse_time(now)
+        lower_bound = None
+        if oldest is not None and captured is not None:
+            lower_bound = max(0, int((captured - oldest).total_seconds()))
+        result.update({
+            "status": "STALE",
+            "reason_code": "NO_SUCCESS_WITHIN_RECENT_HISTORY_WINDOW",
+            "last_successful_run_age_lower_bound_seconds": lower_bound,
+            "estimated_missed_intervals_lower_bound": (
+                lower_bound // result["expected_interval_seconds"]
+                if lower_bound is not None else None
+            ),
+        })
+    else:
+        result.update({
+            "last_successful_run_age_lower_bound_seconds": None,
+            "estimated_missed_intervals_lower_bound": None,
+        })
     return result
 
 
@@ -216,6 +243,13 @@ def fetch_authoritative_scheduler_health(
         with _CACHE_LOCK:
             cached = _CACHE.get(key)
         if cached and now_mono - cached["fetched_monotonic"] < ttl:
+            if cached.get("error_type"):
+                return _unknown(
+                    captured,
+                    "SCHEDULE_SOURCE_UNAVAILABLE",
+                    remote_status="CACHED",
+                    error_type=cached["error_type"],
+                )
             return _classify(cached["summary"], captured, cached=True)
 
     fetch = opener or urllib.request.urlopen
@@ -234,6 +268,13 @@ def fetch_authoritative_scheduler_health(
             result["latest_schedule_failure_visible"] = False
         return result
     except Exception as exc:
+        if ttl > 0:
+            with _CACHE_LOCK:
+                _CACHE[key] = {
+                    "fetched_monotonic": time.monotonic(),
+                    "summary": None,
+                    "error_type": type(exc).__name__,
+                }
         return _unknown(
             captured,
             "SCHEDULE_SOURCE_UNAVAILABLE",
