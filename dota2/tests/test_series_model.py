@@ -548,10 +548,26 @@ class SeriesModelTests(unittest.TestCase):
                 now=now,
                 request_interval_seconds=0,
             )
-            self.assertEqual(direct_calls, [])
-            self.assertEqual(second["collection"]["detail_fetches_this_cycle"], 0)
+            # The first map remains blocked, but an additional map can still
+            # add historical player observations for future series.
+            self.assertEqual(direct_calls, ["103"])
+            self.assertEqual(second["collection"]["detail_fetches_this_cycle"], 1)
             self.assertEqual(second["collection"]["first_map_queue_backoff"], 1)
-            self.assertEqual(second["collection"]["additional_map_queue_backoff"], 2)
+            self.assertEqual(second["collection"]["additional_map_queue_backoff"], 1)
+
+            direct_calls.clear()
+            third = update_series_model(
+                folder,
+                matches,
+                match_fetcher=rate_limited_fetch,
+                detail_budget=3,
+                now=now,
+                request_interval_seconds=0,
+            )
+            self.assertEqual(direct_calls, [])
+            self.assertEqual(third["collection"]["detail_fetches_this_cycle"], 0)
+            self.assertEqual(third["collection"]["first_map_queue_backoff"], 1)
+            self.assertEqual(third["collection"]["additional_map_queue_backoff"], 2)
 
 
 
