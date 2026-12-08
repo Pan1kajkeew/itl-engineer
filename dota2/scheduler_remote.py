@@ -63,11 +63,22 @@ def _validate_config(repository, workflow_id):
     return "/".join(parts), workflow
 
 
+def _has_completed_successful_schedule(rows):
+    return any(
+        isinstance(row, dict)
+        and str(row.get("event") or "").lower() == "schedule"
+        and row.get("status") == "completed"
+        and row.get("conclusion") == "success"
+        and parse_time(row.get("completed_at")) is not None
+        for row in rows
+    )
+
+
 def _fetch_workflow_runs(repository, workflow_id, env, opener):
     encoded_repo = "/".join(urllib.parse.quote(part, safe="") for part in repository.split("/"))
-    url = (
+    base_url = (
         f"https://api.github.com/repos/{encoded_repo}/actions/workflows/"
-        f"{workflow_id}/runs?event=schedule&per_page=100"
+        f"{workflow_id}/runs"
     )
     headers = {
         "Accept": "application/vnd.github+json",
@@ -77,18 +88,39 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
     token = str(env.get("GITHUB_TOKEN") or "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers, method="GET")
     timeout = env.get("DOTA2_SCHEDULER_API_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)
     try:
         timeout = max(1.0, min(15.0, float(timeout)))
     except (TypeError, ValueError):
         timeout = DEFAULT_TIMEOUT_SECONDS
-    response_context = opener(request, timeout=timeout)
-    with response_context as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
-        raise ValueError("GitHub Actions API returned an invalid workflow run payload")
-    return payload["workflow_runs"]
+
+    # GitHub returns newest runs first. Keep paging while the recent history
+    # contains no successful scheduled cycle; otherwise a long outage with
+    # more than 100 failed runs would hide the last known successful heartbeat.
+    all_runs = []
+    page = 1
+    while True:
+        query = urllib.parse.urlencode({
+            "event": "schedule",
+            "per_page": 100,
+            "page": page,
+        })
+        request = urllib.request.Request(
+            f"{base_url}?{query}",
+            headers=headers,
+            method="GET",
+        )
+        response_context = opener(request, timeout=timeout)
+        with response_context as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+            raise ValueError("GitHub Actions API returned an invalid workflow run payload")
+
+        page_runs = payload["workflow_runs"]
+        all_runs.extend(page_runs)
+        if _has_completed_successful_schedule(page_runs) or len(page_runs) < 100:
+            return all_runs
+        page += 1
 
 
 def _summarize_runs(rows):
