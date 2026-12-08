@@ -88,6 +88,7 @@ def get_render_snapshot_health(now=None, stale_after_seconds=420):
 
 
 def _unknown(now, reason, remote_status="ERROR", error_type=None):
+    render_snapshot = get_render_snapshot_health(now)
     result = evaluate_scheduler_health(
         None,
         now,
@@ -96,8 +97,8 @@ def _unknown(now, reason, remote_status="ERROR", error_type=None):
     result.update({
         "status": "UNKNOWN",
         "reason_code": reason,
-        "render_snapshot": get_render_snapshot_health(now),
-        "render_snapshot_status": get_render_snapshot_health(now).get("status", "UNKNOWN"),
+        "render_snapshot": render_snapshot,
+        "render_snapshot_status": render_snapshot.get("status", "UNKNOWN"),
         "authoritative_source": "GitHubActionsWorkflowRuns",
         "remote_lookup_status": remote_status,
         "remote_error_type": error_type,
