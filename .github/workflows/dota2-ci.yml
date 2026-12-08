@@ -8,12 +8,14 @@ on:
       - 'feat/**'
       - 'fix/**'
       - 'docs/**'
+      - 'cleanup/**'
     paths:
       - 'dota2/**'
+      - 'Dockerfile'
       - 'Dockerfile.dota2'
-      - 'docker-compose.yml'
       - '.env.example'
       - 'requirements-dota2.txt'
+      - 'docker-compose.yml'
       - 'render.yaml'
       - '.github/workflows/dota2-ci.yml'
       - '.github/workflows/dota2-five-minute.yml'
@@ -21,13 +23,16 @@ on:
   pull_request:
     branches: [ main ]
     paths:
+      - '.github/workflows/dota2-ci.yml'
       - '.github/workflows/dota2-five-minute.yml'
       - '.github/workflows/chatgpt-bridge-delivery.yml'
       - 'dota2/**'
+      - 'Dockerfile'
       - 'Dockerfile.dota2'
       - 'docker-compose.yml'
       - '.env.example'
-      - '.github/workflows/dota2-ci.yml'
+      - 'requirements-dota2.txt'
+      - 'render.yaml'
   workflow_dispatch:
 
 concurrency:
@@ -57,21 +62,10 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s dota2/tests -v
 
-  package-check:
+  container-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
-      - name: Install and test ITL web application
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
-
       - name: Build Dota 2 bot container
-        run: docker build -f Dockerfile.dota2 -t itl-dota2-intelligence:ci .
+        run: docker build -f Dockerfile.dota2 -t dota2ty-intelligence:ci .
