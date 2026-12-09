@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import os
 import urllib.parse
 import urllib.request
@@ -128,8 +129,34 @@ def cleanup_runtime_artifacts(environ=None, opener=None, keep_count=None):
             and not row.get("expired")
             and row.get("id") is not None
         ]
+
+        # upload-artifact exposes the exact ID before the Actions artifacts list
+        # endpoint is guaranteed to include the new artifact. Pin that ID into
+        # the candidate set so an eventually-consistent listing cannot make the
+        # previous five artifacts survive alongside the new sixth artifact.
+        uploaded_artifact_id = str(env.get("DOTA2_RUNTIME_ARTIFACT_ID") or "").strip()
+        if uploaded_artifact_id and not uploaded_artifact_id.isdigit():
+            raise ValueError("DOTA2_RUNTIME_ARTIFACT_ID must be a positive numeric artifact ID")
+        uploaded_artifact_added = False
+        if uploaded_artifact_id:
+            uploaded_candidate = next(
+                (row for row in candidates if str(row.get("id")) == uploaded_artifact_id),
+                None,
+            )
+            if uploaded_candidate is None:
+                candidates.append({
+                    "id": uploaded_artifact_id,
+                    "name": ARTIFACT_NAME,
+                    "expired": False,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                })
+                uploaded_artifact_added = True
+
         candidates.sort(
-            key=lambda row: str(row.get("created_at") or ""),
+            key=lambda row: (
+                bool(uploaded_artifact_id and str(row.get("id")) == uploaded_artifact_id),
+                str(row.get("created_at") or ""),
+            ),
             reverse=True,
         )
         keep = candidates[:retention]
@@ -165,6 +192,8 @@ def cleanup_runtime_artifacts(environ=None, opener=None, keep_count=None):
             "artifact_name": ARTIFACT_NAME,
             "keep_count": retention,
             "found": len(candidates),
+            "uploaded_artifact_id": uploaded_artifact_id or None,
+            "uploaded_artifact_added_from_upload_output": uploaded_artifact_added,
             "kept": len(keep),
             "kept_ids": [str(row["id"]) for row in keep],
             "deleted": deleted,
