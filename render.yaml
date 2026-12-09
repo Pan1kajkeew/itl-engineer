@@ -79,7 +79,7 @@ services:
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile.dota2
     dockerContext: .
-    startCommand: python -m dota2.api
+    dockerCommand: python -m dota2.api
     healthCheckPath: /health
     envVars:
       - key: DOTA2_API_SNAPSHOT_URL
