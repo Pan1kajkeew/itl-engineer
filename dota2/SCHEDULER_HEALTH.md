@@ -1,3 +1,51 @@
+# Production acceptance update — 2026-12-09 20:49 UTC
+
+> This section supersedes the older Render deployment and billing conclusions later in this file. The historical notes below are retained as an audit trail, not as the current production setup.
+
+## Current production topology
+
+The accepted free production design is:
+
+`GitHub Actions collector (single owner)` → `encrypted Actions runtime-state artifact` → `canonical latest snapshot` + `versioned read-only JSON API` on `chatgpt-bridge-inbox` → `GitHub Pages static Dashboard`.
+
+Render, a paid worker, a paid API host, a persistent Render disk and a second Telegram poller are not production dependencies. Do not follow the older Render setup instructions in the historical sections below.
+
+## Latest verified collector evidence
+
+- Collector workflow: `.github/workflows/dota2-five-minute.yml`, workflow ID `439535751`.
+- Cadence target: 300 seconds; stale threshold: 900 seconds (three intervals).
+- Runs #262–#270 form the recent approved `repository_dispatch` fallback chain. Runs #262–#269 completed successfully; run #270 completed collection/publication/finalization/artifact rotation and remained active only while holding/queuing the next five-minute successor.
+- Run #270: `48401769865`, event `repository_dispatch`, action `dota2-schedule-fallback`.
+- Snapshot: `d2cba9fb-7eb2-4c59-996d-0d59e78172b7`, captured `2026-12-09T20:48:10.044185Z`.
+- At capture: scheduler `FRESH`, expected interval 300 seconds, last-success age 272 seconds, estimated missed intervals 0. OpenDota Teams, ProMatches, Live, PandaScore Schedule and OpenDota Match Details all classified `FRESH` under their individual thresholds.
+- Ten data endpoints (`health`, `freshness`, `snapshot`, `teams`, `players`, `rosters`, `series`, `matches`, `decisions`, `quality`) were independently fetched and verified to carry that same snapshot ID and generated timestamp. `openapi.json` is the static schema document and does not carry a snapshot ID.
+- Encrypted runtime-state artifact `16332413853` was uploaded from run #270. The Actions artifact listing contained exactly five active, unexpired `dota2-runtime-state` artifacts after rotation.
+- These are approved fallback-dispatch cycles, not native `event=schedule` executions. Native cron health remains separately measurable; do not relabel fallback runs as native scheduled events or claim a 24/7 SLA.
+
+## API and Dashboard acceptance
+
+- PR #86 is merged: free static API and GitHub Pages architecture, with Render removed from production.
+- PR #88 is merged as `6772b7871535c276a4b1b746866b1df07e076715`: Dashboard enforces common snapshot identity across its data endpoints, retries publication races and fails closed on mixed snapshots. It exposes separate map/series/live model states, Owner Top-10 diagnostics and per-series WAIT/blockers.
+- Main CI run #48401849702 on the merge SHA passed Python compilation, the complete Dota unit suite, inline Dashboard JavaScript syntax validation and container build.
+- The Pages deploy run #48401849930 failed only at `actions/configure-pages`: GitHub returned `Resource not accessible by integration` when the repository's Pages site did not yet exist. The linked Actions token cannot create the Pages site. A repository owner must perform the one-time setting: **Settings → Pages → Build and deployment → Source = GitHub Actions**. This does not require billing or a paid service. Rerun the Pages workflow after that setting and record the deployment URL before declaring Dashboard deployment accepted.
+
+## Telegram and model gates
+
+- GitHub Actions remains the sole Telegram `getUpdates` owner; no polling ownership or secrets were changed.
+- Bot API connectivity for `@D2stavka_bot` has been observed as OK. In the inspected cycle, zero incoming updates were processed; a successful end-to-end notification to the user's chat is not yet verified.
+- Map pre-match baseline is `CALIBRATED` on 201,210 accepted observations in the latest model report; it is not a series or live probability.
+- Series model remains `COLLECTING_PLAYER_HISTORY`: 231 usable examples (161 train / 35 calibration / 35 test), below the 1,500 total / 225 calibration / 225 test acceptance thresholds. Live probability model remains `NOT_CALIBRATED`. Numeric series/live probabilities and actionable BET remain disabled; preserve `WAIT` until the gates pass.
+- The historical owner Top-10 crosswalk and the model's dynamic historical Top-10 are distinct cohorts. Current team mappings still have unresolved historical validity intervals; do not claim independent per-team calibration.
+
+## Current decision
+
+- **#46 (API contract): completed** and closed after static API/runtime evidence.
+- **#44 (scheduler/production acceptance): remains OPEN / BLOCKED only on the owner-controlled Pages enablement, successful Pages deployment and final public Dashboard/Telegram smoke acceptance.** The previous Render billing/provisioning blocker is obsolete after PR #86.
+- Do not close #44 until the public Pages deployment URL and final live acceptance evidence are recorded.
+- Do not lower calibration thresholds or change provider freshness gates merely to force a green status.
+
+---
+
 # Dota2ty scheduler cadence audit
 
 **Audit timestamp:** 2026-12-08 16:15:35 UTC (19:15:35 UTC+03)  
