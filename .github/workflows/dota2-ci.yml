@@ -11,6 +11,7 @@ on:
       - 'cleanup/**'
     paths:
       - 'dota2/**'
+      - 'site/**'
       - 'Dockerfile'
       - 'Dockerfile.dota2'
       - '.env.example'
@@ -26,6 +27,7 @@ on:
       - '.github/workflows/dota2-five-minute.yml'
       - '.github/workflows/chatgpt-bridge-delivery.yml'
       - 'dota2/**'
+      - 'site/**'
       - 'Dockerfile'
       - 'Dockerfile.dota2'
       - 'docker-compose.yml'
@@ -57,6 +59,23 @@ jobs:
 
       - name: Compile Python package
         run: python -m compileall -q dota2
+
+      - name: Validate static dashboard JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("site/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, flags=re.IGNORECASE | re.DOTALL)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one inline dashboard script, got {len(scripts)}")
+          Path("/tmp/dota2ty-dashboard.js").write_text(scripts[0], encoding="utf-8")
+          required = ("snapshot_id", "loadCoherent", "NOT_CALIBRATED", "owner_top10_team_coverage")
+          missing = [term for term in required if term not in html]
+          if missing:
+              raise SystemExit("Dashboard contract markers missing: " + ", ".join(missing))
+          PY
+          node --check /tmp/dota2ty-dashboard.js
 
       - name: Run unit tests
         run: python -m unittest discover -s dota2/tests -v
