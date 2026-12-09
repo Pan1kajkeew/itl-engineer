@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from .quality import parse_time
 from .scheduler_remote import fetch_authoritative_scheduler_health
+from .source_freshness import build_source_freshness, enrich_source_health
 
 API_VERSION = "1.0.0"
 DEFAULT_SNAPSHOT_URL = (
@@ -75,7 +76,7 @@ async function load(){
     $("series").innerHTML=rows.length?rows.slice(0,20).map(x=>"<tr><td>"+esc(x.scheduled_start_utc)+"</td><td>"+esc((x.teams||[]).join(" — "))+"</td><td>"+esc(x.series_format)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):"<tr><td colspan='4'>Нет подтверждённых серий</td></tr>";
     const dec=d.decision||{};
     $("decision").innerHTML="<div><b>"+esc(dec.series||"WAIT")+"</b> · "+esc(dec.recommended_team||"Нет подтверждённого кандидата")+"</div><div class='muted'>"+esc((dec.reason||[]).join("; "))+"</div><div class='muted'>Numeric probability: "+esc(dec.numeric_probability??"NOT AVAILABLE")+"</div>";
-    $("sources").innerHTML=Object.entries(q.source_health||{}).map(([k,v])=>"<div><span class='muted'>"+esc(k)+": </span><span class='"+cls(v.status)+"'>"+esc(v.status)+"</span> · "+esc(v.records_received??v.returned_count??"")+"</div>").join("")||"UNKNOWN";
+     $("sources").innerHTML=Object.entries(q.source_health||{}).map(([k,v])=>{const f=v.freshness||{};const st=f.status||v.status||"UNKNOWN";const age=f.age_seconds==null?"age UNKNOWN":"age "+Math.floor(f.age_seconds)+"s / limit "+f.stale_after_seconds+"s";const response=v.response_status&&v.response_status!==st?" · response "+v.response_status:"";return "<div><span class='muted'>"+esc(k)+": </span><span class='"+cls(st)+"'>"+esc(st)+"</span> · "+esc(age)+response+" · "+esc(v.records_received??v.returned_count??"")+"</div>"}).join("")||"UNKNOWN";
   }catch(e){$("health").textContent="Не удалось загрузить API: "+e}
   finally{$("refresh").disabled=false}
 }
@@ -140,6 +141,7 @@ def build_freshness(snapshot, now=None, stale_after_seconds=900):
     runtime = (snapshot or {}).get("runtime_health")
     if not isinstance(runtime, dict):
         runtime = {"status": "UNKNOWN", "reason_code": "RENDER_RUNTIME_NOT_REPORTED"}
+    sources = build_source_freshness((snapshot or {}).get("source_health") or {}, now=now)
     return {
         "api_version": API_VERSION,
         "snapshot_id": (snapshot or {}).get("snapshot_id"),
@@ -149,6 +151,7 @@ def build_freshness(snapshot, now=None, stale_after_seconds=900):
         "data_freshness": data_status,
         "scheduler": scheduler,
         "runtime_worker": runtime,
+        "sources": sources,
     }
 
 
@@ -279,6 +282,7 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
             "reason_code": "SNAPSHOT_UNAVAILABLE",
             "source_error": load_error,
         }
+    now = now or datetime.now(timezone.utc)
     freshness = build_freshness(snapshot, now, stale_after_seconds)
     if path in {"/api/v1/health", "/api/v1"}:
         return 200, {
@@ -346,7 +350,11 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
             "api_version": API_VERSION,
             "snapshot_id": snapshot.get("snapshot_id"),
             "data_freshness": freshness["data_freshness"],
-            "source_health": snapshot.get("source_health") or {},
+            "source_health": enrich_source_health(
+                snapshot.get("source_health") or {},
+                now=now,
+            ),
+            "source_freshness": freshness["sources"],
             "data_quality": snapshot.get("data_quality") or {},
             "scheduler_health": freshness["scheduler"],
             "runtime_health": freshness["runtime_worker"],
@@ -363,7 +371,7 @@ OPENAPI = {
     "paths": {
         "/health": {"get": {"summary": "Process health"}},
         "/api/v1/health": {"get": {"summary": "API and snapshot health"}},
-        "/api/v1/freshness": {"get": {"summary": "Unified data, scheduler and worker freshness"}},
+        "/api/v1/freshness": {"get": {"summary": "Unified per-source, scheduler and worker freshness"}},
         "/api/v1/snapshot": {"get": {"summary": "Canonical evidence snapshot"}},
         "/api/v1/teams": {"get": {"summary": "Tracked and provider teams"}},
         "/api/v1/players": {"get": {"summary": "Player identities and match observations"}},

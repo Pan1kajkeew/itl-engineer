@@ -75,6 +75,56 @@ class Dota2tyApiContractTests(unittest.TestCase):
         self.assertEqual(result["age_seconds"], 300)
         self.scheduler_mock.assert_called_once_with(now=self.now)
 
+    def test_source_freshness_is_per_source_and_recomputed_at_request_time(self):
+        snapshot = dict(self.snapshot)
+        snapshot["source_health"] = {
+            "OpenDotaTeams": {
+                "status": "OK",
+                "cache": "HIT",
+                "fetched_at_utc": "2026-12-08T16:00:00Z",
+            },
+            "OpenDotaProMatches": {
+                "status": "OK",
+                "meta": {"fetched_at_utc": "2026-12-08T19:44:59Z"},
+                "records_received": 100,
+            },
+            "OpenDotaLive": {
+                "status": "ERROR",
+                "meta": {"fetched_at_utc": "2026-12-08T20:00:00Z"},
+            },
+            "PandaScoreSchedule": {
+                "status": "PARTIAL",
+                "fetched_at_utc": "2026-12-09T12:00:00Z",
+            },
+            "OpenDotaMatchDetails": {
+                "status": "PARTIAL",
+                "requested": 8,
+                "successful": 3,
+                "fetched_at_utc": "2026-12-08T19:59:30Z",
+            },
+        }
+        result = build_freshness(snapshot, self.now)
+        self.assertEqual(result["sources"]["OpenDotaTeams"]["status"], "FRESH")
+        self.assertEqual(result["sources"]["OpenDotaProMatches"]["status"], "STALE")
+        self.assertEqual(result["sources"]["OpenDotaLive"]["status"], "UNKNOWN")
+        self.assertEqual(result["sources"]["PandaScoreSchedule"]["status"], "UNKNOWN")
+        self.assertEqual(result["sources"]["OpenDotaMatchDetails"]["status"], "FRESH")
+
+        status, quality = build_response("/api/v1/quality", snapshot, now=self.now)
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            quality["source_health"]["OpenDotaProMatches"]["response_status"],
+            "OK",
+        )
+        self.assertEqual(
+            quality["source_health"]["OpenDotaProMatches"]["status"],
+            "STALE",
+        )
+        self.assertEqual(
+            quality["source_freshness"]["OpenDotaTeams"]["stale_after_seconds"],
+            43200,
+        )
+
     def test_stale_snapshot_is_not_reported_fresh(self):
         result = build_freshness(self.snapshot, self.now, 120)
         self.assertEqual(result["data_freshness"], "STALE")

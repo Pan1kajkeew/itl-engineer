@@ -31,6 +31,7 @@ from .store import Store
 from .scheduler_health import evaluate_scheduler_health
 from .scheduler_remote import fetch_authoritative_scheduler_health
 from .runtime_health import register_worker_start, record_worker_heartbeat
+from .source_freshness import enrich_source_health
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 BOOTSTRAP_ADMIN_PHONE = os.getenv("BOOTSTRAP_ADMIN_PHONE", "").strip()
@@ -298,13 +299,26 @@ def _scheduler_status_line(scheduler):
     )
 
 
+def _source_freshness_label(source_row):
+    row = source_row if isinstance(source_row, dict) else {}
+    freshness = row.get("freshness") if isinstance(row.get("freshness"), dict) else {}
+    status = freshness.get("status") or row.get("status") or "UNKNOWN"
+    age = freshness.get("age_seconds")
+    threshold = freshness.get("stale_after_seconds")
+    if age is None or threshold is None:
+        age_label = "age UNKNOWN"
+    else:
+        age_label = f"age {int(age)}s / limit {int(threshold)}s"
+    return f"{status} ({age_label})"
+
+
 def _send_status(chat_id):
     path = _latest_snapshot()
     if not path:
         send_message(chat_id, "🩺 Система доступна. Снимков ещё нет. Нажмите «Получить снимок».")
         return
     data = json.loads(path.read_text(encoding="utf-8"))
-    health = data.get("source_health", {})
+    health = enrich_source_health(data.get("source_health", {}))
     scheduler_snapshot = health.get("GitHubActionsScheduler") or data.get("scheduler_health") or {}
     # Render has a separate persistent disk and cannot read the GitHub runner's
     # encrypted SQLite heartbeat. Query the Actions workflow history directly.
@@ -383,9 +397,11 @@ def _send_status(chat_id):
         f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
         f"Live monitor heartbeat: {live_heartbeat or 'UNKNOWN'}\n"
         f"Render worker: {render_runtime.get('status', 'UNKNOWN')} · restart: {render_runtime.get('restart_recovery', 'UNKNOWN')} · poller: {render_runtime.get('telegram_poller_owner', 'UNKNOWN')}\n"
-        f"OpenDota history: {health.get('OpenDotaProMatches', {}).get('status', 'UNKNOWN')}\n"
-        f"OpenDota live: {health.get('OpenDotaLive', {}).get('status', 'UNKNOWN')}\n"
-        f"PandaScore fixtures: {health.get('PandaScoreSchedule', {}).get('status', 'UNKNOWN')}\n"
+        f"OpenDota history: {_source_freshness_label(health.get('OpenDotaProMatches'))}\n"
+        f"OpenDota live: {_source_freshness_label(health.get('OpenDotaLive'))}\n"
+        f"OpenDota Teams: {_source_freshness_label(health.get('OpenDotaTeams'))}\n"
+        f"PandaScore fixtures: {_source_freshness_label(health.get('PandaScoreSchedule'))}\n"
+        f"OpenDota Match Details: {_source_freshness_label(health.get('OpenDotaMatchDetails'))}\n"
         f"{scheduler_status_line}\n"
         f"Core/extended: {len(tracked_team_names())} · OpenDota /teams: "
         f"{(data.get('team_universe') or {}).get('returned_count', 0)} "

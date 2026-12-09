@@ -24,6 +24,7 @@ from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
 from .series_model import update_series_model_from_history
 from .map_forecast import build_confirmed_live_map_baselines
+from .source_freshness import enrich_source_health
 
 
 def _build_runtime_scheduler_health(store, captured_at, environ=None):
@@ -318,6 +319,22 @@ class SnapshotCollector:
                 "meta": record.get("meta"),
                 "match": _compact_match_detail(record.get("match")),
             })
+        detail_successful = sum(record.get("status") == "OK" for record in detail_payloads)
+        detail_requested = len(detail_payloads)
+        detail_fetch_times = [
+            str((record.get("meta") or {}).get("fetched_at_utc"))
+            for record in detail_payloads
+            if (record.get("meta") or {}).get("fetched_at_utc")
+        ]
+        detail_fetched_at = max(detail_fetch_times) if detail_fetch_times else None
+        if detail_requested == 0:
+            detail_response_status = "NOT_REQUESTED"
+        elif detail_successful == detail_requested:
+            detail_response_status = "OK"
+        elif detail_successful > 0:
+            detail_response_status = "PARTIAL"
+        else:
+            detail_response_status = "ERROR"
 
         snapshot = {
             "schema_version": 3,
@@ -384,6 +401,7 @@ class SnapshotCollector:
                     "source": team_universe.get("source"),
                     "cache": team_universe.get("cache"),
                     "fetched_at_utc": team_universe.get("fetched_at_utc"),
+                    "cache_age_seconds": team_universe.get("cache_age_seconds"),
                     "returned_count": team_universe.get("returned_count", 0),
                 },
                 "OpenDotaProMatches": provider_health["OpenDotaProMatches"],
@@ -404,8 +422,10 @@ class SnapshotCollector:
                 "PandaScoreSchedule": schedule_sync,
                 "GitHubActionsScheduler": scheduler_health,
                 "OpenDotaMatchDetails": {
-                    "requested": len(detail_payloads),
-                    "successful": sum(x.get("status") == "OK" for x in detail_payloads),
+                    "status": detail_response_status,
+                    "fetched_at_utc": detail_fetched_at,
+                    "requested": detail_requested,
+                    "successful": detail_successful,
                     "priority_teams": detail_priority_teams,
                 },
             },
@@ -480,6 +500,13 @@ class SnapshotCollector:
                 "fixture_map_links_are_candidates_only": True,
             },
         }
+
+        # Store a normalized per-source freshness contract in each snapshot.
+        # API and Telegram recalculate the same contract at request time.
+        snapshot["source_health"] = enrich_source_health(
+            snapshot["source_health"],
+            now=datetime.now(timezone.utc),
+        )
 
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         path = self.output_dir / f"snapshot_{stamp}.json"
