@@ -22,6 +22,7 @@ button{background:#263a5b;color:var(--text);border:1px solid #3b5279;border-radi
 <div id="summary" class="grid"><div class="card">Загрузка данных…</div></div>
 <section class="card"><h2>Состояние контуров</h2><div id="health" class="kv muted">Получение статусов…</div><div id="parity" class="small muted" style="margin-top:10px"></div></section>
 <section class="card"><h2>Состояние моделей</h2><div id="models" class="model-grid">Загрузка…</div><div class="notice small" style="margin-top:12px">Калибровка карты не является live-вероятностью или вероятностью победы серии. Для некалиброванных моделей система обязана сохранять WAIT и не выдавать численные вероятности.</div></section>
+<section class="card"><h2>Сбор исторических данных для серий</h2><div id="backfill" class="model-grid">Загрузка…</div><div class="small muted" style="margin-top:10px">Лимит сбора сохраняется: максимум 4 прямых запроса деталей за цикл. Очередь приоритизирует первые карты Team Yandex / Team Liquid, затем Owner Top-10; дополнительные карты идут после первых. Очередность сбора не меняет хронологию обучения.</div></section>
 <section class="card"><h2>Owner Top-10 — покрытие истории</h2><div class="muted small" id="coverage-summary"></div><div class="tablewrap"><table><thead><tr><th>Команда</th><th>OpenDota ID</th><th>Связка</th><th>История</th><th>Train / Cal / Holdout</th><th>Диагностика</th></tr></thead><tbody id="top10"><tr><td colspan="6">Загрузка…</td></tr></tbody></table></div></section>
 <section class="card"><h2>Ближайшие серии</h2><div class="tablewrap"><table><thead><tr><th>Время UTC</th><th>Команды</th><th>Формат</th><th>Статус</th><th>Аналитическое решение</th></tr></thead><tbody id="series"><tr><td colspan="5">Загрузка…</td></tr></tbody></table></div></section>
 <section class="card"><h2>Решение системы</h2><div id="decision" class="muted">Загрузка…</div><div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Матч</th><th>Кандидат</th><th>Вердикт</th><th>Причина блокировки</th></tr></thead><tbody id="fixture-decisions"><tr><td colspan="4">Загрузка…</td></tr></tbody></table></div></section>
@@ -110,6 +111,37 @@ async function load(){
     ["Map baseline",forecast.map_calibration_status||"UNKNOWN"],
     ["Live numeric probability", "Не выдаётся до отдельной калибровки"],
     ["Последнее решение",d.decision?.current_map||"WAIT"]
+   ])
+  ].join("");
+  const historical= q.source_health?.HistoricalSeriesModel || {};
+  const collection=historical.collection || {};
+  const seriesSamples=historical.sample_counts || forecast.series_sample_counts || {};
+  const firstMaps= num(collection.first_map_details_collected);
+  const mapDetailsAvailable= num(collection.map_details_available_in_window);
+  const firstMapCoverage=firstMaps===null||mapDetailsAvailable===null||mapDetailsAvailable===0
+    ?"UNKNOWN":fmtPct(firstMaps/mapDetailsAvailable);
+  const nextStage=collection.next_queue_stage||"UNKNOWN";
+  $("backfill").innerHTML=[
+   renderModelCard("Прогресс модели победителя серии",historical.status||forecast.series_model_status||"UNKNOWN",[
+    ["Пригодные серии",fmtInt(collection.usable_series_examples??seriesSamples.total)],
+    ["Train / calibration / test",fmtInt(seriesSamples.train)+" / "+fmtInt(seriesSamples.calibration)+" / "+fmtInt(seriesSamples.test)],
+    ["Целевой порог","1 500 всего; 225 calibration; 225 test"],
+    ["Численные вероятности",forecast.series_numeric_probabilities_allowed===true?"РАЗРЕШЕНЫ":"ЗАПРЕЩЕНЫ"]
+   ]),
+   renderModelCard("Первые карты · детализация",collection.first_map_details_added_this_cycle>0?"FRESH":"COLLECTING_PLAYER_HISTORY",[
+    ["Собрано первых карт",fmtInt(firstMaps)],
+    ["Доступно карт для деталей",fmtInt(mapDetailsAvailable)],
+    ["Доля от доступного backlog",firstMapCoverage],
+    ["Новых первых карт в этом цикле",fmtInt(collection.first_map_details_added_this_cycle)],
+    ["Успешные / ошибочные запросы",fmtInt(collection.detail_fetch_successes_this_cycle)+" / "+fmtInt(collection.detail_fetch_errors_this_cycle)]
+   ]),
+   renderModelCard("Приоритетная очередь первых карт",nextStage==="FOCUS_TEAM_FIRST_MAP"?"FRESH":"COLLECTING_PLAYER_HISTORY",[
+    ["Yandex / Liquid · due",fmtInt(collection.focus_first_map_queue_due)],
+    ["Owner Top-10 · due",fmtInt(collection.owner_top10_first_map_queue_due)],
+    ["Остальные команды · due",fmtInt(collection.general_first_map_queue_due)],
+    ["Backoff · first / additional",fmtInt(collection.first_map_queue_backoff)+" / "+fmtInt(collection.additional_map_queue_backoff)],
+    ["Следующая очередь",nextStage],
+    ["Бюджет / интервал",fmtInt(collection.detail_budget_per_cycle)+" запросов · "+fmtInt(collection.request_interval_seconds)+" сек"]
    ])
   ].join("");
   const coverage=t.owner_top10_team_coverage||{},ownerRows=coverage.teams||[];

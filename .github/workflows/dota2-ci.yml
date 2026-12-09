@@ -70,7 +70,7 @@ jobs:
           if len(scripts) != 1:
               raise SystemExit(f"Expected one inline dashboard script, got {len(scripts)}")
           Path("/tmp/dota2ty-dashboard.js").write_text(scripts[0], encoding="utf-8")
-          required = ("snapshot_id", "loadCoherent", "NOT_CALIBRATED", "owner_top10_team_coverage")
+          required = ("snapshot_id", "loadCoherent", "NOT_CALIBRATED", "owner_top10_team_coverage", "focus_first_map_queue_due", "first_map_details_added_this_cycle")
           missing = [term for term in required if term not in html]
           if missing:
               raise SystemExit("Dashboard contract markers missing: " + ", ".join(missing))
