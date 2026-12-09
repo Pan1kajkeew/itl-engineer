@@ -179,6 +179,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           DOTA2_RUNTIME_ARTIFACT_KEEP_COUNT: "5"
+          DOTA2_RUNTIME_ARTIFACT_ID: ${{ steps.upload_runtime_state.outputs.artifact-id }}
         run: python -m dota2.runtime_artifact_cleanup
 
       - name: Queue next five-minute collector cycle
