@@ -64,7 +64,7 @@ class RuntimeArtifactCleanupTests(unittest.TestCase):
         )
 
         self.assertEqual(report["status"], "OK")
-        self.assertEqual(report["found"], 5)
+        self.assertEqual(report["found"], 7)
         self.assertEqual(report["kept"], 5)
         self.assertEqual(report["kept_ids"], ["7", "6", "5", "4", "3"])
         self.assertEqual(report["deleted"], ["2", "1"])
@@ -128,7 +128,7 @@ class RuntimeArtifactCleanupTests(unittest.TestCase):
         self.assertEqual(sleeps[:2], [2, 2])
         self.assertEqual(deleted, [1])
         self.assertEqual(report["status"], "OK")
-        self.assertEqual(report["found"], 5)
+        self.assertEqual(report["found"], 6)
         self.assertEqual(report["verified_count"], 5)
         self.assertIn("6", report["kept_ids"])
 
