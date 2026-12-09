@@ -86,19 +86,41 @@ class SchedulerChainTests(unittest.TestCase):
         self.assertTrue(regular["run_collector"])
         self.assertFalse(regular["continue_chain"])
 
-    def test_regular_push_relays_a_recent_chain_instead_of_replacing_it(self):
+    def test_regular_push_does_not_queue_second_successor_when_dispatch_is_active(self):
         result = evaluate_chain_guard(
             "push",
             now_epoch=4600,
-            latest_dispatch={"created_at": "1970-01-01T01:11:40Z"},
+            latest_dispatch={
+                "created_at": "1970-01-01T01:11:40Z",
+                "status": "in_progress",
+            },
             push_message="ordinary application change",
         )
         self.assertFalse(result["run_collector"])
-        self.assertTrue(result["continue_chain"])
+        self.assertFalse(result["continue_chain"])
         self.assertEqual(result["cycle_anchor_epoch"], 4300)
         self.assertEqual(
             result["reason"],
-            "relay_recent_repository_dispatch_chain_for_push",
+            "recent_dispatch_already_owns_chain_for_push",
+        )
+
+    def test_regular_push_reseeds_after_recent_cancelled_dispatch(self):
+        result = evaluate_chain_guard(
+            "push",
+            now_epoch=4600,
+            latest_dispatch={
+                "created_at": "1970-01-01T01:11:40Z",
+                "status": "completed",
+                "conclusion": "cancelled",
+            },
+            push_message="ordinary application change",
+        )
+        self.assertTrue(result["run_collector"])
+        self.assertTrue(result["continue_chain"])
+        self.assertEqual(result["cycle_anchor_epoch"], 4600)
+        self.assertEqual(
+            result["reason"],
+            "reseed_after_failed_recent_dispatch_for_push",
         )
 
     def test_push_guard_api_failure_fails_open_and_preserves_cadence(self):
