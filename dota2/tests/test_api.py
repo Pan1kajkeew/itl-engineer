@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 
 from dota2.api import API_VERSION, build_freshness, build_response, load_api_response
@@ -7,6 +8,19 @@ from dota2.api import API_VERSION, build_freshness, build_response, load_api_res
 class Dota2tyApiContractTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 8, 20, 0, tzinfo=timezone.utc)
+        self.authoritative_scheduler = {
+            "status": "FRESH",
+            "reason_code": "LAST_SUCCESS_WITHIN_ALLOWED_GAP",
+            "last_successful_run_at_utc": "2026-12-08T19:59:00Z",
+            "authoritative_source": "GitHubActionsWorkflowRuns",
+            "remote_lookup_status": "OK",
+        }
+        self.scheduler_patch = patch(
+            "dota2.api.fetch_authoritative_scheduler_health",
+            return_value=self.authoritative_scheduler,
+        )
+        self.scheduler_mock = self.scheduler_patch.start()
+        self.addCleanup(self.scheduler_patch.stop)
         self.snapshot = {
             "schema_version": 3,
             "snapshot_id": "snap-1",
@@ -47,12 +61,19 @@ class Dota2tyApiContractTests(unittest.TestCase):
             }]
         }
 
-    def test_freshness_keeps_scheduler_separate_from_snapshot_freshness(self):
+    def test_freshness_uses_authoritative_scheduler_not_frozen_snapshot_status(self):
+        # The snapshot deliberately contains an old STALE status. The API must
+        # use the same request-time Actions history helper as Telegram /status.
         result = build_freshness(self.snapshot, self.now, 900)
         self.assertEqual(result["data_freshness"], "FRESH")
-        self.assertEqual(result["scheduler"]["status"], "STALE")
+        self.assertEqual(result["scheduler"]["status"], "FRESH")
+        self.assertEqual(
+            result["scheduler"]["authoritative_source"],
+            "GitHubActionsWorkflowRuns",
+        )
         self.assertEqual(result["runtime_worker"]["status"], "UNKNOWN")
         self.assertEqual(result["age_seconds"], 300)
+        self.scheduler_mock.assert_called_once_with(now=self.now)
 
     def test_stale_snapshot_is_not_reported_fresh(self):
         result = build_freshness(self.snapshot, self.now, 120)
