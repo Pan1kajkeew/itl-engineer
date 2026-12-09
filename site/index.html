@@ -8,55 +8,152 @@
 :root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--line:#26334e;--muted:#9aa8bf;--text:#edf3ff;--green:#32c48d;--yellow:#f0bb55;--red:#f07878}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:1180px;margin:auto;padding:24px 18px 48px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
-h1{font-size:25px;margin:0}h2{font-size:17px;margin:0 0 14px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
+h1{font-size:25px;margin:0}h2{font-size:17px;margin:0 0 14px}.muted{color:var(--muted)}.small{font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.value{font-size:23px;font-weight:700;margin-top:5px;overflow-wrap:anywhere}
-.FRESH,.OK{color:var(--green)}.STALE,.DEGRADED{color:var(--yellow)}.UNKNOWN,.ERROR{color:var(--red)}
-section{margin-top:18px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:540px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
-button{background:#263a5b;color:var(--text);border:1px solid #3b5279;border-radius:9px;padding:8px 12px;font:inherit}
-@media(max-width:600px){main{padding:18px 12px 32px}h1{font-size:21px}.value{font-size:20px}}
+.FRESH,.OK,.CALIBRATED{color:var(--green)}.STALE,.DEGRADED,.WAIT,.COLLECTING_PLAYER_HISTORY{color:var(--yellow)}.UNKNOWN,.ERROR,.NOT_CALIBRATED{color:var(--red)}
+section{margin-top:18px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:620px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+button{background:#263a5b;color:var(--text);border:1px solid #3b5279;border-radius:9px;padding:8px 12px;font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.kv{display:grid;grid-template-columns:minmax(150px,240px) 1fr;gap:6px 12px}.kv>div{padding:3px 0;overflow-wrap:anywhere}.model-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.notice{border-left:3px solid var(--yellow);padding:10px 12px;background:#1a2131;border-radius:7px}.tag{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:2px 8px;font-size:12px;margin-right:5px}
+@media(max-width:600px){main{padding:18px 12px 32px}h1{font-size:21px}.value{font-size:20px}.kv{grid-template-columns:1fr;gap:0}.kv>div:nth-child(even){padding-bottom:8px}}
 </style></head>
 <body><main>
-<header><div><h1>Dota2ty Intelligence</h1><div class="muted">Free static API · единый snapshot · независимая свежесть данных</div></div><button id="refresh">Обновить</button></header>
+<header><div><h1>Dota2ty Intelligence</h1><div class="muted">Бесплатный статический API · согласованный snapshot · контроль качества</div></div><button id="refresh">Обновить</button></header>
 <div id="summary" class="grid"><div class="card">Загрузка данных…</div></div>
-<section class="card"><h2>Состояние контуров</h2><div id="health" class="muted">Загрузка…</div></section>
-<section class="card"><h2>Ближайшие серии</h2><div class="tablewrap"><table><thead><tr><th>Время UTC</th><th>Команды</th><th>Формат</th><th>Статус</th></tr></thead><tbody id="series"><tr><td colspan="4">Загрузка…</td></tr></tbody></table></div></section>
+<section class="card"><h2>Состояние контуров</h2><div id="health" class="kv muted">Получение статусов…</div><div id="parity" class="small muted" style="margin-top:10px"></div></section>
+<section class="card"><h2>Состояние моделей</h2><div id="models" class="model-grid">Загрузка…</div><div class="notice small" style="margin-top:12px">Калибровка карты не является live-вероятностью или вероятностью победы серии. Для некалиброванных моделей система обязана сохранять WAIT и не выдавать численные вероятности.</div></section>
+<section class="card"><h2>Owner Top-10 — покрытие истории</h2><div class="muted small" id="coverage-summary"></div><div class="tablewrap"><table><thead><tr><th>Команда</th><th>OpenDota ID</th><th>Связка</th><th>История</th><th>Train / Cal / Holdout</th><th>Диагностика</th></tr></thead><tbody id="top10"><tr><td colspan="6">Загрузка…</td></tr></tbody></table></div></section>
+<section class="card"><h2>Ближайшие серии</h2><div class="tablewrap"><table><thead><tr><th>Время UTC</th><th>Команды</th><th>Формат</th><th>Статус</th><th>Аналитическое решение</th></tr></thead><tbody id="series"><tr><td colspan="5">Загрузка…</td></tr></tbody></table></div></section>
+<section class="card"><h2>Решение системы</h2><div id="decision" class="muted">Загрузка…</div><div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Матч</th><th>Кандидат</th><th>Вердикт</th><th>Причина блокировки</th></tr></thead><tbody id="fixture-decisions"><tr><td colspan="4">Загрузка…</td></tr></tbody></table></div></section>
 <section class="card"><h2>Игроки и наблюдения</h2><div id="players" class="muted">Загрузка…</div></section>
-<section class="card"><h2>Составы по сыгранным картам</h2><div id="rosters" class="muted">Загрузка…</div></section>
-<section class="card"><h2>Решение системы</h2><div id="decision" class="muted">Загрузка…</div></section>
-<section class="card"><h2>Источники</h2><div id="sources" class="muted">Загрузка…</div></section>
-<div class="muted" style="margin-top:18px">Данные: OpenDota / PandaScore. Букмекерские коэффициенты не используются. API read-only, версия v1.</div>
+<section class="card"><h2>Составы по сыгранным картам</h2><div id="rosters" class="muted">Загрузка…</div><div class="small muted" style="margin-top:8px">Это составы, зафиксированные в конкретных сыгранных матчах, а не утверждение о текущем составе команды.</div></section>
+<section class="card"><h2>Источники данных</h2><div id="sources" class="kv muted">Загрузка…</div></section>
+<div class="muted small" style="margin-top:18px">Данные: OpenDota / PandaScore. Букмекерские коэффициенты не используются. Read-only API v1. Обновление интерфейса — каждые 30 секунд; сбор данных — отдельный цикл GitHub Actions.</div>
 </main>
 <script>
 const API="https://raw.githubusercontent.com/Pan1kajkeew/itl-engineer/chatgpt-bridge-inbox/bridge/api/v1/";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const cls=v=>/^(FRESH|OK|STALE|UNKNOWN|DEGRADED|ERROR)$/.test(String(v))?String(v):"UNKNOWN";
-const age=(stamp)=>{if(!stamp)return null;const t=Date.parse(stamp);return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/1000)):null};
-function sourceStatus(name,row){const f=row?.freshness||row||{};const seconds=age(f.fetched_at_utc);const limit=Number(f.stale_after_seconds);const response=String(f.response_status||row?.response_status||"UNKNOWN").toUpperCase();const partialAllowed=["OpenDotaTeams","OpenDotaMatchDetails"].includes(name);if(seconds===null||!Number.isFinite(limit)||limit<=0)return "UNKNOWN";if(response!=="OK"&&!(partialAllowed&&response==="PARTIAL"))return "UNKNOWN";return seconds>limit?"STALE":"FRESH";}
-async function get(name){const r=await fetch(API+name+".json?ts="+Date.now(),{cache:"no-store"});if(!r.ok)throw Error(name+" HTTP "+r.status);return r.json()}
-async function load(){ $("refresh").disabled=true;try{
- const [f,s,d,q,p,r]=await Promise.all(["freshness","series","decisions","quality","players","rosters"].map(get));
- const snapshotAge=age(f.captured_at_utc),snapshotStatus=snapshotAge===null?"UNKNOWN":snapshotAge>900?"STALE":"FRESH";
- const sch=f.scheduler||{},schedAge=age(sch.last_successful_run_at_utc);
- const schedLimit=Number(sch.expected_interval_seconds||300)*Number(sch.grace_intervals||3);
- const schedStatus=schedAge===null?"UNKNOWN":schedAge>schedLimit?"STALE":"FRESH";
- $("summary").innerHTML=[
- ["Snapshot", "<span class='"+snapshotStatus+"'>"+snapshotStatus+"</span>"],
- ["Scheduler", "<span class='"+schedStatus+"'>"+schedStatus+"</span>"],
- ["Snapshot ID",esc(f.snapshot_id)],
- ["Возраст snapshot",snapshotAge===null?"UNKNOWN":Math.floor(snapshotAge/60)+" мин"]
- ].map(([k,v])=>"<div class='card'><div class='muted'>"+k+"</div><div class='value'>"+v+"</div></div>").join("");
- $("health").innerHTML=[
- ["Snapshot captured",f.captured_at_utc],["Last successful cycle",sch.last_successful_run_at_utc],
- ["Last success age",schedAge===null?"UNKNOWN":schedAge+"s"],["Scheduler status",schedStatus],
- ["Scheduler reason",sch.reason_code],["Estimated missed intervals",schedAge===null?"UNKNOWN":Math.max(0,Math.ceil(schedAge/Number(sch.expected_interval_seconds||300))-1)],
- ["Runtime worker","NOT REQUIRED — GitHub Actions only"],["Telegram owner","GitHub Actions collector"]
- ].map(([k,v])=>"<div><span class='muted'>"+esc(k)+": </span>"+esc(v)+"</div>").join("");
- const rows=s.series||[];$("series").innerHTML=rows.length?rows.slice(0,30).map(x=>"<tr><td>"+esc(x.scheduled_start_utc)+"</td><td>"+esc((x.teams||[]).join(" — "))+"</td><td>"+esc(x.series_format)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):"<tr><td colspan='4'>Нет подтверждённых серий</td></tr>";
- const players=p.players||[];$("players").innerHTML=players.length?players.slice(0,25).map(x=>"<div><b>"+esc(x.player_name||x.persona_name||"Без имени")+"</b> · ID "+esc(x.account_id)+" · "+esc((x.observations||[]).length)+" наблюдений</div>").join(""):"Нет подтверждённых player observations";
- const rosters=r.rosters||[];$("rosters").innerHTML=rosters.length?rosters.slice(0,12).map(x=>"<div><b>"+esc(x.team)+"</b> · "+esc(x.match_id)+" · "+esc(x.roster_status)+" · "+esc(x.player_count)+"/5</div><div class='muted'>"+(x.players||[]).map(v=>esc(v.player_name||v.persona_name||v.account_id)).join(" · ")+"</div>").join("<hr>"):"Нет подтверждённых составов";
- const dec=d.decision||{};$("decision").innerHTML="<b>"+esc(dec.series||"WAIT")+"</b> · "+esc(dec.recommended_team||"Нет подтверждённого кандидата")+"<div class='muted'>"+esc((dec.reason||[]).join("; "))+"</div><div class='muted'>Numeric probability: "+esc(dec.numeric_probability??"NOT AVAILABLE")+"</div>";
- $("sources").innerHTML=Object.entries(q.source_health||{}).map(([k,v])=>{const f=v.freshness||{};const st=sourceStatus(k,v);const a=age(f.fetched_at_utc);return "<div><span class='muted'>"+esc(k)+": </span><span class='"+cls(st)+"'>"+st+"</span> · age "+(a===null?"UNKNOWN":a+"s")+" / limit "+esc(f.stale_after_seconds)+"s · response "+esc(f.response_status||v.response_status)+"</div>"}).join("")||"UNKNOWN";
- }catch(e){$("health").textContent="Не удалось загрузить API: "+e}finally{$("refresh").disabled=false}}
+const cls=v=>/^(FRESH|OK|STALE|UNKNOWN|DEGRADED|ERROR|CALIBRATED|NOT_CALIBRATED|COLLECTING_PLAYER_HISTORY|WAIT)$/.test(String(v))?String(v):"UNKNOWN";
+const num=v=>Number.isFinite(Number(v))?Number(v):null;
+const fmtInt=v=>num(v)===null?"—":Math.round(Number(v)).toLocaleString("ru-RU");
+const fmtMetric=v=>num(v)===null?"—":Number(v).toFixed(4);
+const fmtPct=v=>num(v)===null?"—":(Number(v)*100).toFixed(1)+"%";
+const stampAge=stamp=>{if(!stamp)return null;const t=Date.parse(stamp);if(!Number.isFinite(t))return null;const n=Math.floor((Date.now()-t)/1000);return n < -5 ? null : Math.max(0,n)};
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function get(name){
+ const response=await fetch(API+name+".json?ts="+Date.now(),{cache:"no-store"});
+ if(!response.ok)throw new Error(name+" HTTP "+response.status);
+ const payload=await response.json();
+ if(!payload||!payload.snapshot_id)throw new Error(name+" не содержит snapshot_id");
+ return payload;
+}
+async function loadCoherent(){
+ const names=["health","freshness","snapshot","teams","series","decisions","quality","players","rosters"];
+ let data=null,lastIds=[];
+ for(let attempt=0;attempt<3;attempt++){
+  const values=await Promise.all(names.map(get));
+  data=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
+  const ids=[...new Set(values.map(x=>x.snapshot_id))];
+  if(ids.length===1)return data;
+  lastIds=ids;
+  await wait(250*(attempt+1));
+ }
+ throw new Error("API обновился во время чтения: endpoints вернули разные snapshot_id ("+lastIds.join(", ")+"). Повторите обновление.");
+}
+function stateByAge(age,limit){return age===null||!Number.isFinite(limit)||limit<=0?"UNKNOWN":age>limit?"STALE":"FRESH";}
+function renderModelCard(title,status,lines){
+ return "<div class='card'><div class='muted'>"+esc(title)+"</div><div class='value "+cls(status)+"'>"+esc(status||"UNKNOWN")+"</div>"+lines.map(x=>"<div class='small'><span class='muted'>"+esc(x[0])+": </span>"+esc(x[1])+"</div>").join("")+"</div>";
+}
+async function load(){
+ if($("refresh").disabled)return;
+ $("refresh").disabled=true;
+ try{
+  const a=await loadCoherent(),f=a.freshness,s=a.series,d=a.decisions,q=a.quality,p=a.players,r=a.rosters,t=a.teams,h=a.health;
+  const snapshotAge=stampAge(f.captured_at_utc),snapshotLimit=num(f.stale_after_seconds)||900;
+  const snapshotStatus=stateByAge(snapshotAge,snapshotLimit);
+  const sch=f.scheduler||{},schedAge=stampAge(sch.last_successful_run_at_utc);
+  const schedLimit=num(sch.stale_after_seconds)||(num(sch.expected_interval_seconds)||300)*(num(sch.grace_intervals)||3);
+  const schedStatus=stateByAge(schedAge,schedLimit);
+  const missed=schedAge===null?null:Math.max(0,Math.ceil(schedAge/(num(sch.expected_interval_seconds)||300))-1);
+  $("summary").innerHTML=[
+   ["Данные", "<span class='"+snapshotStatus+"'>"+snapshotStatus+"</span>"],
+   ["Scheduler", "<span class='"+schedStatus+"'>"+schedStatus+"</span>"],
+   ["Snapshot ID",esc(f.snapshot_id)],
+   ["Возраст snapshot",snapshotAge===null?"UNKNOWN":fmtInt(snapshotAge)+" сек"]
+  ].map(x=>"<div class='card'><div class='muted'>"+x[0]+"</div><div class='value'>"+x[1]+"</div></div>").join("");
+  $("health").innerHTML=[
+   ["Snapshot captured",f.captured_at_utc],["Last successful cycle",sch.last_successful_run_at_utc],
+   ["Age / allowed gap",schedAge===null?"UNKNOWN":fmtInt(schedAge)+" / "+fmtInt(schedLimit)+" сек"],
+   ["Estimated missed intervals",missed===null?"UNKNOWN":fmtInt(missed)],
+   ["Trigger",String(sch.observed_trigger||"UNKNOWN")+" / "+String(sch.observed_trigger_action||"—")],
+   ["Runtime worker","NOT_REQUIRED — GitHub Actions only"],
+   ["Telegram getUpdates owner","GitHub Actions collector"],
+   ["API health",h.status||"UNKNOWN"],["Bookmaker data used",d.bookmaker_data_used===true?"YES":"NO"]
+  ].map(x=>"<div class='muted'>"+esc(x[0])+"</div><div>"+esc(x[1])+"</div>").join("");
+  $("parity").textContent="Единый snapshot подтверждён для "+Object.keys(a).length+" endpoints: "+f.snapshot_id;
+  const map=q.calibration||{},seriesModel=q.series_calibration_model||{},forecast=d.forecast||{};
+  const mc=map.sample_counts||{},mm=(map.metrics||{}).calibrated_holdout||{};
+  const sc=seriesModel.sample_counts||forecast.series_sample_counts||{};
+  $("models").innerHTML=[
+   renderModelCard("Победитель карты · предматчевый baseline",map.model_status||"UNKNOWN",[
+    ["Всего наблюдений",fmtInt(mc.total)],["Holdout",fmtInt(mc.test)],
+    ["Brier",fmtMetric(mm.brier_score)],["Log loss",fmtMetric(mm.log_loss)],["ECE",fmtMetric(mm.ece_10_bins)],
+    ["Численные прогнозы разрешены",map.numeric_probabilities_allowed===true?"ДА":"НЕТ"]
+   ]),
+   renderModelCard("Победитель серии BO3 / BO5",seriesModel.model_status||seriesModel.status||forecast.series_model_status||"UNKNOWN",[
+    ["Примеры",fmtInt(sc.total)],["Train / calibration / test",fmtInt(sc.train)+" / "+fmtInt(sc.calibration)+" / "+fmtInt(sc.test)],
+    ["Целевой минимум", "1 500 примеров; 225 calibration и 225 test"],
+    ["Численные вероятности",forecast.series_numeric_probabilities_allowed===true?"РАЗРЕШЕНЫ":"ЗАПРЕЩЕНЫ"]
+   ]),
+   renderModelCard("Live win probability",forecast.live_probability_model_status||"UNKNOWN",[
+    ["Map baseline",forecast.map_calibration_status||"UNKNOWN"],
+    ["Live numeric probability", "Не выдаётся до отдельной калибровки"],
+    ["Последнее решение",d.decision?.current_map||"WAIT"]
+   ])
+  ].join("");
+  const coverage=t.owner_top10_team_coverage||{},ownerRows=coverage.teams||[];
+  $("coverage-summary").textContent="Покрытие: "+fmtInt(coverage.top_n_with_lookback_history)+"/"+fmtInt(coverage.top_n_requested)+" команд с историей; "+fmtInt(coverage.top_n_with_minimum_holdout_sample)+"/"+fmtInt(coverage.top_n_requested)+" с минимальным holdout. Модель общая, индивидуальные калибраторы не обучаются.";
+  $("top10").innerHTML=ownerRows.length?ownerRows.slice().sort((x,y)=>(x.source_rank||99)-(y.source_rank||99)).map(x=>{
+   const m=x.holdout_metrics||{};
+   return "<tr><td>"+esc(x.source_rank)+". <b>"+esc(x.canonical_name)+"</b></td><td>"+esc(x.opendota_team_id)+"</td><td>"+esc(x.mapping_status)+"</td><td>"+fmtInt(x.history_maps_lookback)+"</td><td>"+fmtInt(x.train_maps)+" / "+fmtInt(x.calibration_maps)+" / "+fmtInt(x.holdout_maps)+"</td><td>"+esc(x.status)+"<div class='small muted'>Brier "+fmtMetric(m.brier_score)+" · Log loss "+fmtMetric(m.log_loss)+"</div></td></tr>";
+  }).join(""):"<tr><td colspan='6'>Owner Top-10 coverage недоступно</td></tr>";
+  const seriesRows=s.series||[];
+  const decisions=d.fixture_analysis||[];
+  const decisionById=new Map(decisions.map(x=>[x.fixture_id,x]));
+  $("series").innerHTML=seriesRows.length?seriesRows.slice(0,30).map(x=>{
+   const z=decisionById.get(x.id)||{};
+   const candidate=z.candidate_team||z.recommended_team||"—";
+   const verdict=z.decision||"WAIT";
+   return "<tr><td>"+esc(x.scheduled_start_utc)+"</td><td>"+esc((x.teams||[]).join(" — "))+"</td><td>"+esc(x.series_format)+"</td><td>"+esc(x.status)+"</td><td><span class='"+cls(verdict)+"'>"+esc(verdict)+"</span><div class='small muted'>"+esc(candidate)+"</div></td></tr>";
+  }).join(""):"<tr><td colspan='5'>Нет серий в источнике</td></tr>";
+  const dec=d.decision||{};
+  const candidate=dec.candidate_team?dec.candidate_team+" — "+(dec.candidate_opponent||"соперник не указан"):"Нет подтверждённого кандидата";
+  $("decision").innerHTML="<div class='value "+cls(dec.series||"WAIT")+"'>"+esc(dec.series||"WAIT")+"</div><div><b>"+esc(candidate)+"</b></div><div class='muted small'>Рынок: "+esc(dec.candidate_market_label||dec.market||"—")+". Разрешённый сигнал: "+esc(dec.recommended_team||"нет")+". Numeric probability: "+esc(dec.numeric_probability??"NOT AVAILABLE")+".</div><div class='small' style='margin-top:7px'>"+esc((dec.reason||[]).join(" · "))+"</div>";
+  $("fixture-decisions").innerHTML=decisions.length?decisions.map(x=>{
+   const blockers=(x.blockers||[]).join("; ")||"Нет отдельного blocker";
+   return "<tr><td>"+esc((x.teams||[]).join(" — "))+"<div class='small muted'>"+esc(x.scheduled_start_utc)+"</div></td><td>"+esc(x.candidate_team||x.recommended_team||"—")+"<div class='small muted'>"+esc(x.opponent||"")+"</div></td><td><span class='"+cls(x.decision||"WAIT")+"'>"+esc(x.decision||"WAIT")+"</span></td><td>"+esc(blockers)+"</td></tr>";
+  }).join(""):"<tr><td colspan='4'>Нет анализа серий</td></tr>";
+  const playerRows=p.players||[];
+  $("players").innerHTML=playerRows.length?playerRows.slice(0,25).map(x=>"<div><b>"+esc(x.player_name||x.persona_name||"Без имени")+"</b> · ID "+esc(x.account_id)+" · "+fmtInt((x.observations||[]).length)+" наблюдений · "+esc(x.identity_status)+"</div>").join(""):"Нет подтверждённых player observations";
+  const rosterRows=r.rosters||[];
+  $("rosters").innerHTML=rosterRows.length?rosterRows.slice(0,12).map(x=>"<div><b>"+esc(x.team)+"</b> · match "+esc(x.match_id)+" · "+esc(x.roster_status)+" · "+fmtInt(x.player_count)+"/5</div><div class='small muted'>"+(x.players||[]).map(v=>esc(v.player_name||v.persona_name||v.account_id)).join(" · ")+"</div>").join("<hr>"):"Нет подтверждённых составов";
+  const src=q.source_health||{};
+  $("sources").innerHTML=Object.entries(src).map(([name,row])=>{
+   const fr=row.freshness||{},age=stampAge(fr.fetched_at_utc||row.fetched_at_utc||row.meta?.fetched_at_utc);
+   const limit=num(fr.stale_after_seconds)||0;
+   let status="UNKNOWN";
+   if(age!==null&&limit>0){
+    const response=String(fr.response_status||row.response_status||"UNKNOWN").toUpperCase();
+    const partialAllowed=["OpenDotaTeams","OpenDotaMatchDetails"].includes(name);
+    if(response==="OK"||(partialAllowed&&response==="PARTIAL"))status=stateByAge(age,limit);
+   }
+   return "<div class='muted'>"+esc(name)+"</div><div><span class='"+cls(status)+"'>"+status+"</span> · age "+(age===null?"UNKNOWN":fmtInt(age)+" сек")+" / limit "+fmtInt(limit)+" сек · response "+esc(fr.response_status||row.response_status||"UNKNOWN")+"</div>";
+  }).join("")||"UNKNOWN";
+ }catch(e){
+  $("health").textContent="Не удалось согласованно загрузить API: "+e.message;
+  $("parity").textContent="Данные не показаны, чтобы не смешивать snapshot из разных циклов.";
+ }finally{$("refresh").disabled=false}
+}
 $("refresh").addEventListener("click",load);load();setInterval(load,30000);
 </script></body></html>
