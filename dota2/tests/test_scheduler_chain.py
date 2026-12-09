@@ -256,6 +256,8 @@ class SchedulerChainTests(unittest.TestCase):
 
         def opener(request, timeout):
             calls.append((request, timeout))
+            if request.method == "GET":
+                return _Response(json.dumps({"workflow_runs": []}).encode("utf-8"), status=200)
             return _Response(b"", status=204)
 
         payload = queue_next_cycle(
@@ -284,6 +286,8 @@ class SchedulerChainTests(unittest.TestCase):
         sleeps = []
 
         def opener(request, timeout):
+            if request.method == "GET":
+                return _Response(json.dumps({"workflow_runs": []}).encode("utf-8"), status=200)
             return _Response(b"", status=204)
 
         queue_next_cycle(
@@ -299,6 +303,148 @@ class SchedulerChainTests(unittest.TestCase):
         )
         self.assertEqual(sleeps, [])
 
+
+    def test_queue_skips_when_another_dispatch_is_already_queued(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.method)
+            payload = {"workflow_runs": [{
+                "id": 55,
+                "status": "queued",
+                "conclusion": None,
+                "created_at": "1970-01-01T00:21:00Z",
+            }]}
+            return _Response(json.dumps(payload).encode("utf-8"), status=200)
+
+        result = queue_next_cycle(
+            1000,
+            environ={
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_RUN_ID": "42",
+                "GITHUB_EVENT_NAME": "push",
+                "DOTA2_SCHEDULE_INTERVAL_SECONDS": "300",
+            },
+            opener=opener,
+            now_epoch=1200,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(result["status"], "SKIPPED")
+        self.assertEqual(result["reason"], "another_dispatch_already_queued_or_running")
+        self.assertEqual(calls, ["GET"])
+
+    def test_queue_skips_when_another_recent_dispatch_succeeded(self):
+        payload = {"workflow_runs": [{
+            "id": 56,
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "1970-01-01T00:21:00Z",
+        }]}
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.method)
+            return _Response(json.dumps(payload).encode("utf-8"), status=200)
+
+        result = queue_next_cycle(
+            1000,
+            environ={
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_RUN_ID": "42",
+                "DOTA2_SCHEDULE_INTERVAL_SECONDS": "300",
+            },
+            opener=opener,
+            now_epoch=1200,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(result["status"], "SKIPPED")
+        self.assertEqual(result["reason"], "recent_successful_dispatch_has_queued_successor")
+        self.assertEqual(calls, ["GET"])
+
+    def test_queue_allows_current_dispatch_to_enqueue_its_own_successor(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.method)
+            if request.method == "GET":
+                payload = {"workflow_runs": [{
+                    "id": 42,
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "created_at": "1970-01-01T00:21:00Z",
+                }]}
+                return _Response(json.dumps(payload).encode("utf-8"), status=200)
+            return _Response(b"", status=204)
+
+        result = queue_next_cycle(
+            1000,
+            environ={
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_RUN_ID": "42",
+                "GITHUB_EVENT_NAME": "repository_dispatch",
+                "DOTA2_SCHEDULE_INTERVAL_SECONDS": "300",
+            },
+            opener=opener,
+            now_epoch=1200,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(result["event_type"], CHAIN_EVENT_TYPE)
+        self.assertEqual(calls, ["GET", "POST"])
+
+    def test_queue_reseeds_after_recent_cancelled_dispatch(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.method)
+            if request.method == "GET":
+                payload = {"workflow_runs": [{
+                    "id": 57,
+                    "status": "completed",
+                    "conclusion": "cancelled",
+                    "created_at": "1970-01-01T00:21:00Z",
+                }]}
+                return _Response(json.dumps(payload).encode("utf-8"), status=200)
+            return _Response(b"", status=204)
+
+        result = queue_next_cycle(
+            1000,
+            environ={
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_RUN_ID": "42",
+                "DOTA2_SCHEDULE_INTERVAL_SECONDS": "300",
+            },
+            opener=opener,
+            now_epoch=1200,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(result["event_type"], CHAIN_EVENT_TYPE)
+        self.assertEqual(calls, ["GET", "POST"])
+
+    def test_queue_fails_closed_when_dispatch_preflight_is_unavailable(self):
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.method)
+            raise OSError("GitHub API unavailable")
+
+        with self.assertRaises(OSError):
+            queue_next_cycle(
+                1000,
+                environ={
+                    "GITHUB_REPOSITORY": "owner/repo",
+                    "GITHUB_TOKEN": "test-token",
+                    "GITHUB_RUN_ID": "42",
+                    "DOTA2_SCHEDULE_INTERVAL_SECONDS": "300",
+                },
+                opener=opener,
+                now_epoch=1200,
+                sleep_fn=lambda _: None,
+            )
+        self.assertEqual(calls, ["GET"])
 
 if __name__ == "__main__":
     unittest.main()
