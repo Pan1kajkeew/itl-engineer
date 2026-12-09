@@ -303,7 +303,7 @@ Production-контур не использует Render, платный VPS и�
 
 Пример: `https://raw.githubusercontent.com/Pan1kajkeew/itl-engineer/chatgpt-bridge-inbox/bridge/api/v1/freshness.json`.
 
-Это статический read-only JSON API, а не постоянно работающий HTTP backend. Время свежести рассчитывается клиентом по исходным timestamp-ам; отсутствие или некорректность timestamp означает UNKNOWN. GitHub Pages требуется один раз включить в Settings → Pages → Build and deployment → GitHub Actions. Платёжные данные и платный тариф не нужны для публичного репозитория.
+Это статический read-only JSON API, а не постоянно работающий HTTP backend. Время свежести рассчитывается клиентом по исходным timestamp-ам; отсутствие или некорректность timestamp означает UNKNOWN. Workflow использует `actions/configure-pages` с `enablement: true`, поэтому пытается автоматически включить GitHub Pages при первом деплое. Платёжные данные и платный тариф не нужны для публичного репозитория.
 
 Для локальной диагностики Python HTTP API в `dota2/api.py` может запускаться отдельно, но production Dashboard не зависит от него. Никакой Render runtime, Render secret или переключатель Telegram owner не требуется.
 
