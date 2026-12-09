@@ -1,8 +1,21 @@
 from __future__ import annotations
 
 import unittest
+import gzip
+import json
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from dota2.series_model import (
+    _read_observation_state,
+    _retry_after_utc,
+    _is_retryable_detail_meta,
+    _write_observations,
+    HISTORY_FILENAME,
+    update_series_model,
+    build_series_detail_queue,
+    focus_team_opendota_ids,
     _mean,
     _normalize_players,
     _player_summary,
@@ -305,6 +318,252 @@ class SeriesModelTests(unittest.TestCase):
         self.assertFalse(report["numeric_probabilities_allowed"])
         self.assertIsNone(report["model"])
 
+
+    def test_focus_team_ids_are_resolved_from_versioned_identity_map(self):
+        ids = focus_team_opendota_ids()
+        self.assertEqual(ids, {"9823272", "2163"})
+
+    def test_queue_prioritizes_focus_first_maps_then_owner_then_general_then_additional_maps(self):
+        rows = [
+            {
+                "series_key": "general-old", "start_time": 10, "first_match_id": "301",
+                "map_rows": [
+                    {"match_id": "301"}, {"match_id": "302"},
+                ],
+            },
+            {
+                "series_key": "owner-middle", "start_time": 20, "first_match_id": "201",
+                "map_rows": [
+                    {"match_id": "201", "radiant_team_id": "7119388"}, {"match_id": "202"},
+                ],
+            },
+            {
+                "series_key": "liquid-focus", "start_time": 40, "first_match_id": "401",
+                "map_rows": [
+                    {"match_id": "401", "radiant_team_id": "2163"}, {"match_id": "402"},
+                ],
+            },
+            {
+                "series_key": "yandex-focus", "start_time": 30, "first_match_id": "101",
+                "map_rows": [
+                    {"match_id": "101", "dire_team_id": "9823272"}, {"match_id": "102"},
+                ],
+            },
+        ]
+        prioritized = prioritize_owner_top10_series(
+            rows,
+            owner_team_ids={"9823272", "2163", "7119388"},
+        )
+        self.assertEqual(
+            [row["detail_priority_group"] for row in prioritized],
+            ["FOCUS_TEAM", "FOCUS_TEAM", "OWNER_TOP10", "GENERAL"],
+        )
+        queue, metrics = build_series_detail_queue(
+            prioritized,
+            observed_match_ids=set(),
+            fetch_attempts={},
+            now_dt=datetime(2026, 12, 8, tzinfo=timezone.utc),
+        )
+        self.assertEqual(
+            [(row["series_row"]["series_key"], row["stage"]) for row in queue],
+            [
+                ("yandex-focus", "FIRST_MAP"),
+                ("liquid-focus", "FIRST_MAP"),
+                ("owner-middle", "FIRST_MAP"),
+                ("general-old", "FIRST_MAP"),
+                ("yandex-focus", "ADDITIONAL_MAP"),
+                ("liquid-focus", "ADDITIONAL_MAP"),
+                ("owner-middle", "ADDITIONAL_MAP"),
+                ("general-old", "ADDITIONAL_MAP"),
+            ],
+        )
+        self.assertEqual(metrics["first_map_due"], 4)
+        self.assertEqual(metrics["additional_map_due"], 4)
+        self.assertEqual(metrics["focus_team_first_map_due"], 2)
+        self.assertEqual(metrics["owner_top10_first_map_due"], 1)
+        self.assertEqual(metrics["general_first_map_due"], 1)
+
+    def test_queue_skips_observed_ids_and_respects_persisted_retry_backoff(self):
+        now = datetime(2026, 12, 8, tzinfo=timezone.utc)
+        rows = prioritize_owner_top10_series([
+            {
+                "series_key": "focus", "start_time": 100, "first_match_id": "101",
+                "map_rows": [{"match_id": "101"}, {"match_id": "102"}],
+            },
+        ], owner_team_ids={"9823272"})
+        queue, metrics = build_series_detail_queue(
+            rows,
+            observed_match_ids={"102"},
+            fetch_attempts={
+                "101": {"attempts": 2, "retry_after_utc": (now + timedelta(minutes=5)).isoformat()}
+            },
+            now_dt=now,
+        )
+        self.assertEqual(queue, [])
+        self.assertEqual(metrics["first_map_backoff"], 1)
+        self.assertEqual(metrics["additional_map_candidates"], 0)
+
+    def test_transient_meta_classifies_network_errors_without_http_status(self):
+        self.assertTrue(_is_retryable_detail_meta({
+            "status": "ERROR",
+            "error": "URLError: temporary DNS resolution failure",
+        }))
+        self.assertTrue(_is_retryable_detail_meta({
+            "http_status": 429,
+            "retry_after_seconds": 30,
+        }))
+        self.assertFalse(_is_retryable_detail_meta({
+            "http_status": 404,
+            "error": "HTTP 404",
+        }))
+        self.assertFalse(_is_retryable_detail_meta({
+            "status": "OK",
+            "fetched_at_utc": "2026-12-08T12:00:00Z",
+        }))
+
+    def test_retry_after_honors_provider_429_and_shortens_transient_5xx_backoff(self):
+        now = datetime(2026, 12, 8, tzinfo=timezone.utc)
+        throttled = _retry_after_utc(
+            4, now, response_meta={"http_status": 429, "retry_after_seconds": 75}
+        )
+        transient = _retry_after_utc(
+            2, now, response_meta={"http_status": 503}
+        )
+        permanent = _retry_after_utc(1, now)
+        self.assertEqual(
+            datetime.fromisoformat(throttled),
+            now + timedelta(seconds=75),
+        )
+        self.assertEqual(
+            datetime.fromisoformat(transient),
+            now + timedelta(seconds=60),
+        )
+        self.assertEqual(
+            datetime.fromisoformat(permanent),
+            now + timedelta(days=2),
+        )
+
+    def test_observation_state_persists_retry_checkpoint_across_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "historical" / "player_series_observations.json.gz"
+            observations = [{"match_id": "101", "series_key": "series-1", "start_time": 100}]
+            attempts = {
+                "102": {
+                    "attempts": 3,
+                    "last_attempted_at_utc": "2026-12-08T10:00:00+00:00",
+                    "retry_after_utc": "2026-12-08T10:01:00+00:00",
+                    "last_error": "HTTP 429",
+                    "last_http_status": 429,
+                }
+            }
+            _write_observations(path, observations, attempts)
+            loaded_observations, loaded_attempts = _read_observation_state(path)
+            self.assertEqual(loaded_observations, observations)
+            self.assertEqual(loaded_attempts, attempts)
+            with gzip.open(path, "rt", encoding="utf-8") as stream:
+                persisted = json.load(stream)
+            self.assertEqual(persisted["schema_version"], 2)
+
+
+    def test_existing_collector_429_is_not_retried_and_backoff_survives_next_cycle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            now = "2026-12-08T12:00:00Z"
+            start = 1796000100
+            matches = [
+                {
+                    "match_id": str(101 + index),
+                    "series_id": "7001",
+                    "series_type": 1,
+                    "leagueid": 9,
+                    "start_time": start + index * 10,
+                    "radiant_name": "Team Yandex",
+                    "dire_name": "Opponent",
+                    "radiant_team_id": "9823272",
+                    "dire_team_id": "999",
+                    "radiant_win": index < 2,
+                }
+                for index in range(3)
+            ]
+            existing_failure = {
+                "status": "ERROR",
+                "requested_match_id": "101",
+                "match": None,
+                "meta": {
+                    "http_status": 429,
+                    "retry_after_seconds": 45,
+                    "fetched_at_utc": now,
+                    "error": "HTTP 429",
+                },
+            }
+            direct_calls = []
+
+            def rate_limited_fetch(match_id):
+                direct_calls.append(str(match_id))
+                return {
+                    "status": "ERROR",
+                    "match": None,
+                    "meta": {
+                        "http_status": 429,
+                        "retry_after_seconds": 45,
+                        "fetched_at_utc": now,
+                        "error": "HTTP 429",
+                    },
+                }
+
+            first = update_series_model(
+                folder,
+                matches,
+                existing_detail_payloads=[existing_failure],
+                match_fetcher=rate_limited_fetch,
+                detail_budget=1,
+                now=now,
+                request_interval_seconds=0,
+            )
+            self.assertEqual(direct_calls, ["102"])
+            self.assertEqual(first["collection"]["existing_detail_attempts_for_series"], 1)
+            self.assertEqual(first["collection"]["first_map_queue_backoff"], 1)
+            self.assertEqual(first["collection"]["detail_fetches_this_cycle"], 2)
+
+            observations, attempts = _read_observation_state(
+                Path(folder) / HISTORY_FILENAME
+            )
+            self.assertEqual(observations, [])
+            self.assertEqual(attempts["101"]["last_http_status"], 429)
+            self.assertEqual(attempts["102"]["last_http_status"], 429)
+            self.assertEqual(
+                parse_datetime(attempts["101"]["retry_after_utc"]),
+                parse_datetime(now) + timedelta(seconds=45),
+            )
+
+            direct_calls.clear()
+            second = update_series_model(
+                folder,
+                matches,
+                match_fetcher=rate_limited_fetch,
+                detail_budget=3,
+                now=now,
+                request_interval_seconds=0,
+            )
+            # The first map remains blocked, but an additional map can still
+            # add historical player observations for future series.
+            self.assertEqual(direct_calls, ["103"])
+            self.assertEqual(second["collection"]["detail_fetches_this_cycle"], 1)
+            self.assertEqual(second["collection"]["first_map_queue_backoff"], 1)
+            self.assertEqual(second["collection"]["additional_map_queue_backoff"], 1)
+
+            direct_calls.clear()
+            third = update_series_model(
+                folder,
+                matches,
+                match_fetcher=rate_limited_fetch,
+                detail_budget=3,
+                now=now,
+                request_interval_seconds=0,
+            )
+            self.assertEqual(direct_calls, [])
+            self.assertEqual(third["collection"]["detail_fetches_this_cycle"], 0)
+            self.assertEqual(third["collection"]["first_map_queue_backoff"], 1)
+            self.assertEqual(third["collection"]["additional_map_queue_backoff"], 2)
 
 if __name__ == "__main__":
     unittest.main()
