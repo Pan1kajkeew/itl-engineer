@@ -1,3 +1,16 @@
+## Status-aware successor ownership — 2026-12-09
+
+A post-migration concurrency edge was identified during the P1-1 merge handoff. A normal main-branch push could observe a recent queued/in-progress `repository_dispatch`, decide to relay the chain, and enqueue another successor of its own. GitHub Actions concurrency retains only one pending run in a group; a second dispatch could replace/cancel the already queued successor and add an interval of delay.
+
+The guard now reads the latest workflow-run `status` and `conclusion` in addition to `created_at`:
+
+- `queued` / `in_progress`: that dispatch already owns the next cycle. Push, schedule or manual events do not collect and do not enqueue another successor.
+- `completed + success`: the completed chain cycle is expected to have queued its successor before exiting. External triggers do not duplicate it.
+- `completed + failure/cancelled`: no successful active owner is guaranteed; a main push, schedule or manual trigger reseeds the collector and the chain.
+- missing/unknown status inside the active window: fail closed and do not replace a potentially pending owner. Native schedule can recover after the active window if no successor appears.
+
+This is a no-duplicate-successor rule, not a new polling process. The existing concurrency group remains the final no-overlap safeguard. Unit tests cover queued, in-progress, completed-success, cancelled/failure and unknown states. Production cadence acceptance still requires observing post-merge workflow events and exact snapshot timestamps; code/CI success alone is not cadence evidence.
+
 # Production acceptance update — 2026-12-09 20:49 UTC
 
 > This section supersedes the older Render deployment and billing conclusions later in this file. The historical notes below are retained as an audit trail, not as the current production setup.
