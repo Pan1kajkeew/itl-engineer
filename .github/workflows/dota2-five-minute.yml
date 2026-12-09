@@ -109,6 +109,11 @@ jobs:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_ACTION: ${{ github.event.action || '' }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
           DATA_DIR: data/runtime
           OUTPUT_DIR: dota2/output
           FIXTURES_PATH: data/runtime/fixtures.json
