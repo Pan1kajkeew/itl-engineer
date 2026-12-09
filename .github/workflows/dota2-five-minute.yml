@@ -25,6 +25,8 @@ on:
       - 'dota2/tests/test_scheduler_remote.py'
       - 'dota2/scheduler_watchdog.py'
       - 'dota2/tests/test_scheduler_watchdog.py'
+      - 'dota2/scheduler_chain.py'
+      - 'dota2/tests/test_scheduler_chain.py'
       - 'render.yaml'
 
 permissions:
@@ -38,7 +40,7 @@ concurrency:
 jobs:
   collect-and-notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -48,7 +50,21 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Guard scheduler chain and choose one cycle owner
+        id: chain_guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_ACTION: ${{ github.event.action || '' }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          DOTA2_SCHEDULER_WORKFLOW_ID: "439535751"
+          DOTA2_CHAIN_ACTIVE_SECONDS: "900"
+        run: python -m dota2.scheduler_chain guard
+
       - name: Install runtime dependency
+        if: steps.chain_guard.outputs.run_collector == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dota2.txt
@@ -57,6 +73,7 @@ jobs:
 # A push to this workflow file also provides an immediate, manual bridge-delivery test; cron remains the fallback.
 # Re-run after bridge delivery changes to verify encrypted-state restoration and duplicate suppression.
       - name: Fetch ChatGPT analysis outbox
+        if: steps.chain_guard.outputs.run_collector == 'true'
         run: |
           set -euo pipefail
           mkdir -p bridge
@@ -68,6 +85,7 @@ jobs:
           fi
 
       - name: Validate required secrets
+        if: steps.chain_guard.outputs.run_collector == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
@@ -83,6 +101,7 @@ jobs:
           done
 
       - name: Collect matches, process Telegram commands and send event files
+        if: steps.chain_guard.outputs.run_collector == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           BOOTSTRAP_ADMIN_PHONE: ${{ secrets.BOOTSTRAP_ADMIN_PHONE }}
@@ -105,7 +124,7 @@ jobs:
         run: python -m dota2.github_runner
 
       - name: Publish latest Dota snapshot to ChatGPT inbox branch
-        if: success() && hashFiles('dota2/output/latest.json') != ''
+        if: steps.chain_guard.outputs.run_collector == 'true' && success() && hashFiles('dota2/output/latest.json') != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -125,7 +144,7 @@ jobs:
           git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
       - name: Record successful collector cycle after snapshot publication
-        if: success() && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'dota2-schedule-fallback')) && hashFiles('dota2/output/latest.json') != ''
+        if: steps.chain_guard.outputs.run_collector == 'true' && success() && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'dota2-schedule-fallback')) && hashFiles('dota2/output/latest.json') != ''
         env:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
           GITHUB_RUN_ID: ${{ github.run_id }}
@@ -137,7 +156,7 @@ jobs:
         run: python -m dota2.scheduler_finalize
 
       - name: Upload encrypted runtime state for the next five-minute run
-        if: always() && hashFiles('data/runtime-state.enc') != ''
+        if: always() && steps.chain_guard.outputs.run_collector == 'true' && hashFiles('data/runtime-state.enc') != ''
         uses: actions/upload-artifact@v4
         with:
           name: dota2-runtime-state
@@ -145,5 +164,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+      - name: Queue next five-minute collector cycle
+        if: always() && steps.chain_guard.outputs.continue_chain == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          DOTA2_CYCLE_ANCHOR_EPOCH: ${{ steps.chain_guard.outputs.cycle_anchor_epoch }}
+          DOTA2_SCHEDULE_INTERVAL_SECONDS: "300"
+          DOTA2_SCHEDULER_API_TIMEOUT_SECONDS: "15"
+        run: python -m dota2.scheduler_chain continue
 # Manual immediate collector trigger: ChatGPT bridge report delivery verification, 2026-12-03.
 # Manual immediate collector trigger: deliver ChatGPT report 2f31fe09, 2026-12-03.

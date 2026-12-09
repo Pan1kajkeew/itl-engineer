@@ -149,3 +149,44 @@ Matched paths added:
 - `dota2/tests/test_scheduler_remote.py`
 
 This is a `push` smoke-test path only. It must not update the persisted schedule-success heartbeat; the finalizer remains gated to `github.event_name == 'schedule'`. A push smoke test can validate that the real Actions API response is parsed correctly and that snapshot/artifact publication works, but it does not prove cron delivery or cadence.
+
+
+## Self-chained five-minute collector cadence — 2026-12-09
+
+### Why the scheduler was redesigned
+
+The production workflow has a valid five-minute cron expression, but the actual GitHub Actions history showed 14 successful `event=schedule` runs over several days with every observed interval longer than the 15-minute stale threshold. The collector steps themselves succeeded. The failure mode was sparse delivery of the native scheduled trigger, not a repeatedly failing collector.
+
+The earlier recovery path depended on a live Render Background Worker running `scheduler_watchdog.py`. The connected Render workspace exposed no services, and the worker's GitHub token is a manual environment value. That path therefore could not be treated as an available production scheduler.
+
+### New primary cadence
+
+The collector now maintains its own successor run using GitHub Actions `repository_dispatch`:
+
+1. A native `schedule`, manual `workflow_dispatch`, or specially marked bootstrap push starts (or reseeds) the chain.
+2. A successful or failed collector cycle queues one successor event of type `dota2-schedule-fallback` for the next five-minute boundary. The dispatch is sent after the snapshot/artifact step and also runs under `always()` so a provider/collector failure does not silently terminate the chain.
+3. The next `repository_dispatch` run performs the collector and queues exactly one successor.
+4. A native schedule/manual event that arrives while a recent dispatch chain exists becomes a relay: it skips duplicate collection and preserves the chain rather than creating a second collector.
+5. The existing concurrency group remains the single-run guard. The Render watchdog remains an optional external recovery source; it is no longer required for normal five-minute cadence.
+
+The loop uses the workflow's existing `GITHUB_TOKEN` with the already-declared `contents: write` permission. No new secret, service, Render payment, or Telegram polling-owner change is required. Push smoke tests do not start an ongoing chain unless the merge commit contains the explicit `[dota2ty-bootstrap-chain]` marker.
+
+### Failure and recovery semantics
+
+- A provider/collector failure still produces no successful-cycle heartbeat; the next dispatch is attempted and the next cycle can retry from the last encrypted runtime-state artifact.
+- If the GitHub run is terminated before the final queue step, or the GitHub API refuses the dispatch, the chain cannot queue its successor. The native cron remains the automatic reseed mechanism; the marked bootstrap/manual dispatch provides an operator-controlled reseed.
+- Schedule/manual guard lookup failures fail open to collection and reseeding. The concurrency group prevents parallel collector execution.
+- Each cycle is paced to a five-minute start-to-start interval where its collector completes within that interval. If a cycle takes longer, the next cycle starts as soon as the current concurrency slot is released; overlap is never allowed.
+- The workflow timeout is increased to ten minutes to allow the collector plus the pacing delay. It is not a promise of 24/7 availability.
+- `schedule` success and `repository_dispatch` success remain distinguishable in authoritative scheduler telemetry. Only the approved repository-dispatch action is treated as a successful fallback heartbeat.
+
+### Acceptance evidence required
+
+Do not close #44 merely because the new chain code passes CI. After the marked bootstrap merge:
+- observe at least three consecutive `event=repository_dispatch` runs with start times approximately five minutes apart;
+- verify each collector result, snapshot `captured_at_utc`, matching current run ID, and encrypted `dota2-runtime-state` artifact;
+- verify the second run restores the artifact produced by the first run on a new GitHub-hosted runner;
+- verify a deliberately failed collector path still queues one successor without advancing the success heartbeat;
+- verify Telegram reports the effective dispatch cadence and that scheduler source failures become `UNKNOWN`.
+
+Exact implementation tests are in `dota2/tests/test_scheduler_chain.py`; exact production evidence must be appended here after the bootstrap run sequence.
