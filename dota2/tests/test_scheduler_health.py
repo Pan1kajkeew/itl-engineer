@@ -380,9 +380,15 @@ class SchedulerHealthTests(unittest.TestCase):
             / "dota2-five-minute.yml"
         )
         workflow = workflow_path.read_text(encoding="utf-8")
+        collector_step = workflow.index("name: Collect matches, process Telegram commands and send event files")
         publish_step = workflow.index("name: Publish latest Dota snapshot to ChatGPT inbox branch")
         finalize_step = workflow.index("name: Record successful collector cycle after snapshot publication")
         artifact_step = workflow.index("name: Upload encrypted runtime state for the next five-minute run")
+        collector_block = workflow[collector_step:publish_step]
+        self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", collector_block)
+        self.assertIn("GITHUB_EVENT_NAME: ${{ github.event_name }}", collector_block)
+        self.assertIn("GITHUB_EVENT_ACTION: ${{ github.event.action || '' }}", collector_block)
+        self.assertIn("GITHUB_EVENT_PATH: ${{ github.event_path }}", collector_block)
         self.assertLess(publish_step, finalize_step)
         self.assertLess(finalize_step, artifact_step)
         finalize_block = workflow[finalize_step:artifact_step]
