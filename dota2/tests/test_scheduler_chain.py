@@ -276,8 +276,11 @@ class SchedulerChainTests(unittest.TestCase):
         self.assertEqual(sleeps, [100.0])
         self.assertEqual(payload["event_type"], CHAIN_EVENT_TYPE)
         self.assertEqual(payload["client_payload"]["parent_run_id"], "42")
-        request, timeout = calls[0]
-        self.assertEqual(request.method, "POST")
+        self.assertEqual([request.method for request, _ in calls], ["GET", "POST"])
+        request, timeout = next(
+            (request, timeout) for request, timeout in calls
+            if request.method == "POST"
+        )
         posted = json.loads(request.data.decode("utf-8"))
         self.assertEqual(posted["event_type"], CHAIN_EVENT_TYPE)
         self.assertEqual(timeout, 15)
