@@ -43,5 +43,26 @@ class RecentDetailCoverageTests(unittest.TestCase):
             fetch.assert_not_called()
 
 
+    def test_failed_detail_response_keeps_the_requested_exact_match_id(self):
+        team = tracked_team_names()[0]
+        rows = [{
+            "match_id": 987654,
+            "radiant_name": team,
+            "dire_name": "Opponent",
+            "start_time": 1796000000,
+        }]
+        failure = {
+            "status": "ERROR",
+            "match": None,
+            "meta": {"http_status": 429, "retry_after_seconds": 30},
+        }
+        with patch("dota2.providers.opendota.fetch_match_details", return_value=failure), \
+             patch("dota2.providers.opendota.time.sleep"):
+            result = fetch_recent_target_details(rows, limit=1)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["status"], "ERROR")
+        self.assertEqual(result[0]["requested_match_id"], "987654")
+        self.assertEqual(result[0]["meta"]["http_status"], 429)
+
 if __name__ == "__main__":
     unittest.main()
