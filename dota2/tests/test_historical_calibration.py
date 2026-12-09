@@ -480,8 +480,15 @@ class HistoricalCalibrationTests(unittest.TestCase):
             "opendota_team_id": "9823273",
             "mapping_status": "MATCH_LINKED",
         }
+        holdout_only_rows = [{
+            "radiant_team_id": "9823273",
+            "dire_team_id": "20",
+            "label": 1,
+            "radiant_name": "New Team",
+            "dire_name": "Opponent",
+        }]
         holdout_only = _owner_top10_holdout_coverage(
-            matches, train_rows, calibration_rows, test_rows, probabilities,
+            matches, train_rows, calibration_rows, holdout_only_rows, [0.8],
             start_ts, end_ts, owner_teams=[holdout_only_team],
         )
         self.assertEqual(
