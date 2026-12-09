@@ -29,7 +29,6 @@ on:
       - 'dota2/tests/test_scheduler_chain.py'
       - 'dota2/runtime_artifact_cleanup.py'
       - 'dota2/tests/test_runtime_artifact_cleanup.py'
-      - 'render.yaml'
 
 permissions:
   contents: write
