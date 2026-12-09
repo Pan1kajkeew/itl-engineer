@@ -117,7 +117,7 @@ class SnapshotProvider:
             return self._snapshot, self._last_error
 
 
-def build_freshness(snapshot, now=None, stale_after_seconds=900):
+def build_freshness(snapshot, now=None, stale_after_seconds=900, *, static=False):
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
@@ -135,7 +135,10 @@ def build_freshness(snapshot, now=None, stale_after_seconds=900):
     # captured before the post-publication finalizer and ages while the API is
     # idle. Telegram /status uses this same authoritative Actions-run helper,
     # which recalculates freshness at request time and fails closed to UNKNOWN.
-    scheduler = fetch_authoritative_scheduler_health(now=now)
+    if static:
+        scheduler = (snapshot or {}).get("scheduler_health")
+    else:
+        scheduler = fetch_authoritative_scheduler_health(now=now)
     if not isinstance(scheduler, dict):
         scheduler = {"status": "UNKNOWN", "reason_code": "SCHEDULER_STATUS_MISSING"}
     runtime = (snapshot or {}).get("runtime_health")
@@ -272,7 +275,7 @@ def build_match_rosters(snapshot):
     result.sort(key=lambda row: (row.get("start_time") or 0), reverse=True)
     return result
 
-def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_error=None):
+def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_error=None, static=False):
     if path == "/health":
         return 200, {"status": "OK", "api_version": API_VERSION}
     if snapshot is None:
@@ -283,7 +286,7 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
             "source_error": load_error,
         }
     now = now or datetime.now(timezone.utc)
-    freshness = build_freshness(snapshot, now, stale_after_seconds)
+    freshness = build_freshness(snapshot, now, stale_after_seconds, static=static)
     if path in {"/api/v1/health", "/api/v1"}:
         return 200, {
             "api_version": API_VERSION,
