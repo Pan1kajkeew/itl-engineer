@@ -46,6 +46,21 @@ def _event_payload_message(environ):
     return str(environ.get("GITHUB_EVENT_HEAD_COMMIT_MESSAGE") or "")
 
 
+def _recent_dispatch_state(latest_dispatch):
+    """Classify whether a recent repository_dispatch already owns the chain."""
+    if not isinstance(latest_dispatch, dict):
+        return "unknown"
+    status = str(latest_dispatch.get("status") or "").strip().lower()
+    conclusion = str(latest_dispatch.get("conclusion") or "").strip().lower()
+    if status in {"queued", "in_progress"}:
+        return "active"
+    if status == "completed" and conclusion == "success":
+        return "successful"
+    if status == "completed" and conclusion:
+        return "failed"
+    return "unknown"
+
+
 def evaluate_chain_guard(
     event_name,
     event_action=None,
@@ -82,14 +97,32 @@ def evaluate_chain_guard(
         )
         age = now_value - latest_created if latest_created is not None else None
         if age is not None and -5 <= age < active_window:
-            # A native schedule/manual event can replace the one pending concurrency
-            # run. Relay the active chain without doing a duplicate collection.
+            dispatch_state = _recent_dispatch_state(latest_dispatch)
+            if dispatch_state == "failed":
+                # A cancelled/failed dispatch cannot queue its own successor.
+                # Reseed from this native/manual event and resume the chain.
+                return {
+                    "run_collector": True,
+                    "continue_chain": True,
+                    "cycle_anchor_epoch": now_value,
+                    "reason": "reseed_after_failed_recent_dispatch",
+                    "latest_dispatch_age_seconds": max(0, age),
+                }
+            # A queued/in-progress dispatch owns the next cycle. A successful
+            # completed dispatch has already queued its successor before exit.
+            # Unknown states fail closed to avoid replacing a pending owner.
+            reason = {
+                "active": "recent_dispatch_already_owns_chain",
+                "successful": "recent_successful_dispatch_has_successor",
+                "unknown": "recent_dispatch_state_unknown_no_duplicate",
+            }[dispatch_state]
             return {
                 "run_collector": False,
-                "continue_chain": True,
+                "continue_chain": False,
                 "cycle_anchor_epoch": latest_created,
-                "reason": "relay_recent_repository_dispatch_chain",
+                "reason": reason,
                 "latest_dispatch_age_seconds": max(0, age),
+                "latest_dispatch_state": dispatch_state,
             }
         return {
             "run_collector": True,
@@ -114,14 +147,32 @@ def evaluate_chain_guard(
         )
         age = now_value - latest_created if latest_created is not None else None
         if age is not None and -5 <= age < active_window:
-            # A normal main-branch push can replace a pending dispatch under
-            # GitHub's concurrency policy. Relay the active chain instead.
+            dispatch_state = _recent_dispatch_state(latest_dispatch)
+            if dispatch_state == "failed":
+                # The last dispatch was cancelled/failed, so no active owner
+                # can publish a successor. Recover immediately on this push.
+                return {
+                    "run_collector": True,
+                    "continue_chain": True,
+                    "cycle_anchor_epoch": now_value,
+                    "reason": "reseed_after_failed_recent_dispatch_for_push",
+                    "latest_dispatch_age_seconds": max(0, age),
+                }
+            # Do not let a push become a second chain owner. In particular,
+            # queuing another successor would cancel an already queued dispatch
+            # under GitHub's one-pending-run concurrency semantics.
+            reason = {
+                "active": "recent_dispatch_already_owns_chain_for_push",
+                "successful": "recent_successful_dispatch_has_successor_for_push",
+                "unknown": "recent_dispatch_state_unknown_no_duplicate_for_push",
+            }[dispatch_state]
             return {
                 "run_collector": False,
-                "continue_chain": True,
+                "continue_chain": False,
                 "cycle_anchor_epoch": latest_created,
-                "reason": "relay_recent_repository_dispatch_chain_for_push",
+                "reason": reason,
                 "latest_dispatch_age_seconds": max(0, age),
+                "latest_dispatch_state": dispatch_state,
             }
         return {
             "run_collector": True,
