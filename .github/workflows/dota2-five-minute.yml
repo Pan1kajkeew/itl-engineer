@@ -155,7 +155,7 @@ jobs:
           FIXTURES_PATH: data/runtime/fixtures.json
         run: python -m dota2.scheduler_finalize
 
-      - name: Upload encrypted runtime state for the next collector cycle
+      - name: Upload encrypted runtime state for the next five-minute run
         if: always() && steps.chain_guard.outputs.run_collector == 'true' && hashFiles('data/runtime-state.enc') != ''
         uses: actions/upload-artifact@v4
         with:
