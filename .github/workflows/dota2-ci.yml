@@ -12,7 +12,6 @@ on:
     paths:
       - 'dota2/**'
       - 'site/**'
-      - 'site/**'
       - 'Dockerfile'
       - 'Dockerfile.dota2'
       - '.env.example'
@@ -28,6 +27,7 @@ on:
       - '.github/workflows/dota2-five-minute.yml'
       - '.github/workflows/chatgpt-bridge-delivery.yml'
       - 'dota2/**'
+      - 'site/**'
       - 'Dockerfile'
       - 'Dockerfile.dota2'
       - 'docker-compose.yml'
