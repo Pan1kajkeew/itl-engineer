@@ -63,9 +63,9 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 ### Data flow
 
 1. The five-minute GitHub Actions collector publishes the latest successful evidence snapshot to branch `chatgpt-bridge-inbox`, file `bridge/latest.json`. The branch is force-updated as a rolling mailbox, so it contains only the latest snapshot rather than an ever-growing history.
-2. The persistent Render worker polls OpenDota /live every 30 seconds while a tracked match is active. It keeps a stable first-observation anchor and confirms the same net-worth + kill direction 3–15 minutes later; it does not overwrite that anchor on every 30-second poll.
+2. GitHub Actions is the sole runtime owner. It restores encrypted SQLite state, processes available OpenDota live evidence during each collector cycle, and persists the next checkpoint. The free architecture does not promise a permanently running 30-second poller.
 3. A confirmed live signal is explicit: BET: Team X — победитель текущей карты, with match ID, map number (or UNKNOWN), actual game minute, source age and reasons. The signal is sent only to approved Telegram users and deduplicated per recipient.
-4. The GitHub Actions collector remains a five-minute best-effort fallback and publishes snapshots to the ChatGPT inbox. The separate ChatGPT monitor continues to read the inbox in its existing conversation context, compare it with the last outbox report, and perform deeper contextual analysis. Material GPT-authored reports continue through `chatgpt-bridge-outbox` and are delivered by the collector on a later five-minute run.
+4. The GitHub Actions collector is the only collector, scheduler and Telegram update owner. It publishes snapshots and the static API to the ChatGPT inbox branch. The separate ChatGPT monitor can read the inbox in its existing conversation context; material GPT-authored reports continue through `chatgpt-bridge-outbox` and are delivered by the collector on a later cycle.
 
 ### Outbox JSON contract
 
@@ -77,7 +77,7 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 
 ### Important limitations and privacy
 
-- The directional engine does not call OpenAI API. Pre-match series decisions use explicit descriptive evidence gates; the output must name the recommended team and series market. Live decisions are produced by the same deterministic rule engine in the persistent Render worker and GitHub Actions fallback.
+- The directional engine does not call OpenAI API. Pre-match series decisions use explicit descriptive evidence gates; the output must name the recommended team and series market. Live decisions are produced by the deterministic rule engine in the GitHub Actions collector; this is bounded by Actions execution windows, not a 24/7 worker.
 - `BET` means a categorical team-and-market signal, not a calibrated win probability or proof of monetary value. The live screen requires a fresh feed (maximum 60 seconds old), at least 15:00 game time, aligned net-worth and kill advantages, and confirmation in two observations 3–15 minutes apart. Both live metrics come from the same OpenDota source, so they are not independent source confirmations.
 - The ChatGPT scheduled monitor remains hourly on the current ChatGPT Go setup. It provides deeper contextual analysis, but the plan does not support event-triggered GitHub tasks. The five-minute rule engine is not a five-minute GPT analysis loop.
 - External Dota data feeds (OpenDota and the existing PandaScore fixtures integration) are still used to obtain game data. This removes the paid OpenAI model/API dependency; it does not mean that no HTTP APIs are used at all.
