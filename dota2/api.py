@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 from .quality import parse_time
+from .scheduler_remote import fetch_authoritative_scheduler_health
 
 API_VERSION = "1.0.0"
 DEFAULT_SNAPSHOT_URL = (
@@ -129,9 +130,11 @@ def build_freshness(snapshot, now=None, stale_after_seconds=900):
         data_status = "STALE"
     else:
         data_status = "FRESH"
-    scheduler = (snapshot or {}).get("scheduler_health")
-    if not isinstance(scheduler, dict):
-        scheduler = ((snapshot or {}).get("source_health") or {}).get("GitHubActionsScheduler")
+    # Do not reuse the scheduler status frozen into the last snapshot: it was
+    # captured before the post-publication finalizer and ages while the API is
+    # idle. Telegram /status uses this same authoritative Actions-run helper,
+    # which recalculates freshness at request time and fails closed to UNKNOWN.
+    scheduler = fetch_authoritative_scheduler_health(now=now)
     if not isinstance(scheduler, dict):
         scheduler = {"status": "UNKNOWN", "reason_code": "SCHEDULER_STATUS_MISSING"}
     runtime = (snapshot or {}).get("runtime_health")
