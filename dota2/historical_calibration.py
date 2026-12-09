@@ -979,6 +979,68 @@ def _load_owner_top10_teams():
     return [row for row in teams if isinstance(row, dict)] if isinstance(teams, list) else []
 
 
+
+def _wilson_accuracy_interval(correct, total, z=1.959963984540054):
+    """Return a two-sided 95% Wilson interval for threshold accuracy."""
+    if total <= 0:
+        return None
+    proportion = float(correct) / float(total)
+    z_squared = float(z) ** 2
+    denominator = 1.0 + z_squared / total
+    center = (proportion + z_squared / (2.0 * total)) / denominator
+    margin = (
+        float(z)
+        * math.sqrt(
+            proportion * (1.0 - proportion) / total
+            + z_squared / (4.0 * total * total)
+        )
+        / denominator
+    )
+    return {
+        "lower": round(max(0.0, center - margin), 6),
+        "upper": round(min(1.0, center + margin), 6),
+        "confidence_level": 0.95,
+        "method": "wilson_score",
+    }
+
+
+def _owner_top10_temporal_coverage(train_count, calibration_count, holdout_count):
+    """Describe whether this team's exact ID is represented in all temporal splits."""
+    if holdout_count <= 0:
+        return "NO_HOLDOUT_HISTORY"
+    if train_count <= 0 and calibration_count <= 0:
+        return "HOLDOUT_ONLY_NO_TRAIN_OR_CALIBRATION_HISTORY"
+    if train_count <= 0:
+        return "NO_TRAIN_HISTORY_CALIBRATION_ONLY"
+    if calibration_count <= 0:
+        return "NO_CALIBRATION_HISTORY"
+    return "TRAIN_CALIBRATION_HOLDOUT"
+
+
+def _owner_top10_holdout_metrics(labels, probabilities):
+    """Add team-slice skill and uncertainty to the shared-model diagnostic."""
+    if not labels or len(labels) != len(probabilities):
+        return None
+    metrics = _metrics(labels, probabilities, bins=5)
+    chance = _metrics(labels, [0.5] * len(labels), bins=5)
+    correct = sum(
+        (probability >= 0.5) == bool(label)
+        for label, probability in zip(labels, probabilities)
+    )
+    metrics["chance_baseline_brier_score"] = chance["brier_score"]
+    metrics["chance_baseline_log_loss"] = chance["log_loss"]
+    metrics["brier_skill_vs_constant_50"] = round(
+        1.0 - metrics["brier_score"] / 0.25, 6
+    )
+    metrics["log_loss_improvement_vs_constant_50"] = round(
+        chance["log_loss"] - metrics["log_loss"], 6
+    )
+    metrics["accuracy_95_ci_wilson"] = _wilson_accuracy_interval(
+        correct, len(labels)
+    )
+    return metrics
+
+
 def _owner_top10_holdout_coverage(
     matches,
     train_rows,
@@ -1046,6 +1108,11 @@ def _owner_top10_holdout_coverage(
             status = "INSUFFICIENT_TEAM_HOLDOUT"
         else:
             status = "SHARED_MODEL_DIAGNOSTIC_ONLY"
+        train_count = train_counts.get(team_id, 0)
+        calibration_count = calibration_counts.get(team_id, 0)
+        temporal_coverage_status = _owner_top10_temporal_coverage(
+            train_count, calibration_count, holdout_count
+        )
         team_rows.append({
             "dota2ty_team_key": team.get("dota2ty_team_key"),
             "canonical_name": team.get("canonical_name"),
@@ -1055,13 +1122,14 @@ def _owner_top10_holdout_coverage(
             "mapping_status": team.get("mapping_status", "UNKNOWN"),
             "identity_scope": "EXACT_OPENDOTA_ID_CURRENT_CROSSWALK_HISTORICAL_VALIDITY_UNPROVEN",
             "history_maps_lookback": history_counts.get(team_id, 0),
-            "train_maps": train_counts.get(team_id, 0),
-            "calibration_maps": calibration_counts.get(team_id, 0),
+            "train_maps": train_count,
+            "calibration_maps": calibration_count,
             "holdout_maps": holdout_count,
+            "temporal_coverage_status": temporal_coverage_status,
             "status": status,
             "individual_calibrator_trained": False,
             "holdout_metrics": (
-                _metrics(labels, team_probabilities, bins=5)
+                _owner_top10_holdout_metrics(labels, team_probabilities)
                 if probabilities_complete and holdout_count >= MIN_TEAM_HOLDOUT_DIAGNOSTIC
                 else None
             ),
