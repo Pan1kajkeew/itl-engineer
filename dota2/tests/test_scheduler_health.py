@@ -402,5 +402,32 @@ class SchedulerHealthTests(unittest.TestCase):
         self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", finalize_block)
         self.assertIn("GITHUB_EVENT_NAME: ${{ github.event_name }}", finalize_block)
 
+    def test_workflow_rotates_runtime_artifacts_after_successful_upload_before_next_cycle(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[2]
+            / ".github"
+            / "workflows"
+            / "dota2-five-minute.yml"
+        )
+        workflow = workflow_path.read_text(encoding="utf-8")
+        upload_step = workflow.index(
+            "name: Upload encrypted runtime state for the next five-minute run"
+        )
+        cleanup_step = workflow.index(
+            "name: Rotate old Dota2ty runtime state artifacts"
+        )
+        queue_step = workflow.index(
+            "name: Queue next five-minute collector cycle"
+        )
+        upload_block = workflow[upload_step:cleanup_step]
+        cleanup_block = workflow[cleanup_step:queue_step]
+        self.assertIn("id: upload_runtime_state", upload_block)
+        self.assertIn(
+            "if: always() && steps.upload_runtime_state.outcome == 'success'",
+            cleanup_block,
+        )
+        self.assertIn("DOTA2_RUNTIME_ARTIFACT_KEEP_COUNT: \"5\"", cleanup_block)
+        self.assertIn("python -m dota2.runtime_artifact_cleanup", cleanup_block)
+
 if __name__ == "__main__":
     unittest.main()
