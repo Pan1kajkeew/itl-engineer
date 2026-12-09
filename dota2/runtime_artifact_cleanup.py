@@ -94,7 +94,11 @@ def cleanup_runtime_artifacts(environ=None, opener=None, keep_count=None):
         while page <= MAX_PAGES:
             url = (
                 f"https://api.github.com/repos/{repository}/actions/artifacts?"
-                + urllib.parse.urlencode({"per_page": DEFAULT_PAGE_SIZE, "page": page})
+                + urllib.parse.urlencode({
+                    "name": ARTIFACT_NAME,
+                    "per_page": DEFAULT_PAGE_SIZE,
+                    "page": page,
+                })
             )
             payload = _request(url, token, opener, timeout=timeout)
             rows = payload.get("artifacts")
