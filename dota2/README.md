@@ -42,7 +42,7 @@ Dota2ty — единая система сбора и аналитики про�
 
 Текущая проверенная история scheduled events, фактические интервалы, возраст последнего snapshot и оставшиеся критерии приёмки описаны в [SCHEDULER_HEALTH.md](SCHEDULER_HEALTH.md). Кодовая диагностика вычисляет FRESH/STALE/UNKNOWN независимо от статуса ответа OpenDota; ручные и push-запуски не обновляют отметку успешного cron.
 
-Telegram `/status` получает authoritative scheduler heartbeat из GitHub Actions Workflow Runs API (workflow ID `439535751`), а не из Render-local SQLite: у GitHub runner и Render разные persistent volumes. Для публичного репозитория запрос чтения не требует токена; при наличии `GITHUB_TOKEN` он передаётся для более высокого API rate limit. Результат кешируется в памяти на 30 секунд и freshness пересчитывается при каждом запросе. Если GitHub API недоступен или ответ некорректен, scheduler status обязан быть `UNKNOWN`, а не доверять локальному snapshot. Настройки: `DOTA2_SCHEDULER_REPOSITORY`, `DOTA2_SCHEDULER_WORKFLOW_ID`, `DOTA2_SCHEDULER_CACHE_SECONDS`, `DOTA2_SCHEDULER_API_TIMEOUT_SECONDS`.
+Telegram `/status` получает authoritative scheduler heartbeat из GitHub Actions Workflow Runs API (workflow ID `439535751`). В production нет отдельной Render-базы или второго runtime; единый state восстанавливается из зашифрованного Actions artifact. Для публичного репозитория запрос чтения не требует токена; при наличии `GITHUB_TOKEN` он передаётся для более высокого API rate limit. Результат кешируется в памяти на 30 секунд и freshness пересчитывается при каждом запросе. Если GitHub API недоступен или ответ некорректен, scheduler status обязан быть `UNKNOWN`, а не доверять локальному snapshot. Настройки: `DOTA2_SCHEDULER_REPOSITORY`, `DOTA2_SCHEDULER_WORKFLOW_ID`, `DOTA2_SCHEDULER_CACHE_SECONDS`, `DOTA2_SCHEDULER_API_TIMEOUT_SECONDS`.
 
 ## Источники и пределы
 
@@ -128,49 +128,16 @@ This bridge connects the GitHub collector, the ChatGPT scheduled monitor attache
 
 Это проверка номера, переданного Telegram через собственный контакт, а не SMS OTP от оператора.
 
-## Постоянная работа Telegram и live-мониторинга
+## Бесплатная работа Telegram и live-мониторинга
 
-GitHub Actions — не постоянный сервер: cron запускает процесс примерно раз в 5 минут, может задерживать/пропускать запуск, а команды бота могут ждать следующего цикла. Для постоянной работы подготовлен отдельный Render Background Worker.
+Production использует только GitHub Actions; Render, платный VPS, persistent disk и постоянно работающий внешний worker не требуются.
 
-### Render worker
-
-Blueprint находится в корне репозитория: `render.yaml`. Он создаёт Docker Background Worker на платном плане 0.5 CPU / 512 MB и SSD-диск 1 GB.
-
-- `Dockerfile.dota2` запускает `python -m dota2.telegram_bot`.
-- `run_bot()` держит Telegram long-polling и обрабатывает сообщения и callback-кнопки.
-- `live_monitor_loop()` опрашивает OpenDota каждые 30 секунд во время активной игры и раз в 300 секунд в idle.
-- Периодический полный snapshot / post-match sweep — раз в 300 секунд.
-- PandaScore schedule refresh — раз в 300 секунд.
-- SQLite, Telegram offset, fixtures, inbox и output-файлы размещаются под `/app/data` на постоянном диске.
-- `/status` показывает timestamps heartbeat Telegram polling и live monitor; Telegram heartbeat обновляется при каждом успешном polling cycle, live heartbeat — не реже раза в минуту.
-- Хранилище ограничено retention: до 288 последних snapshot-записей в SQLite и JSON-файлах, старые event/bundle файлы удаляются через 14 дней, старые sent-event rows — через 90 дней.
-- На старте бот устанавливает команды Telegram и публикует inline-меню для уже авторизованных пользователей.
-- Владелец Telegram `getUpdates` должен быть ровно один. Не запускай второй long-polling экземпляр с тем же токеном.
-
-### Первичная настройка Render
-
-1. Открой Render и создай Blueprint из репозитория `Pan1kajkeew/itl-engineer`, ветка `main`; Render прочитает `render.yaml`.
-2. Заполни запрашиваемые секреты `TELEGRAM_BOT_TOKEN`, `BOOTSTRAP_ADMIN_PHONE`, `PANDASCORE_TOKEN`. Секреты GitHub не копируются в Render автоматически — у каждого провайдера свои secret store.
-3. Проверь, что worker имеет статус Live, а persistent disk смонтирован в `/app/data`.
-4. До старта worker задай в GitHub Settings → Secrets and variables → Actions → Variables переменную `TELEGRAM_UPDATES_MODE=render`. Она переключает GitHub collector в режим без Telegram polling и без дублирующих Telegram-уведомлений. После переключения Telegram updates должен обрабатывать только Render worker.
-5. Напиши боту `/start` и повторно отправь собственный контакт, чтобы создать администратора в постоянной SQLite-базе Render. Старая SQLite GitHub Actions хранится отдельно в зашифрованном artifact и автоматически в Render не переносится.
-6. После авторизации бот отправит inline-панель. Проверь `/teams`, `/status`, `/schedule`, кнопку «Получить снимок» и кнопку «Пакет для ChatGPT».
-
-**Расходы Render:** текущий минимальный постоянно работающий compute plan указан как $7/месяц; SSD 1 GB — около $0.25/месяц. Итоговый счёт зависит от действующих тарифов, региона и использования. Бесплатный Render web service для этой задачи не подходит: он может засыпать после 15 минут без входящего трафика, а локальные файлы теряются при перезапуске/засыпании. Render background worker и persistent disk описаны в официальной документации:
-- https://render.com/pricing
-- https://render.com/docs/background-workers
-- https://render.com/docs/disks
-
-Создание Blueprint и конфигурация находятся в GitHub, но само создание Render-сервиса требует входа в аккаунт Render и подтверждения платного compute plan. Без авторизации в Render из этого чата нельзя утверждать, что внешний worker уже развёрнут.
-
-## GitHub Actions: периодические снимки и резервный режим
-
-- Workflow: `.github/workflows/dota2-five-minute.yml`.
-- Cron: `2-59/5 * * * *` UTC.
-- GitHub Actions восстанавливает/сохраняет зашифрованную SQLite-базу в artifact `dota2-runtime-state`.
-- Пока переменная `TELEGRAM_UPDATES_MODE` отсутствует или равна `github-actions`, GitHub runner может обрабатывать Telegram updates сам (резервный режим).
-- После запуска Render worker обязательно установить `TELEGRAM_UPDATES_MODE=render`, иначе два процесса могут конкурировать за Telegram `getUpdates`.
-- GitHub Actions остаётся источником периодического snapshot/CI, но в режиме `render` не читает очередь Telegram и не дублирует live/prematch/postmatch уведомления.
+- GitHub Actions — единственный владелец collector, scheduler и Telegram `getUpdates`.
+- Один цикл собирает OpenDota/PandaScore, обрабатывает Telegram updates, принимает решения rule engine и публикует snapshot вместе со статическим API.
+- Runtime SQLite восстанавливается и сохраняется в зашифрованном Actions artifact; публичная bridge-ветка содержит только разрешённый snapshot и read-only JSON API.
+- Целевой интервал цикла — 5 минут, но GitHub Actions не является SLA-сервером: задержки/пропуски возможны и отражаются в scheduler freshness.
+- Непрерывный 30-секундный polling в бесплатной архитектуре не обещается. Live-решения формируются только по реально полученным наблюдениям и существующим freshness gates.
+- Не запускай второй экземпляр Telegram long-polling с тем же bot token.
 
 ## Telegram → ChatGPT inbox
 
