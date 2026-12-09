@@ -282,6 +282,7 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
             "reason_code": "SNAPSHOT_UNAVAILABLE",
             "source_error": load_error,
         }
+    now = now or datetime.now(timezone.utc)
     freshness = build_freshness(snapshot, now, stale_after_seconds)
     if path in {"/api/v1/health", "/api/v1"}:
         return 200, {
