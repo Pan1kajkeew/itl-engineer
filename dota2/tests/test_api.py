@@ -81,16 +81,16 @@ class Dota2tyApiContractTests(unittest.TestCase):
             "OpenDotaTeams": {
                 "status": "OK",
                 "cache": "HIT",
-                "fetched_at_utc": "2026-12-09T08:00:00Z",
+                "fetched_at_utc": "2026-12-08T16:00:00Z",
             },
             "OpenDotaProMatches": {
                 "status": "OK",
-                "meta": {"fetched_at_utc": "2026-12-09T11:44:59Z"},
+                "meta": {"fetched_at_utc": "2026-12-08T19:44:59Z"},
                 "records_received": 100,
             },
             "OpenDotaLive": {
                 "status": "ERROR",
-                "meta": {"fetched_at_utc": "2026-12-09T12:00:00Z"},
+                "meta": {"fetched_at_utc": "2026-12-08T20:00:00Z"},
             },
             "PandaScoreSchedule": {
                 "status": "PARTIAL",
@@ -100,7 +100,7 @@ class Dota2tyApiContractTests(unittest.TestCase):
                 "status": "PARTIAL",
                 "requested": 8,
                 "successful": 3,
-                "fetched_at_utc": "2026-12-09T11:59:30Z",
+                "fetched_at_utc": "2026-12-08T19:59:30Z",
             },
         }
         result = build_freshness(snapshot, self.now)
