@@ -460,11 +460,11 @@ def _send_status(chat_id):
     )
     # Keep each Telegram message below the Bot API's 4096-character text limit.
     message = ""
-    for line in text.split("\\n"):
+    for line in text.split("\n"):
         if len(message) + len(line) + 1 > 3800:
             send_message(chat_id, message.rstrip())
             message = ""
-        message += line + "\\n"
+        message += line + "\n"
     if message.strip():
         send_message(chat_id, message.rstrip())
 
