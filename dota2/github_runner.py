@@ -931,6 +931,35 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
     return sent_count
 
 
+def _record_telegram_polling_failure(store: Store, phase: str, exc, processed: int = 0) -> int:
+    """Record a Telegram outage without failing the independent Dota collection cycle."""
+    now = datetime.now(timezone.utc).isoformat()
+    code = getattr(exc, "code", None)
+    if isinstance(exc, urllib.error.HTTPError):
+        code, description, retry_after = telegram_http_error_info(exc)
+    else:
+        description = str(getattr(exc, "reason", "") or type(exc).__name__)
+        retry_after = None
+    retryable = telegram_error_is_retryable(exc, code)
+    diagnostic = {
+        "phase": phase,
+        "error_type": type(exc).__name__,
+        "http_status": code,
+        "description": str(description)[:180],
+        "retryable": bool(retryable),
+        "retry_after_seconds": retry_after,
+    }
+    store.set_state("telegram_poller_status", "DEGRADED")
+    store.set_state("telegram_poller_last_error", diagnostic)
+    store.set_state("telegram_poller_last_error_at_utc", now)
+    store.set_state("telegram_worker_heartbeat_utc", now)
+    print(
+        "TELEGRAM POLLING DEGRADED; DOTA COLLECTION CONTINUES:",
+        json.dumps(diagnostic, ensure_ascii=False),
+    )
+    return processed
+
+
 def poll_telegram_updates(store: Store) -> int:
     mode = os.getenv("TELEGRAM_UPDATES_MODE", "github-actions").strip().lower()
     if mode not in {"github-actions", "actions", "github"}:
@@ -938,9 +967,17 @@ def poll_telegram_updates(store: Store) -> int:
         return 0
     if not BOT_TOKEN:
         print("TELEGRAM: token missing; command polling skipped")
+        store.set_state("telegram_poller_status", "UNKNOWN")
         return 0
 
-    bot_info = telegram_call("getMe", timeout=20)
+    # Telegram is an optional control/notification channel, not a dependency of
+    # match collection. A transport/API outage must not suppress the snapshot,
+    # its publication, or the scheduler heartbeat.
+    try:
+        bot_info = telegram_call("getMe", timeout=20)
+    except (urllib.error.URLError, TimeoutError, ConnectionError, RuntimeError, ValueError) as exc:
+        return _record_telegram_polling_failure(store, "getMe", exc)
+
     bot_username = (bot_info or {}).get("username")
     print(
         "TELEGRAM BOT API: OK",
@@ -950,22 +987,25 @@ def poll_telegram_updates(store: Store) -> int:
     if not store.get_state("telegram_webhook_cleared", False):
         try:
             telegram_call("deleteWebhook", {"drop_pending_updates": "false"})
-        except Exception as exc:
-            print("Telegram deleteWebhook:", type(exc).__name__)
-        store.set_state("telegram_webhook_cleared", True)
+            store.set_state("telegram_webhook_cleared", True)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, RuntimeError, ValueError) as exc:
+            return _record_telegram_polling_failure(store, "deleteWebhook", exc)
 
     offset = int(store.get_state("telegram_update_offset", 0))
     processed = 0
     for _ in range(3):
-        updates = telegram_call(
-            "getUpdates",
-            {
-                "offset": offset,
-                "timeout": 0,
-                "allowed_updates": json.dumps(["message", "callback_query"]),
-            },
-            timeout=20,
-        )
+        try:
+            updates = telegram_call(
+                "getUpdates",
+                {
+                    "offset": offset,
+                    "timeout": 0,
+                    "allowed_updates": json.dumps(["message", "callback_query"]),
+                },
+                timeout=20,
+            )
+        except (urllib.error.URLError, TimeoutError, ConnectionError, RuntimeError, ValueError) as exc:
+            return _record_telegram_polling_failure(store, "getUpdates", exc, processed)
         if not updates:
             break
         retryable_failure = False
@@ -985,8 +1025,9 @@ def poll_telegram_updates(store: Store) -> int:
                         description or type(exc).__name__,
                     )
                     if telegram_error_is_retryable(exc, code):
-                        retryable_failure = True
-                        break
+                        return _record_telegram_polling_failure(store, "update_handler", exc, processed)
+                elif isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)):
+                    return _record_telegram_polling_failure(store, "update_handler", exc, processed)
                 else:
                     print("Telegram update handler failed:", type(exc).__name__)
             offset = update_offset
@@ -995,7 +1036,11 @@ def poll_telegram_updates(store: Store) -> int:
         if retryable_failure or len(updates) < 100:
             break
 
-    store.set_state("telegram_worker_heartbeat_utc", datetime.now(timezone.utc).isoformat())
+    now = datetime.now(timezone.utc).isoformat()
+    store.set_state("telegram_poller_status", "OK")
+    store.set_state("telegram_poller_last_success_at_utc", now)
+    store.set_state("telegram_poller_last_error", None)
+    store.set_state("telegram_worker_heartbeat_utc", now)
     print("TELEGRAM UPDATES PROCESSED:", processed)
     return processed
 

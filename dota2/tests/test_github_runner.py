@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
 from email.message import Message
@@ -207,6 +208,70 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
             self.assertEqual(db_path.read_bytes(), b"sqlite-state")
             self.assertEqual(fixtures_path.read_bytes(), b'{"fixtures":[]}')
             self.assertEqual(latest_path.read_bytes(), b'{"snapshot_id":"same-cycle"}')
+
+
+
+class TelegramPollingIsolationTests(unittest.TestCase):
+    class MemoryStore:
+        def __init__(self, initial=None):
+            self.state = dict(initial or {})
+
+        def get_state(self, key, default=None):
+            return self.state.get(key, default)
+
+        def set_state(self, key, value):
+            self.state[key] = value
+
+    def _run_poll(self, store, side_effect):
+        with (
+            patch.dict(github_runner.os.environ, {"TELEGRAM_UPDATES_MODE": "github-actions"}),
+            patch.object(github_runner, "BOT_TOKEN", "test-token"),
+            patch.object(github_runner, "telegram_call", side_effect=side_effect),
+        ):
+            return github_runner.poll_telegram_updates(store)
+
+    def test_get_me_connection_reset_degrades_telegram_without_failing_cycle(self):
+        store = self.MemoryStore()
+        error = urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+        processed = self._run_poll(store, error)
+
+        self.assertEqual(processed, 0)
+        self.assertEqual(store.get_state("telegram_poller_status"), "DEGRADED")
+        self.assertEqual(store.get_state("telegram_poller_last_error")["phase"], "getMe")
+        self.assertEqual(
+            store.get_state("telegram_poller_last_error")["error_type"],
+            "URLError",
+        )
+        self.assertTrue(store.get_state("telegram_worker_heartbeat_utc"))
+
+    def test_get_updates_connection_reset_preserves_offset_and_returns_processed_count(self):
+        store = self.MemoryStore({
+            "telegram_webhook_cleared": True,
+            "telegram_update_offset": 41,
+        })
+        error = urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+        processed = self._run_poll(store, [{"username": "dota2ty"}, error])
+
+        self.assertEqual(processed, 0)
+        self.assertEqual(store.get_state("telegram_poller_status"), "DEGRADED")
+        self.assertEqual(store.get_state("telegram_poller_last_error")["phase"], "getUpdates")
+        self.assertEqual(store.get_state("telegram_update_offset"), 41)
+
+    def test_successful_poll_clears_previous_degraded_status(self):
+        store = self.MemoryStore({
+            "telegram_webhook_cleared": True,
+            "telegram_poller_status": "DEGRADED",
+            "telegram_poller_last_error": {"phase": "getMe"},
+        })
+
+        processed = self._run_poll(store, [{"username": "dota2ty"}, []])
+
+        self.assertEqual(processed, 0)
+        self.assertEqual(store.get_state("telegram_poller_status"), "OK")
+        self.assertIsNone(store.get_state("telegram_poller_last_error"))
+        self.assertTrue(store.get_state("telegram_poller_last_success_at_utc"))
 
 
 if __name__ == "__main__":
