@@ -182,5 +182,11 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_te
     for index, row in enumerate(selected):
         if index:
             time.sleep(max(0.0, pause_seconds))
-        results.append(fetch_match_details(row["match_id"]))
+        detail = fetch_match_details(row["match_id"])
+        if isinstance(detail, dict):
+            # Preserve the exact requested map ID even when the provider fails
+            # before returning a match payload (for example HTTP 429 / 5xx).
+            detail = dict(detail)
+            detail["requested_match_id"] = str(row["match_id"])
+        results.append(detail)
     return results
