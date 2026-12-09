@@ -50,6 +50,11 @@ def publish_static_api(snapshot: dict, output_dir: str | Path) -> dict:
 
     openapi = dict(OPENAPI)
     openapi["servers"] = [{"url": "./"}]
+    openapi["paths"] = {
+        f"/{name}.json": {"get": {"summary": f"Static API endpoint: {name}"}}
+        for name in ENDPOINTS
+    }
+    openapi["paths"]["/openapi.json"] = {"get": {"summary": "OpenAPI description"}}
     (target / "openapi.json").write_text(
         json.dumps(openapi, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
