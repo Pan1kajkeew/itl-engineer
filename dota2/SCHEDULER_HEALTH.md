@@ -1,3 +1,17 @@
+## Postflight successor ownership check — 2026-12-09
+
+The guard and the successor POST are separated in time by the collector cycle and the configured cadence wait. A different run can create a pending repository_dispatch after the initial guard has evaluated the current trigger but before the current run is ready to enqueue its successor.
+
+To close that race, `queue_next_cycle()` now performs a second read-only workflow-runs lookup immediately before POST:
+- If the newest recent dispatch is another `queued` or `in_progress` run, this job skips enqueueing.
+- If another dispatch has recently completed successfully, this job assumes its successor was queued and skips enqueueing.
+- If the latest dispatch is the current run itself, it is allowed to enqueue its successor.
+- If the latest dispatch was cancelled/failed, a replacement successor is allowed.
+- If the lookup fails, the step fails closed without posting a potentially duplicate dispatch; the native schedule remains the recovery path.
+- A recent unknown dispatch state also fails closed.
+
+This is the final idempotency check before dispatch and complements the status-aware guard. It does not change the five-minute cadence, source request budgets, Telegram owner or model acceptance gates.
+
 ## Status-aware successor ownership — 2026-12-09
 
 A post-migration concurrency edge was identified during the P1-1 merge handoff. A normal main-branch push could observe a recent queued/in-progress `repository_dispatch`, decide to relay the chain, and enqueue another successor of its own. GitHub Actions concurrency retains only one pending run in a group; a second dispatch could replace/cancel the already queued successor and add an interval of delay.
