@@ -27,6 +27,8 @@ on:
       - 'dota2/tests/test_scheduler_watchdog.py'
       - 'dota2/scheduler_chain.py'
       - 'dota2/tests/test_scheduler_chain.py'
+      - 'dota2/runtime_artifact_cleanup.py'
+      - 'dota2/tests/test_runtime_artifact_cleanup.py'
       - 'render.yaml'
 
 permissions:
@@ -161,6 +163,7 @@ jobs:
         run: python -m dota2.scheduler_finalize
 
       - name: Upload encrypted runtime state for the next five-minute run
+        id: upload_runtime_state
         if: always() && steps.chain_guard.outputs.run_collector == 'true' && hashFiles('data/runtime-state.enc') != ''
         uses: actions/upload-artifact@v4
         with:
@@ -169,6 +172,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+      - name: Rotate old Dota2ty runtime state artifacts
+        if: always() && steps.upload_runtime_state.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DOTA2_RUNTIME_ARTIFACT_KEEP_COUNT: "5"
+        run: python -m dota2.runtime_artifact_cleanup
 
       - name: Queue next five-minute collector cycle
         if: always() && steps.chain_guard.outputs.continue_chain == 'true'
