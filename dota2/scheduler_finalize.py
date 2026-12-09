@@ -152,7 +152,7 @@ def finalize_scheduled_cycle(
     # publication can immediately expose current scheduler freshness.
     snapshot = _update_published_snapshot_scheduler(snapshot, timestamp, env)
     latest_path.write_text(
-        json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\\n",
+        json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
 
