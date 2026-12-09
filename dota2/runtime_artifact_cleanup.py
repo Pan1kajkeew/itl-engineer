@@ -207,6 +207,7 @@ def cleanup_runtime_artifacts(environ=None, opener=None, keep_count=None, sleep_
             print("DOTA2 RUNTIME ARTIFACT CLEANUP:", json.dumps(result))
             return result
 
+        initial_found = len(candidates)
         deleted = []
         errors = []
         # The list can also be briefly stale after DELETE. Re-list and retry only
@@ -259,7 +260,7 @@ def cleanup_runtime_artifacts(environ=None, opener=None, keep_count=None, sleep_
             ),
             "artifact_name": ARTIFACT_NAME,
             "keep_count": retention,
-            "found": len(candidates) if verified_count == len(candidates) else verified_count,
+            "found": initial_found,
             "kept": min(retention, verified_count),
             "kept_ids": verified_ids[:retention],
             "deleted": deleted,
