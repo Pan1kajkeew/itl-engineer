@@ -75,6 +75,46 @@ class RuntimeArtifactCleanupTests(unittest.TestCase):
         self.assertTrue(calls[2][0].full_url.endswith("/actions/artifacts/1"))
         self.assertTrue(all(call[1] == 15 for call in calls))
 
+    def test_pins_newly_uploaded_artifact_when_listing_is_eventually_consistent(self):
+        # The upload action has finalized artifact 99, but the list endpoint
+        # still returns only the previous five artifacts for a short period.
+        artifacts = [
+            {
+                "id": index,
+                "name": ARTIFACT_NAME,
+                "expired": False,
+                "created_at": f"2026-12-09T06:{index:02d}:00Z",
+            }
+            for index in range(1, 6)
+        ]
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request)
+            if request.method == "GET":
+                return _Response(
+                    json.dumps({"total_count": len(artifacts), "artifacts": artifacts}).encode()
+                )
+            return _Response(b"", status=204)
+
+        report = cleanup_runtime_artifacts(
+            environ={
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_REPOSITORY": "owner/repo",
+                "DOTA2_RUNTIME_ARTIFACT_ID": "99",
+            },
+            opener=opener,
+        )
+
+        self.assertEqual(report["status"], "OK")
+        self.assertEqual(report["found"], 6)
+        self.assertEqual(report["uploaded_artifact_id"], "99")
+        self.assertTrue(report["uploaded_artifact_added_from_upload_output"])
+        self.assertEqual(report["kept"], 5)
+        self.assertEqual(report["kept_ids"], ["99", "5", "4", "3", "2"])
+        self.assertEqual(report["deleted"], ["1"])
+        self.assertTrue(calls[1].full_url.endswith("/actions/artifacts/1"))
+
     def test_does_not_delete_when_five_or_fewer_runtime_artifacts_exist(self):
         artifacts = [{
             "id": index,
