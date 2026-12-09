@@ -385,11 +385,19 @@ def _send_status(chat_id):
     owner_top10_lines = []
     for row in owner_top10_rows:
         metrics = row.get("holdout_metrics") or {}
+        accuracy_ci = metrics.get("accuracy_95_ci_wilson") or {}
+        accuracy_ci_text = (
+            f"{float(accuracy_ci['lower']):.1%}–{float(accuracy_ci['upper']):.1%}"
+            if accuracy_ci.get("lower") is not None and accuracy_ci.get("upper") is not None
+            else "n/a"
+        )
         metrics_text = (
             f"Brier {metrics.get('brier_score', 'n/a')} · "
+            f"BSkill {metrics.get('brier_skill_vs_constant_50', 'n/a')} · "
             f"LogLoss {metrics.get('log_loss', 'n/a')} · "
             f"ECE-5 {metrics.get('ece_5_bins', 'n/a')} · "
-            f"Acc {float(metrics.get('accuracy_at_50pct')):.1%}"
+            f"Acc {float(metrics.get('accuracy_at_50pct')):.1%} "
+            f"(95% CI {accuracy_ci_text})"
             if metrics.get("accuracy_at_50pct") is not None
             else "метрики holdout пока недостаточны"
         )
