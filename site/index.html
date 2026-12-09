@@ -37,16 +37,19 @@ async function get(name){const r=await fetch(API+name+".json?ts="+Date.now(),{ca
 async function load(){ $("refresh").disabled=true;try{
  const [f,s,d,q,p,r]=await Promise.all(["freshness","series","decisions","quality","players","rosters"].map(get));
  const snapshotAge=age(f.captured_at_utc),snapshotStatus=snapshotAge===null?"UNKNOWN":snapshotAge>900?"STALE":"FRESH";
+ const sch=f.scheduler||{},schedAge=age(sch.last_successful_run_at_utc);
+ const schedLimit=Number(sch.expected_interval_seconds||300)*Number(sch.grace_intervals||3);
+ const schedStatus=schedAge===null?"UNKNOWN":schedAge>schedLimit?"STALE":"FRESH";
  $("summary").innerHTML=[
  ["Snapshot", "<span class='"+snapshotStatus+"'>"+snapshotStatus+"</span>"],
- ["Scheduler", "<span class='"+cls(f.scheduler?.status)+"'>"+esc(f.scheduler?.status)+"</span>"],
+ ["Scheduler", "<span class='"+schedStatus+"'>"+schedStatus+"</span>"],
  ["Snapshot ID",esc(f.snapshot_id)],
  ["Возраст snapshot",snapshotAge===null?"UNKNOWN":Math.floor(snapshotAge/60)+" мин"]
  ].map(([k,v])=>"<div class='card'><div class='muted'>"+k+"</div><div class='value'>"+v+"</div></div>").join("");
- const sch=f.scheduler||{},rt=f.runtime_worker||{};
  $("health").innerHTML=[
- ["Snapshot captured",f.captured_at_utc],["Last successful cycle",sch.last_success_at_utc||sch.last_successful_run_at_utc],
- ["Scheduler reason",sch.reason_code],["Missed intervals",sch.estimated_missed_intervals],
+ ["Snapshot captured",f.captured_at_utc],["Last successful cycle",sch.last_successful_run_at_utc],
+ ["Last success age",schedAge===null?"UNKNOWN":schedAge+"s"],["Scheduler status",schedStatus],
+ ["Scheduler reason",sch.reason_code],["Estimated missed intervals",schedAge===null?"UNKNOWN":Math.max(0,Math.ceil(schedAge/Number(sch.expected_interval_seconds||300))-1)],
  ["Runtime worker","NOT REQUIRED — GitHub Actions only"],["Telegram owner","GitHub Actions collector"]
  ].map(([k,v])=>"<div><span class='muted'>"+esc(k)+": </span>"+esc(v)+"</div>").join("");
  const rows=s.series||[];$("series").innerHTML=rows.length?rows.slice(0,30).map(x=>"<tr><td>"+esc(x.scheduled_start_utc)+"</td><td>"+esc((x.teams||[]).join(" — "))+"</td><td>"+esc(x.series_format)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):"<tr><td colspan='4'>Нет подтверждённых серий</td></tr>";
