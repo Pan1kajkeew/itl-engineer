@@ -4,6 +4,7 @@ import gzip
 import json
 import math
 import statistics
+import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -60,28 +61,45 @@ FEATURE_NAMES = (
 OWNER_TOP10_IDENTITY_MAP_PATH = Path(__file__).with_name("config") / "owner_top10_identity_map.json"
 
 
-def owner_top10_opendota_ids():
-    """Load the owner-selected Top-10 OpenDota IDs without aliasing historical team names."""
+def _owner_top10_identity_rows():
     try:
         payload = json.loads(OWNER_TOP10_IDENTITY_MAP_PATH.read_text(encoding="utf-8"))
         teams = payload.get("teams") if isinstance(payload, dict) else None
     except (OSError, ValueError, TypeError):
         teams = None
+    return [row for row in teams if isinstance(row, dict)] if isinstance(teams, list) else []
+
+
+def owner_top10_opendota_ids():
+    """Load the owner-selected Top-10 OpenDota IDs without aliasing historical team names."""
     return frozenset(
         str(row.get("opendota_team_id")).strip()
-        for row in (teams if isinstance(teams, list) else [])
-        if isinstance(row, dict) and str(row.get("opendota_team_id") or "").strip()
+        for row in _owner_top10_identity_rows()
+        if str(row.get("opendota_team_id") or "").strip()
     )
 
 
-def prioritize_owner_top10_series(series_rows, owner_team_ids=None):
-    """Prioritize exact provider-ID matches; retain all other pro series in chronological order.
+def focus_team_opendota_ids():
+    """Resolve the primary Team Yandex / Team Liquid priority from the versioned identity map."""
+    focus_names = {"team yandex", "team liquid"}
+    return frozenset(
+        str(row.get("opendota_team_id")).strip()
+        for row in _owner_top10_identity_rows()
+        if str(row.get("canonical_name") or "").strip().casefold() in focus_names
+        and str(row.get("opendota_team_id") or "").strip()
+    )
 
-    This only changes detail-fetch queue order. It does not merge team identities,
+
+def prioritize_owner_top10_series(series_rows, owner_team_ids=None, focus_team_ids=None):
+    """Prioritize exact Team Yandex/Liquid IDs, then other owner Top-10 IDs, then all series.
+
+    This only changes detail-fetch queue order. It does not merge identities,
     rewrite historical names/IDs, remove non-Top-10 examples, or alter chronological
     feature construction in build_series_examples().
     """
     owner_ids = set(owner_team_ids if owner_team_ids is not None else owner_top10_opendota_ids())
+    focus_ids = set(focus_team_ids if focus_team_ids is not None else focus_team_opendota_ids())
+    focus_ids.intersection_update(owner_ids)
     prioritized = []
     for row in series_rows if isinstance(series_rows, list) else []:
         if not isinstance(row, dict):
@@ -95,16 +113,95 @@ def prioritize_owner_top10_series(series_rows, owner_team_ids=None):
                 team_id = str(map_row.get(field) or "").strip()
                 if team_id and team_id in owner_ids:
                     matched_ids.add(team_id)
+        focus_matches = matched_ids.intersection(focus_ids)
         item["owner_top10_team_ids"] = sorted(matched_ids)
+        item["focus_team_ids"] = sorted(focus_matches)
+        item["detail_priority_group"] = (
+            "FOCUS_TEAM" if focus_matches
+            else "OWNER_TOP10" if matched_ids
+            else "GENERAL"
+        )
         prioritized.append(item)
+    group_order = {"FOCUS_TEAM": 0, "OWNER_TOP10": 1, "GENERAL": 2}
     return sorted(
         prioritized,
         key=lambda item: (
-            0 if item.get("owner_top10_team_ids") else 1,
+            group_order.get(item.get("detail_priority_group"), 2),
             int(item.get("start_time") or 0),
             str(item.get("series_key") or ""),
         ),
     )
+
+
+def build_series_detail_queue(series_rows, observed_match_ids, fetch_attempts, now_dt):
+    """Build a deterministic, restart-safe queue: all first-map lineups before extra maps."""
+    observed = {str(value) for value in (observed_match_ids or set())}
+    attempts = fetch_attempts if isinstance(fetch_attempts, dict) else {}
+    first_map_due = []
+    additional_map_due = []
+    metrics = {
+        "first_map_candidates": 0,
+        "first_map_due": 0,
+        "first_map_backoff": 0,
+        "additional_map_candidates": 0,
+        "additional_map_due": 0,
+        "additional_map_backoff": 0,
+        "first_map_unresolved": 0,
+        "focus_team_first_map_due": 0,
+        "owner_top10_first_map_due": 0,
+        "general_first_map_due": 0,
+    }
+    queued_ids = set()
+
+    def consider(series_row, map_row, stage):
+        match_id = str(map_row.get("match_id") or "").strip()
+        if not match_id or match_id in observed or match_id in queued_ids:
+            return
+        queued_ids.add(match_id)
+        group = series_row.get("detail_priority_group") or (
+            "OWNER_TOP10" if series_row.get("owner_top10_team_ids") else "GENERAL"
+        )
+        prefix = "first_map" if stage == "FIRST_MAP" else "additional_map"
+        metrics[f"{prefix}_candidates"] += 1
+        attempt = attempts.get(match_id)
+        retry_at = (
+            parse_time(attempt.get("retry_after_utc"))
+            if isinstance(attempt, dict) else None
+        )
+        if retry_at is not None and retry_at > now_dt:
+            metrics[f"{prefix}_backoff"] += 1
+            return
+        metrics[f"{prefix}_due"] += 1
+        if stage == "FIRST_MAP":
+            metrics[f"{group.lower()}_first_map_due"] += 1
+        entry = {
+            "series_row": series_row,
+            "map_row": map_row,
+            "stage": stage,
+            "priority_group": group,
+        }
+        (first_map_due if stage == "FIRST_MAP" else additional_map_due).append(entry)
+
+    for series_row in series_rows if isinstance(series_rows, list) else []:
+        map_rows = [
+            row for row in (series_row.get("map_rows") or [])
+            if isinstance(row, dict) and row.get("match_id") is not None
+        ]
+        first_match_id = str(series_row.get("first_match_id") or "").strip()
+        first_row = next(
+            (row for row in map_rows if str(row.get("match_id")) == first_match_id),
+            None,
+        )
+        if first_match_id and first_row is not None:
+            consider(series_row, first_row, "FIRST_MAP")
+        elif first_match_id:
+            metrics["first_map_unresolved"] += 1
+        for map_row in map_rows:
+            if str(map_row.get("match_id")) == first_match_id:
+                continue
+            consider(series_row, map_row, "ADDITIONAL_MAP")
+
+    return first_map_due + additional_map_due, metrics
 
 
 def _number(value):
@@ -945,6 +1042,7 @@ def update_series_model_from_history(
     existing_detail_payloads=None,
     detail_budget=SERIES_DETAIL_BUDGET_PER_CYCLE,
     now=None,
+    request_interval_seconds=1.1,
 ):
     """Load the archived pro-match history and run one bounded series-model cycle."""
     root = Path(data_dir)
@@ -979,6 +1077,7 @@ def update_series_model_from_history(
         detail_budget=detail_budget,
         now=now,
         history_complete=bool(dataset.get("history_complete")),
+        request_interval_seconds=request_interval_seconds,
     )
 
 
@@ -1013,10 +1112,52 @@ def _write_observations(path, observations, fetch_attempts=None):
     temporary.replace(path)
 
 
-def _retry_after_utc(attempt_count, now_dt):
-    # Exponential delay prevents permanently missing/unparsed maps from
-    # consuming every five-minute backfill slot. Retry cadence caps at 30 days.
-    delay_days = min(30, 2 ** min(max(1, int(attempt_count)), 5))
+def _is_retryable_detail_meta(response_meta):
+    meta = response_meta if isinstance(response_meta, dict) else {}
+    try:
+        status = int(meta.get("http_status") or 0)
+    except (TypeError, ValueError):
+        status = 0
+    if status in {408, 425, 429, 500, 502, 503, 504}:
+        return True
+    error = str(meta.get("error") or "")
+    return any(
+        marker in error
+        for marker in (
+            "URLError",
+            "TimeoutError",
+            "ConnectionError",
+            "Temporary failure",
+            "timed out",
+        )
+    )
+
+
+def _retry_after_utc(attempt_count, now_dt, response_meta=None, retryable=False):
+    """Use provider Retry-After for throttling, short backoff for transient errors, long for permanent gaps."""
+    attempts = max(1, int(attempt_count))
+    meta = response_meta if isinstance(response_meta, dict) else {}
+    try:
+        http_status = int(meta.get("http_status") or 0)
+    except (TypeError, ValueError):
+        http_status = 0
+
+    if http_status == 429:
+        try:
+            provider_delay = float(meta.get("retry_after_seconds"))
+        except (TypeError, ValueError):
+            provider_delay = 0
+        delay_seconds = provider_delay if provider_delay > 0 else min(3600, 30 * (2 ** min(attempts - 1, 7)))
+        delay_seconds = min(3600, max(1, delay_seconds))
+        return (now_dt + timedelta(seconds=delay_seconds)).isoformat()
+
+    if retryable or http_status in {500, 502, 503, 504}:
+        delay_seconds = min(3600, 30 * (2 ** min(attempts - 1, 7)))
+        return (now_dt + timedelta(seconds=delay_seconds)).isoformat()
+
+    # Missing/unusable post-match player records are unlikely to become useful
+    # within the next collector cycle; retain a bounded long retry for these IDs.
+    delay_days = min(30, 2 ** min(attempts, 5))
     return (now_dt + timedelta(days=delay_days)).isoformat()
 
 
@@ -1035,6 +1176,7 @@ def update_series_model(
     detail_budget=SERIES_DETAIL_BUDGET_PER_CYCLE,
     now=None,
     history_complete=True,
+    request_interval_seconds=1.1,
 ):
     """Incrementally backfill first-map lineups and refit the independent series model."""
     from .providers.opendota import fetch_match_details
@@ -1050,19 +1192,26 @@ def update_series_model(
     if now_dt is None:
         now_dt = datetime.now(timezone.utc)
 
-    def mark_detail_failure(match_id, reason):
+    def mark_detail_failure(match_id, reason, response_meta=None, retryable=False):
         old = fetch_attempts.get(match_id) if isinstance(fetch_attempts.get(match_id), dict) else {}
         attempts = int(old.get("attempts") or 0) + 1
         fetch_attempts[match_id] = {
             "attempts": attempts,
             "last_attempted_at_utc": now_dt.isoformat(),
-            "retry_after_utc": _retry_after_utc(attempts, now_dt),
+            "retry_after_utc": _retry_after_utc(
+                attempts, now_dt, response_meta=response_meta, retryable=retryable
+            ),
             "last_error": str(reason or "UNKNOWN")[:120],
+            "last_http_status": (response_meta or {}).get("http_status"),
         }
     targets = select_completed_series(historical_matches, now=now)
     owner_team_ids = owner_top10_opendota_ids()
-    targets = prioritize_owner_top10_series(targets, owner_team_ids)
+    focus_team_ids = focus_team_opendota_ids()
+    targets = prioritize_owner_top10_series(
+        targets, owner_team_ids, focus_team_ids=focus_team_ids
+    )
     owner_targets = [row for row in targets if row.get("owner_top10_team_ids")]
+    focus_targets = [row for row in targets if row.get("focus_team_ids")]
     target_by_map = {}
     for series_row in targets:
         for map_row in series_row.get("map_rows") or []:
@@ -1071,19 +1220,53 @@ def update_series_model(
     fetched = 0
     errors = 0
 
-    # Reuse details already fetched by the main collector, but only the first
-    # map's lineup may seed a historical pre-series sample.
-    for payload in existing_detail_payloads or []:
-        if not isinstance(payload, dict) or payload.get("status") != "OK":
+    existing_detail_payloads = list(existing_detail_payloads or [])
+    existing_detail_attempts_for_series = 0
+    existing_details_reused = 0
+    existing_detail_errors = 0
+    detail_successes = 0
+    first_map_details_added = 0
+    additional_map_details_added = 0
+    last_request_at = None
+
+    def remember_request_time(meta):
+        nonlocal last_request_at
+        timestamp = parse_time((meta or {}).get("fetched_at_utc")) if isinstance(meta, dict) else None
+        if timestamp is not None and (last_request_at is None or timestamp > last_request_at):
+            last_request_at = timestamp
+
+    # Reuse the main collector's detail responses. Keep the requested match ID
+    # even for failed responses so a 429/5xx is not retried immediately below.
+    for payload in existing_detail_payloads:
+        if not isinstance(payload, dict):
             continue
-        match = payload.get("match")
-        if not isinstance(match, dict):
-            continue
-        match_id = str(match.get("match_id") or "")
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        remember_request_time(meta)
+        match = payload.get("match") if isinstance(payload.get("match"), dict) else None
+        match_id = str(
+            (match or {}).get("match_id")
+            or payload.get("requested_match_id")
+            or ""
+        ).strip()
         target = target_by_map.get(match_id)
         if not target or match_id in by_match_id:
             continue
+        existing_detail_attempts_for_series += 1
         series_row, map_row = target
+        first_map = match_id == str(series_row.get("first_match_id") or "")
+        if payload.get("status") != "OK" or match is None:
+            existing_detail_errors += 1
+            response_error = meta.get("error") or payload.get("status") or "NO_RESPONSE"
+            transient = _is_retryable_detail_meta(meta)
+            mark_detail_failure(
+                match_id, response_error, response_meta=meta, retryable=transient
+            )
+            continue
+        reported_match_id = str(match.get("match_id") or "").strip()
+        if reported_match_id != match_id:
+            existing_detail_errors += 1
+            mark_detail_failure(match_id, "MATCH_ID_MISMATCH", response_meta=meta)
+            continue
         map_context = {
             **series_row,
             **map_row,
@@ -1096,56 +1279,102 @@ def update_series_model(
             observations.append(normalized)
             by_match_id[match_id] = normalized
             fetch_attempts.pop(match_id, None)
+            existing_details_reused += 1
+            detail_successes += 1
+            if first_map:
+                first_map_details_added += 1
+            else:
+                additional_map_details_added += 1
         else:
-            mark_detail_failure(match_id, "EXISTING_DETAIL_WITH_INSUFFICIENT_PLAYER_IDENTITY")
+            existing_detail_errors += 1
+            mark_detail_failure(
+                match_id, "EXISTING_DETAIL_WITH_INSUFFICIENT_PLAYER_IDENTITY",
+                response_meta=meta,
+            )
 
+    queue, queue_metrics = build_series_detail_queue(
+        targets, by_match_id, fetch_attempts, now_dt
+    )
     fetcher = match_fetcher or fetch_match_details
     budget = max(0, min(int(detail_budget), 12))
-    for series_row in targets:
-        if fetched >= budget:
-            break
-        for map_row in series_row.get("map_rows") or []:
-            if fetched >= budget:
-                break
-            match_id = str(map_row.get("match_id") or "")
-            if not match_id or match_id in by_match_id:
-                continue
-            prior_attempt = fetch_attempts.get(match_id)
-            retry_at = parse_time(prior_attempt.get("retry_after_utc")) if isinstance(prior_attempt, dict) else None
-            if retry_at is not None and retry_at > now_dt:
-                continue
-            try:
-                response = fetcher(match_id)
-            except Exception as exc:
-                errors += 1
-                fetched += 1
-                mark_detail_failure(match_id, type(exc).__name__)
-                continue
-            if isinstance(response, dict) and response.get("status") == "OK":
-                match = response.get("match")
-            elif isinstance(response, dict) and response.get("match_id"):
-                match = response
-            else:
-                match = None
-            map_context = {
-                **series_row,
-                **map_row,
-                "series_key": series_row["series_key"],
-                "series_id": series_row["series_id"],
-                "first_match_id": series_row["first_match_id"],
-            }
-            normalized = normalize_series_match_detail(match, map_context) if match else None
-            if normalized:
-                observations.append(normalized)
-                by_match_id[match_id] = normalized
-                fetch_attempts.pop(match_id, None)
-            else:
-                errors += 1
-                response_error = (
-                    response.get("status") if isinstance(response, dict) else "NO_RESPONSE"
-                )
-                mark_detail_failure(match_id, response_error or "PLAYER_IDENTITY_NOT_AVAILABLE")
+    try:
+        request_interval = max(0.0, min(10.0, float(request_interval_seconds)))
+    except (TypeError, ValueError):
+        request_interval = 1.1
+
+    for queued in queue[:budget]:
+        series_row = queued["series_row"]
+        map_row = queued["map_row"]
+        match_id = str(map_row.get("match_id") or "")
+        if last_request_at is not None and request_interval:
+            elapsed = (datetime.now(timezone.utc) - last_request_at).total_seconds()
+            delay = request_interval - elapsed
+            if delay > 0:
+                time.sleep(delay)
+        try:
+            response = fetcher(match_id)
+        except Exception as exc:
+            errors += 1
             fetched += 1
+            retryable_exception = isinstance(exc, (TimeoutError, ConnectionError, OSError))
+            mark_detail_failure(
+                match_id, type(exc).__name__, retryable=retryable_exception
+            )
+            last_request_at = datetime.now(timezone.utc)
+            continue
+
+        fetched += 1
+        response_meta = (
+            response.get("meta") if isinstance(response, dict)
+            and isinstance(response.get("meta"), dict) else {}
+        )
+        remember_request_time(response_meta)
+        if response_meta.get("fetched_at_utc") is None:
+            last_request_at = datetime.now(timezone.utc)
+        else:
+            last_request_at = parse_time(response_meta.get("fetched_at_utc")) or datetime.now(timezone.utc)
+
+        if isinstance(response, dict) and response.get("status") == "OK":
+            match = response.get("match")
+        elif isinstance(response, dict) and response.get("match_id"):
+            match = response
+        else:
+            match = None
+
+        reported_match_id = str(match.get("match_id") or "").strip() if isinstance(match, dict) else ""
+        if match is not None and reported_match_id != match_id:
+            match = None
+            response_error = "MATCH_ID_MISMATCH"
+        else:
+            response_error = (
+                response_meta.get("error")
+                or (response.get("status") if isinstance(response, dict) else "NO_RESPONSE")
+                or "PLAYER_IDENTITY_NOT_AVAILABLE"
+            )
+
+        map_context = {
+            **series_row,
+            **map_row,
+            "series_key": series_row["series_key"],
+            "series_id": series_row["series_id"],
+            "first_match_id": series_row["first_match_id"],
+        }
+        normalized = normalize_series_match_detail(match, map_context) if match else None
+        if normalized:
+            observations.append(normalized)
+            by_match_id[match_id] = normalized
+            fetch_attempts.pop(match_id, None)
+            detail_successes += 1
+            if queued["stage"] == "FIRST_MAP":
+                first_map_details_added += 1
+            else:
+                additional_map_details_added += 1
+        else:
+            errors += 1
+            transient = _is_retryable_detail_meta(response_meta)
+            mark_detail_failure(
+                match_id, response_error, response_meta=response_meta, retryable=transient
+            )
 
     observations.sort(key=lambda row: (int(row.get("start_time") or 0), str(row.get("match_id") or "")))
     _write_observations(observation_path, observations, fetch_attempts)
@@ -1176,8 +1405,28 @@ def update_series_model(
         "all_map_details_collected": observed_map_count,
         "map_details_available_in_window": expected_maps,
         "maps_waiting_for_details": max(0, expected_maps - observed_map_count),
-        "detail_fetches_this_cycle": fetched,
-        "detail_fetch_errors_this_cycle": errors,
+        "detail_fetches_this_cycle": fetched + existing_detail_attempts_for_series,
+        "direct_detail_fetches_this_cycle": fetched,
+        "existing_detail_attempts_for_series": existing_detail_attempts_for_series,
+        "existing_details_reused_this_cycle": existing_details_reused,
+        "existing_detail_errors_this_cycle": existing_detail_errors,
+        "detail_fetch_successes_this_cycle": detail_successes,
+        "detail_fetch_errors_this_cycle": errors + existing_detail_errors,
+        "first_map_details_added_this_cycle": first_map_details_added,
+        "additional_map_details_added_this_cycle": additional_map_details_added,
+        "first_map_queue_due": queue_metrics.get("first_map_due", 0),
+        "first_map_queue_backoff": queue_metrics.get("first_map_backoff", 0),
+        "additional_map_queue_due": queue_metrics.get("additional_map_due", 0),
+        "additional_map_queue_backoff": queue_metrics.get("additional_map_backoff", 0),
+        "first_map_queue_unresolved": queue_metrics.get("first_map_unresolved", 0),
+        "focus_first_map_queue_due": queue_metrics.get("focus_team_first_map_due", 0),
+        "owner_top10_first_map_queue_due": queue_metrics.get("owner_top10_first_map_due", 0),
+        "general_first_map_queue_due": queue_metrics.get("general_first_map_due", 0),
+        "request_interval_seconds": request_interval,
+        "next_queue_stage": (
+            f"{queue[0]['priority_group']}_{queue[0]['stage']}"
+            if queue else "EMPTY_OR_ALL_RETRY_BACKOFF"
+        ),
         "detail_ids_in_retry_backoff": sum(
             1 for value in fetch_attempts.values()
             if isinstance(value, dict) and parse_time(value.get("retry_after_utc")) is not None
@@ -1191,13 +1440,28 @@ def update_series_model(
         "lookback_days": SERIES_LOOKBACK_DAYS,
         "owner_top10_priority_enabled": bool(owner_team_ids),
         "owner_top10_opendota_ids": sorted(owner_team_ids),
+        "focus_team_priority_enabled": bool(focus_team_ids),
+        "focus_team_opendota_ids": sorted(focus_team_ids),
         "owner_top10_series_in_window": len(owner_targets),
         "owner_top10_first_map_details_collected": owner_first_map_count,
         "owner_top10_series_waiting_for_details": max(0, len(owner_targets) - owner_first_map_count),
         "owner_top10_map_details_available": owner_expected_maps,
         "owner_top10_map_details_collected": owner_observed_map_count,
         "owner_top10_maps_waiting_for_details": max(0, owner_expected_maps - owner_observed_map_count),
-        "detail_queue_policy": "OWNER_TOP10_EXACT_OPENDOTA_TEAM_IDS_FIRST_THEN_ALL_OTHER_SERIES; FEATURES_STILL_BUILT_CHRONOLOGICALLY",
+        "focus_team_series_in_window": len(focus_targets),
+        "focus_team_first_map_details_collected": sum(
+            1 for row in focus_targets if str(row.get("first_match_id") or "") in observed_ids
+        ),
+        "focus_team_series_waiting_for_details": max(
+            0,
+            len(focus_targets) - sum(
+                1 for row in focus_targets if str(row.get("first_match_id") or "") in observed_ids
+            ),
+        ),
+        "detail_queue_policy": (
+            "FOCUS_TEAM_YANDEX_LIQUID_FIRST_MAPS_THEN_OTHER_OWNER_TOP10_FIRST_MAPS_THEN_GENERAL_FIRST_MAPS;"
+            "ADDITIONAL_MAPS_AFTER_ALL_FIRST_MAPS;FEATURES_STILL_BUILT_CHRONOLOGICALLY"
+        ),
         "one_training_example_per_series": True,
         "first_map_lineup_identifies_the_series_roster": True,
         "all_collected_series_maps_update_future_player_history": True,
