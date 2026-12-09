@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>Dota2ty · Intelligence</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--line:#26334e;--muted:#9aa8bf;--text:#edf3ff;--green:#32c48d;--yellow:#f0bb55;--red:#f07878}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1180px;margin:auto;padding:24px 18px 48px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+h1{font-size:25px;margin:0}h2{font-size:17px;margin:0 0 14px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.value{font-size:23px;font-weight:700;margin-top:5px;overflow-wrap:anywhere}
+.FRESH,.OK{color:var(--green)}.STALE,.DEGRADED{color:var(--yellow)}.UNKNOWN,.ERROR{color:var(--red)}
+section{margin-top:18px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:540px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+button{background:#263a5b;color:var(--text);border:1px solid #3b5279;border-radius:9px;padding:8px 12px;font:inherit}
+@media(max-width:600px){main{padding:18px 12px 32px}h1{font-size:21px}.value{font-size:20px}}
+</style></head>
+<body><main>
+<header><div><h1>Dota2ty Intelligence</h1><div class="muted">Free static API · единый snapshot · независимая свежесть данных</div></div><button id="refresh">Обновить</button></header>
+<div id="summary" class="grid"><div class="card">Загрузка данных…</div></div>
+<section class="card"><h2>Состояние контуров</h2><div id="health" class="muted">Загрузка…</div></section>
+<section class="card"><h2>Ближайшие серии</h2><div class="tablewrap"><table><thead><tr><th>Время UTC</th><th>Команды</th><th>Формат</th><th>Статус</th></tr></thead><tbody id="series"><tr><td colspan="4">Загрузка…</td></tr></tbody></table></div></section>
+<section class="card"><h2>Игроки и наблюдения</h2><div id="players" class="muted">Загрузка…</div></section>
+<section class="card"><h2>Составы по сыгранным картам</h2><div id="rosters" class="muted">Загрузка…</div></section>
+<section class="card"><h2>Решение системы</h2><div id="decision" class="muted">Загрузка…</div></section>
+<section class="card"><h2>Источники</h2><div id="sources" class="muted">Загрузка…</div></section>
+<div class="muted" style="margin-top:18px">Данные: OpenDota / PandaScore. Букмекерские коэффициенты не используются. API read-only, версия v1.</div>
+</main>
+<script>
+const API="https://raw.githubusercontent.com/Pan1kajkeew/itl-engineer/chatgpt-bridge-inbox/bridge/api/v1/";
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cls=v=>/^(FRESH|OK|STALE|UNKNOWN|DEGRADED|ERROR)$/.test(String(v))?String(v):"UNKNOWN";
+const age=(stamp)=>{if(!stamp)return null;const t=Date.parse(stamp);return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/1000)):null};
+function sourceStatus(row,now){const f=row?.freshness||row||{};const seconds=age(f.fetched_at_utc);const limit=Number(f.stale_after_seconds);if(seconds===null||!Number.isFinite(limit)||limit<=0)return "UNKNOWN";if(String(f.response_status||row?.response_status||"").toUpperCase()!=="OK" && !["PARTIAL"].includes(String(f.response_status||"").toUpperCase()))return "UNKNOWN";return seconds>limit?"STALE":"FRESH";}
+async function get(name){const r=await fetch(API+name+".json?ts="+Date.now(),{cache:"no-store"});if(!r.ok)throw Error(name+" HTTP "+r.status);return r.json()}
+async function load(){ $("refresh").disabled=true;try{
+ const [f,s,d,q,p,r]=await Promise.all(["freshness","series","decisions","quality","players","rosters"].map(get));
+ const snapshotAge=age(f.captured_at_utc),snapshotStatus=snapshotAge===null?"UNKNOWN":snapshotAge>900?"STALE":"FRESH";
+ $("summary").innerHTML=[
+ ["Snapshot", "<span class='"+snapshotStatus+"'>"+snapshotStatus+"</span>"],
+ ["Scheduler", "<span class='"+cls(f.scheduler?.status)+"'>"+esc(f.scheduler?.status)+"</span>"],
+ ["Snapshot ID",esc(f.snapshot_id)],
+ ["Возраст snapshot",snapshotAge===null?"UNKNOWN":Math.floor(snapshotAge/60)+" мин"]
+ ].map(([k,v])=>"<div class='card'><div class='muted'>"+k+"</div><div class='value'>"+v+"</div></div>").join("");
+ const sch=f.scheduler||{},rt=f.runtime_worker||{};
+ $("health").innerHTML=[
+ ["Snapshot captured",f.captured_at_utc],["Last successful cycle",sch.last_success_at_utc||sch.last_successful_run_at_utc],
+ ["Scheduler reason",sch.reason_code],["Missed intervals",sch.estimated_missed_intervals],
+ ["Runtime worker","NOT REQUIRED — GitHub Actions only"],["Telegram owner","GitHub Actions collector"]
+ ].map(([k,v])=>"<div><span class='muted'>"+esc(k)+": </span>"+esc(v)+"</div>").join("");
+ const rows=s.series||[];$("series").innerHTML=rows.length?rows.slice(0,30).map(x=>"<tr><td>"+esc(x.scheduled_start_utc)+"</td><td>"+esc((x.teams||[]).join(" — "))+"</td><td>"+esc(x.series_format)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):"<tr><td colspan='4'>Нет подтверждённых серий</td></tr>";
+ const players=p.players||[];$("players").innerHTML=players.length?players.slice(0,25).map(x=>"<div><b>"+esc(x.player_name||x.persona_name||"Без имени")+"</b> · ID "+esc(x.account_id)+" · "+esc((x.observations||[]).length)+" наблюдений</div>").join(""):"Нет подтверждённых player observations";
+ const rosters=r.rosters||[];$("rosters").innerHTML=rosters.length?rosters.slice(0,12).map(x=>"<div><b>"+esc(x.team)+"</b> · "+esc(x.match_id)+" · "+esc(x.roster_status)+" · "+esc(x.player_count)+"/5</div><div class='muted'>"+(x.players||[]).map(v=>esc(v.player_name||v.persona_name||v.account_id)).join(" · ")+"</div>").join("<hr>"):"Нет подтверждённых составов";
+ const dec=d.decision||{};$("decision").innerHTML="<b>"+esc(dec.series||"WAIT")+"</b> · "+esc(dec.recommended_team||"Нет подтверждённого кандидата")+"<div class='muted'>"+esc((dec.reason||[]).join("; "))+"</div><div class='muted'>Numeric probability: "+esc(dec.numeric_probability??"NOT AVAILABLE")+"</div>";
+ $("sources").innerHTML=Object.entries(q.source_health||{}).map(([k,v])=>{const f=v.freshness||{};const st=sourceStatus(v);const a=age(f.fetched_at_utc);return "<div><span class='muted'>"+esc(k)+": </span><span class='"+cls(st)+"'>"+st+"</span> · age "+(a===null?"UNKNOWN":a+"s")+" / limit "+esc(f.stale_after_seconds)+"s · response "+esc(f.response_status||v.response_status)+"</div>"}).join("")||"UNKNOWN";
+ }catch(e){$("health").textContent="Не удалось загрузить API: "+e}finally{$("refresh").disabled=false}}
+$("refresh").addEventListener("click",load);load();setInterval(load,30000);
+</script></body></html>
