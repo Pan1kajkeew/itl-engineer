@@ -39,16 +39,58 @@ class SchedulerChainTests(unittest.TestCase):
         self.assertEqual(result["cycle_anchor_epoch"], 1000)
         self.assertEqual(result["reason"], "seed_chain_from_native_or_manual_trigger")
 
-    def test_schedule_with_recent_dispatch_relays_without_duplicate_collection(self):
+    def test_schedule_with_recent_queued_dispatch_does_not_create_another_successor(self):
+        result = evaluate_chain_guard(
+            "schedule",
+            now_epoch=1600,
+            latest_dispatch={
+                "created_at": "1970-01-01T00:21:40Z",
+                "status": "queued",
+            },
+        )
+        self.assertFalse(result["run_collector"])
+        self.assertFalse(result["continue_chain"])
+        self.assertEqual(result["cycle_anchor_epoch"], 1300)
+        self.assertEqual(result["reason"], "recent_dispatch_already_owns_chain")
+
+    def test_schedule_with_recent_successful_dispatch_does_not_duplicate_successor(self):
+        result = evaluate_chain_guard(
+            "schedule",
+            now_epoch=1600,
+            latest_dispatch={
+                "created_at": "1970-01-01T00:21:40Z",
+                "status": "completed",
+                "conclusion": "success",
+            },
+        )
+        self.assertFalse(result["run_collector"])
+        self.assertFalse(result["continue_chain"])
+        self.assertEqual(result["reason"], "recent_successful_dispatch_has_successor")
+
+    def test_schedule_reseeds_after_recent_cancelled_dispatch(self):
+        result = evaluate_chain_guard(
+            "schedule",
+            now_epoch=1600,
+            latest_dispatch={
+                "created_at": "1970-01-01T00:21:40Z",
+                "status": "completed",
+                "conclusion": "cancelled",
+            },
+        )
+        self.assertTrue(result["run_collector"])
+        self.assertTrue(result["continue_chain"])
+        self.assertEqual(result["cycle_anchor_epoch"], 1600)
+        self.assertEqual(result["reason"], "reseed_after_failed_recent_dispatch")
+
+    def test_schedule_fails_closed_when_recent_dispatch_state_is_unknown(self):
         result = evaluate_chain_guard(
             "schedule",
             now_epoch=1600,
             latest_dispatch={"created_at": "1970-01-01T00:21:40Z"},
         )
         self.assertFalse(result["run_collector"])
-        self.assertTrue(result["continue_chain"])
-        self.assertEqual(result["cycle_anchor_epoch"], 1300)
-        self.assertEqual(result["reason"], "relay_recent_repository_dispatch_chain")
+        self.assertFalse(result["continue_chain"])
+        self.assertEqual(result["reason"], "recent_dispatch_state_unknown_no_duplicate")
 
     def test_old_dispatch_does_not_prevent_a_new_seed(self):
         result = evaluate_chain_guard(
