@@ -90,6 +90,13 @@ def normalize_pandascore_fixture(match):
 def sync_pandascore_fixtures():
     upcoming = fetch_upcoming_matches()
     running = fetch_running_matches()
+    fetch_times = [
+        str((result.get("meta") or {}).get("fetched_at_utc"))
+        for result in (upcoming, running)
+        if isinstance(result, dict)
+        and (result.get("meta") or {}).get("fetched_at_utc")
+    ]
+    fetched_at_utc = max(fetch_times) if fetch_times else None
     if upcoming.get("status") == "SKIPPED_NO_TOKEN":
         return {
             "status": "SKIPPED_NO_TOKEN",
@@ -97,6 +104,7 @@ def sync_pandascore_fixtures():
             "updated": 0,
             "removed": 0,
             "matches_seen": 0,
+            "fetched_at_utc": fetched_at_utc,
         }
     if upcoming.get("status") != "OK" or running.get("status") != "OK":
         # A partial response must never delete fixtures from the failed endpoint.
@@ -107,6 +115,7 @@ def sync_pandascore_fixtures():
             "removed": 0,
             "matches_seen": 0,
             "errors": [upcoming.get("meta"), running.get("meta")],
+            "fetched_at_utc": fetched_at_utc,
         }
 
     candidates = {}
@@ -148,6 +157,7 @@ def sync_pandascore_fixtures():
         "updated": updated,
         "removed": removed,
         "matches_seen": len(candidates),
+        "fetched_at_utc": fetched_at_utc,
         "upcoming_status": upcoming.get("status"),
         "running_status": running.get("status"),
     }
