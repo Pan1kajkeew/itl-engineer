@@ -303,6 +303,33 @@ def run_guard(environ=None, opener=None, now_epoch=None):
     return result
 
 
+def _should_queue_successor(latest_dispatch, current_run_id, now_epoch, active_window=DEFAULT_CHAIN_ACTIVE_SECONDS):
+    """Return whether this run should enqueue a successor after a fresh postflight lookup."""
+    if not isinstance(latest_dispatch, dict):
+        return True, "no_recent_dispatch"
+    latest_id = str(latest_dispatch.get("id") or "").strip()
+    if latest_id and latest_id == str(current_run_id or "").strip():
+        # A repository_dispatch run is itself the newest dispatch. It must queue
+        # its own successor after the collection cycle.
+        return True, "current_dispatch_owns_cycle"
+    created = _epoch(latest_dispatch.get("created_at"))
+    age = float(now_epoch) - created if created is not None else None
+    state = _recent_dispatch_state(latest_dispatch)
+    if age is not None and -5 <= age < active_window:
+        if state == "failed":
+            return True, "recent_dispatch_failed_or_cancelled"
+        if state == "active":
+            return False, "another_dispatch_already_queued_or_running"
+        if state == "successful":
+            return False, "recent_successful_dispatch_has_queued_successor"
+        return False, "recent_dispatch_state_unknown_fail_closed"
+    if age is not None and age >= active_window:
+        return True, "no_active_dispatch_within_window"
+    if state == "active":
+        return False, "active_dispatch_without_timestamp_fail_closed"
+    return True, "dispatch_state_not_active"
+
+
 def queue_next_cycle(
     cycle_anchor_epoch,
     environ=None,
@@ -324,6 +351,31 @@ def queue_next_cycle(
     remaining = max(0.0, float(anchor + interval) - current)
     if remaining:
         (sleep_fn or time.sleep)(remaining)
+
+    # Re-check immediately before dispatching. A different run may have queued
+    # its successor while this job was sleeping; GitHub concurrency allows only
+    # one pending run in this group, so a duplicate dispatch would cancel it.
+    check_now = float(time.time() if now_epoch is None else max(now_epoch, anchor + interval))
+    latest_dispatch = fetch_latest_dispatch(env, opener=opener)
+    should_queue, queue_reason = _should_queue_successor(
+        latest_dispatch,
+        env.get("GITHUB_RUN_ID"),
+        check_now,
+        active_window=_positive_int(
+            env.get("DOTA2_CHAIN_ACTIVE_SECONDS"), DEFAULT_CHAIN_ACTIVE_SECONDS
+        ),
+    )
+    if not should_queue:
+        result = {
+            "status": "SKIPPED",
+            "reason": queue_reason,
+            "latest_dispatch_id": (latest_dispatch or {}).get("id"),
+            "latest_dispatch_status": (latest_dispatch or {}).get("status"),
+            "latest_dispatch_conclusion": (latest_dispatch or {}).get("conclusion"),
+            "expected_interval_seconds": interval,
+        }
+        print("DOTA2 SCHEDULER CHAIN NOT DISPATCHED:", json.dumps(result))
+        return result
 
     requested_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     payload = {
