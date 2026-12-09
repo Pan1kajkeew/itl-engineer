@@ -1,6 +1,10 @@
 import unittest
 
-from dota2.telegram_bot import _scheduler_health_for_request, _scheduler_status_line
+from dota2.telegram_bot import (
+    _scheduler_health_for_request,
+    _scheduler_status_line,
+    _source_freshness_label,
+)
 
 
 class TelegramSchedulerStatusTests(unittest.TestCase):
@@ -62,6 +66,23 @@ class TelegramSchedulerStatusTests(unittest.TestCase):
         self.assertEqual(current["reason_code"], "SCHEDULE_GAP_EXCEEDED")
         self.assertEqual(current["age_seconds"], 20750)
         self.assertEqual(current["estimated_missed_intervals"], 69)
+
+    def test_source_status_line_displays_request_time_freshness_and_threshold(self):
+        line = _source_freshness_label({
+            "status": "FRESH",
+            "freshness": {
+                "status": "STALE",
+                "age_seconds": 901,
+                "stale_after_seconds": 900,
+            },
+        })
+        self.assertEqual(line, "STALE (age 901s / limit 900s)")
+
+    def test_source_status_line_fails_closed_when_age_is_missing(self):
+        self.assertEqual(
+            _source_freshness_label({"status": "UNKNOWN"}),
+            "UNKNOWN (age UNKNOWN)",
+        )
 
     def test_unknown_status_does_not_invent_age_or_missed_count(self):
         line = _scheduler_status_line({})
