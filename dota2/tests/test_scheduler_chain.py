@@ -86,6 +86,47 @@ class SchedulerChainTests(unittest.TestCase):
         self.assertTrue(regular["run_collector"])
         self.assertFalse(regular["continue_chain"])
 
+    def test_regular_push_relays_a_recent_chain_instead_of_replacing_it(self):
+        result = evaluate_chain_guard(
+            "push",
+            now_epoch=4600,
+            latest_dispatch={"created_at": "1970-01-01T01:11:40Z"},
+            push_message="ordinary application change",
+        )
+        self.assertFalse(result["run_collector"])
+        self.assertTrue(result["continue_chain"])
+        self.assertEqual(result["cycle_anchor_epoch"], 4300)
+        self.assertEqual(
+            result["reason"],
+            "relay_recent_repository_dispatch_chain_for_push",
+        )
+
+    def test_push_guard_api_failure_fails_open_and_preserves_cadence(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            event_path = Path(temp_dir) / "event.json"
+            output = Path(temp_dir) / "github_output.txt"
+            event_path.write_text(
+                json.dumps({"head_commit": {"message": "ordinary main push"}}),
+                encoding="utf-8",
+            )
+            env = {
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_OUTPUT": str(output),
+            }
+
+            def broken_opener(*_args, **_kwargs):
+                raise OSError("GitHub API unavailable")
+
+            result = run_guard(env, opener=broken_opener, now_epoch=7000)
+            written = output.read_text(encoding="utf-8")
+        self.assertTrue(result["run_collector"])
+        self.assertTrue(result["continue_chain"])
+        self.assertEqual(result["chain_guard_lookup_error"], "OSError")
+        self.assertIn("continue_chain=true", written)
+
     def test_unsupported_trigger_does_not_start_collector_or_chain(self):
         result = evaluate_chain_guard("pull_request", now_epoch=5000)
         self.assertFalse(result["run_collector"])

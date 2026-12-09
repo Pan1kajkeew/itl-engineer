@@ -101,11 +101,33 @@ def evaluate_chain_guard(
 
     if event == "push":
         bootstrap = BOOTSTRAP_COMMIT_MARKER in str(push_message or "")
+        if bootstrap:
+            return {
+                "run_collector": True,
+                "continue_chain": True,
+                "cycle_anchor_epoch": now_value,
+                "reason": "bootstrap_chain_from_marked_merge",
+            }
+        latest_created = (
+            _epoch(latest_dispatch.get("created_at"))
+            if isinstance(latest_dispatch, dict) else None
+        )
+        age = now_value - latest_created if latest_created is not None else None
+        if age is not None and -5 <= age < active_window:
+            # A normal main-branch push can replace a pending dispatch under
+            # GitHub's concurrency policy. Relay the active chain instead.
+            return {
+                "run_collector": False,
+                "continue_chain": True,
+                "cycle_anchor_epoch": latest_created,
+                "reason": "relay_recent_repository_dispatch_chain_for_push",
+                "latest_dispatch_age_seconds": max(0, age),
+            }
         return {
             "run_collector": True,
-            "continue_chain": bootstrap,
+            "continue_chain": False,
             "cycle_anchor_epoch": now_value,
-            "reason": "bootstrap_chain_from_marked_merge" if bootstrap else "push_smoke_test_only",
+            "reason": "push_smoke_test_only",
         }
 
     return {
@@ -197,7 +219,12 @@ def run_guard(environ=None, opener=None, now_epoch=None):
     latest = None
     query_error = None
 
-    if str(event).strip().lower() in {"schedule", "workflow_dispatch"}:
+    normalized_event = str(event).strip().lower()
+    needs_chain_lookup = normalized_event in {"schedule", "workflow_dispatch"} or (
+        normalized_event == "push"
+        and BOOTSTRAP_COMMIT_MARKER not in message
+    )
+    if needs_chain_lookup:
         try:
             latest = fetch_latest_dispatch(env, opener=opener)
         except Exception as exc:
@@ -217,6 +244,9 @@ def run_guard(environ=None, opener=None, now_epoch=None):
     )
     if query_error:
         result["chain_guard_lookup_error"] = query_error
+        result["run_collector"] = True
+        result["continue_chain"] = True
+        result["cycle_anchor_epoch"] = int(time.time() if now_epoch is None else now_epoch)
         result["reason"] = "chain_lookup_failed_fail_open"
     _write_outputs(result, env)
     return result

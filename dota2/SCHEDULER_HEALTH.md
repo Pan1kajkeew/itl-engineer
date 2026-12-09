@@ -167,15 +167,16 @@ The collector now maintains its own successor run using GitHub Actions `reposito
 2. A successful or failed collector cycle queues one successor event of type `dota2-schedule-fallback` for the next five-minute boundary. The dispatch is sent after the snapshot/artifact step and also runs under `always()` so a provider/collector failure does not silently terminate the chain.
 3. The next `repository_dispatch` run performs the collector and queues exactly one successor.
 4. A native schedule/manual event that arrives while a recent dispatch chain exists becomes a relay: it skips duplicate collection and preserves the chain rather than creating a second collector.
+5. An ordinary main-branch push during a recent dispatch chain also becomes a relay, because GitHub concurrency can replace the one pending run when a newer run enters the same group. A push outside an active chain remains a smoke-test-only collector run.
 5. The existing concurrency group remains the single-run guard. The Render watchdog remains an optional external recovery source; it is no longer required for normal five-minute cadence.
 
-The loop uses the workflow's existing `GITHUB_TOKEN` with the already-declared `contents: write` permission. No new secret, service, Render payment, or Telegram polling-owner change is required. Push smoke tests do not start an ongoing chain unless the merge commit contains the explicit `[dota2ty-bootstrap-chain]` marker.
+The loop uses the workflow's existing `GITHUB_TOKEN` with the already-declared `contents: write` permission. No new secret, service, Render payment, or Telegram polling-owner change is required. Push smoke tests do not start an ongoing chain unless the merge commit contains the explicit `[dota2ty-bootstrap-chain]` marker; ordinary pushes during a recent chain relay it without replacing the expected successor.
 
 ### Failure and recovery semantics
 
 - A provider/collector failure still produces no successful-cycle heartbeat; the next dispatch is attempted and the next cycle can retry from the last encrypted runtime-state artifact.
 - If the GitHub run is terminated before the final queue step, or the GitHub API refuses the dispatch, the chain cannot queue its successor. The native cron remains the automatic reseed mechanism; the marked bootstrap/manual dispatch provides an operator-controlled reseed.
-- Schedule/manual guard lookup failures fail open to collection and reseeding. The concurrency group prevents parallel collector execution.
+- Schedule/manual/push guard lookup failures fail open to collection and reseeding. The concurrency group prevents parallel collector execution.
 - Each cycle is paced to a five-minute start-to-start interval where its collector completes within that interval. If a cycle takes longer, the next cycle starts as soon as the current concurrency slot is released; overlap is never allowed.
 - The workflow timeout is increased to ten minutes to allow the collector plus the pacing delay. It is not a promise of 24/7 availability.
 - `schedule` success and `repository_dispatch` success remain distinguishable in authoritative scheduler telemetry. Only the approved repository-dispatch action is treated as a successful fallback heartbeat.
