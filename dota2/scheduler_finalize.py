@@ -23,6 +23,65 @@ def _supported_trigger(env):
     return None
 
 
+def _finalized_scheduler_fields(scheduler, timestamp, environ):
+    """Stamp the exact published run as the latest successful cadence heartbeat."""
+    completed = parse_time(timestamp)
+    if completed is None:
+        raise RuntimeError("Successful collector timestamp is invalid")
+    completed_at_utc = completed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    env = environ
+    event = str(env.get("GITHUB_EVENT_NAME") or "").strip().lower()
+    action = str(env.get("GITHUB_EVENT_ACTION") or "").strip() or None
+    run_id = str(env.get("GITHUB_RUN_ID") or "").strip()
+    run_number = str(env.get("GITHUB_RUN_NUMBER") or "").strip() or None
+    result = dict(scheduler)
+    result.update({
+        "status": "FRESH",
+        "reason_code": "LAST_SUCCESS_WITHIN_ALLOWED_GAP",
+        "observed_trigger": event,
+        "observed_trigger_action": action,
+        "current_run_is_schedule": event == "schedule",
+        "current_run_is_fallback": (
+            event == "repository_dispatch" and action == FALLBACK_DISPATCH_EVENT
+        ),
+        "current_run_id": run_id,
+        "current_run_number": run_number,
+        "last_successful_run_at_utc": completed_at_utc,
+        "last_successful_run_id": run_id,
+        "last_successful_run_number": run_number,
+        "last_successful_run_event": event,
+        "last_successful_trigger_event": event,
+        "last_successful_trigger_action": action,
+        "age_seconds": 0,
+        "estimated_missed_intervals": 0,
+    })
+    return result
+
+
+def _update_published_snapshot_scheduler(snapshot, timestamp, environ):
+    """Update heartbeat only after the exact snapshot has been published and verified."""
+    scheduler = snapshot.get("scheduler_health")
+    if not isinstance(scheduler, dict):
+        source_health = snapshot.get("source_health")
+        scheduler = (
+            source_health.get("GitHubActionsScheduler")
+            if isinstance(source_health, dict) else None
+        )
+    if not isinstance(scheduler, dict):
+        raise RuntimeError("Published snapshot has no scheduler health metadata")
+
+    finalized = _finalized_scheduler_fields(scheduler, timestamp, environ)
+    snapshot["scheduler_health"] = finalized
+    source_health = snapshot.get("source_health")
+    if isinstance(source_health, dict):
+        source_row = source_health.get("GitHubActionsScheduler")
+        if isinstance(source_row, dict):
+            source_health["GitHubActionsScheduler"] = _finalized_scheduler_fields(
+                source_row, timestamp, environ
+            )
+    return snapshot
+
+
 def finalize_scheduled_cycle(
     store=None,
     save_state=None,
@@ -87,6 +146,15 @@ def finalize_scheduled_cycle(
 
     if not record_successful_collector_cycle(state, timestamp, event, action):
         raise RuntimeError("Could not persist a valid successful collector cycle timestamp")
+
+    # The first publication has been verified against this run ID. Stamp the
+    # successful heartbeat into the canonical file so the post-finalizer
+    # publication can immediately expose current scheduler freshness.
+    snapshot = _update_published_snapshot_scheduler(snapshot, timestamp, env)
+    latest_path.write_text(
+        json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
 
     saver = save_state
     if saver is None:

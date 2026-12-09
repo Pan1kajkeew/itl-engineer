@@ -151,6 +151,7 @@ jobs:
           git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
       - name: Record successful collector cycle after snapshot publication
+        id: finalize_scheduler
         if: steps.chain_guard.outputs.run_collector == 'true' && success() && (github.event_name == 'schedule' || (github.event_name == 'repository_dispatch' && github.event.action == 'dota2-schedule-fallback')) && hashFiles('dota2/output/latest.json') != ''
         env:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
@@ -161,6 +162,27 @@ jobs:
           OUTPUT_DIR: dota2/output
           FIXTURES_PATH: data/runtime/fixtures.json
         run: python -m dota2.scheduler_finalize
+
+      - name: Republish finalized scheduler heartbeat to ChatGPT inbox branch
+        if: steps.chain_guard.outputs.run_collector == 'true' && steps.finalize_scheduler.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s dota2/output/latest.json
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          git -C "$temp_dir" init -b chatgpt-bridge-inbox
+          git -C "$temp_dir" config user.name "github-actions[bot]"
+          git -C "$temp_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p "$temp_dir/bridge"
+          cp dota2/output/latest.json "$temp_dir/bridge/latest.json"
+          python -m dota2.static_api --snapshot dota2/output/latest.json --output "$temp_dir/bridge/api/v1"
+          git -C "$temp_dir" add bridge/latest.json bridge/api/v1
+          git -C "$temp_dir" commit -m "data: publish finalized scheduler heartbeat"
+          git -C "$temp_dir" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
       - name: Upload encrypted runtime state for the next five-minute run
         id: upload_runtime_state

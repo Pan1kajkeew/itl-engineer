@@ -169,6 +169,65 @@ class SchedulerHealthTests(unittest.TestCase):
         }), encoding="utf-8")
         return path
 
+    def test_schedule_finalization_updates_published_snapshot_heartbeat(self):
+        store = MemoryStore()
+        saved = []
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot_path = Path(folder) / "latest.json"
+            snapshot_path.write_text(json.dumps({
+                "snapshot_id": "snapshot-current",
+                "captured_at_utc": "2026-12-08T14:59:30Z",
+                "scheduler_health": {
+                    "status": "STALE",
+                    "current_run_id": "run-123",
+                    "current_run_is_schedule": True,
+                    "last_successful_run_at_utc": "2026-12-08T14:00:00Z",
+                    "age_seconds": 3570,
+                },
+                "source_health": {
+                    "GitHubActionsScheduler": {
+                        "status": "STALE",
+                        "current_run_id": "run-123",
+                        "current_run_is_schedule": True,
+                        "last_successful_run_at_utc": "2026-12-08T14:00:00Z",
+                    }
+                },
+            }), encoding="utf-8")
+            result = finalize_scheduled_cycle(
+                store=store,
+                save_state=lambda: saved.append("saved"),
+                environ={
+                    "GITHUB_EVENT_NAME": "schedule",
+                    "GITHUB_RUN_ID": "run-123",
+                    "GITHUB_RUN_NUMBER": "77",
+                },
+                completed_at="2026-12-08T15:00:00Z",
+                snapshot_path=snapshot_path,
+            )
+            updated = json.loads(snapshot_path.read_text(encoding="utf-8"))
+
+        self.assertTrue(result)
+        self.assertEqual(saved, ["saved"])
+        self.assertEqual(updated["snapshot_id"], "snapshot-current")
+        self.assertEqual(updated["captured_at_utc"], "2026-12-08T14:59:30Z")
+        self.assertEqual(updated["scheduler_health"]["status"], "FRESH")
+        self.assertEqual(
+            updated["scheduler_health"]["last_successful_run_at_utc"],
+            "2026-12-08T15:00:00Z",
+        )
+        self.assertEqual(updated["scheduler_health"]["age_seconds"], 0)
+        self.assertEqual(updated["scheduler_health"]["estimated_missed_intervals"], 0)
+        self.assertEqual(updated["scheduler_health"]["current_run_id"], "run-123")
+        self.assertTrue(updated["scheduler_health"]["current_run_is_schedule"])
+        self.assertEqual(
+            updated["source_health"]["GitHubActionsScheduler"]["last_successful_run_at_utc"],
+            "2026-12-08T15:00:00Z",
+        )
+        self.assertEqual(
+            updated["source_health"]["GitHubActionsScheduler"]["status"],
+            "FRESH",
+        )
+
     def test_schedule_finalization_saves_state_only_for_snapshot_from_current_run(self):
         store = MemoryStore()
         saved = []
@@ -383,6 +442,7 @@ class SchedulerHealthTests(unittest.TestCase):
         collector_step = workflow.index("name: Collect matches, process Telegram commands and send event files")
         publish_step = workflow.index("name: Publish latest Dota snapshot to ChatGPT inbox branch")
         finalize_step = workflow.index("name: Record successful collector cycle after snapshot publication")
+        finalized_publish_step = workflow.index("name: Republish finalized scheduler heartbeat to ChatGPT inbox branch")
         artifact_step = workflow.index("name: Upload encrypted runtime state for the next five-minute run")
         collector_block = workflow[collector_step:publish_step]
         self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", collector_block)
@@ -390,7 +450,8 @@ class SchedulerHealthTests(unittest.TestCase):
         self.assertIn("GITHUB_EVENT_ACTION: ${{ github.event.action || '' }}", collector_block)
         self.assertIn("GITHUB_EVENT_PATH: ${{ github.event_path }}", collector_block)
         self.assertLess(publish_step, finalize_step)
-        self.assertLess(finalize_step, artifact_step)
+        self.assertLess(finalize_step, finalized_publish_step)
+        self.assertLess(finalized_publish_step, artifact_step)
         finalize_block = workflow[finalize_step:artifact_step]
         self.assertIn("github.event_name == 'schedule'", finalize_block)
         self.assertIn("github.event.action == 'dota2-schedule-fallback'", finalize_block)
