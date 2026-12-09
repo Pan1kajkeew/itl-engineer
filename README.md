@@ -38,7 +38,7 @@ The separate verified Actions run reported 253,599 raw OpenDota rows, 230,155 un
 | Live monitoring | `dota2/live.py`, `live_engine.py`, `live_worker.py` |
 | Persistence and delivery | `dota2/store.py`, `checkpoints.py`, `telegram_bot.py`, `bridge_delivery.py` |
 | Automated checks and schedules | `.github/workflows/` |
-| Runtime configuration and deployment | `dota2/config/`, `.env.example`, `Dockerfile.dota2`, `docker-compose.yml`, `render.yaml`, `deploy/`, `scripts/` |
+| Runtime configuration and deployment | `dota2/config/`, `.env.example`, `Dockerfile.dota2`, `docker-compose.yml`, `site/`, `deploy/`, `scripts/` |
 
 A more detailed code and documentation map is in [docs/README.md](docs/README.md).
 
@@ -74,4 +74,4 @@ Do not confuse the five-minute collector with a five-minute GPT analysis loop. S
 
 ## Deployment
 
-Deployment settings are maintained in `render.yaml`, `docker-compose.yml` and `deploy/systemd/`. Example commands and required environment variables are documented in [dota2/README.md](dota2/README.md).
+Production uses GitHub Actions for collection, a versioned static JSON API on the public bridge branch, and GitHub Pages for the dashboard. No Render service or paid hosting is required. See [the free architecture and API contract](dota2/README.md#бесплатная-архитектура-api-и-dashboard).

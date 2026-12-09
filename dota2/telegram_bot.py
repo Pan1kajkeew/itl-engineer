@@ -285,13 +285,8 @@ def _scheduler_status_line(scheduler):
         f"#{latest_number} {latest_status}/{latest_conclusion or 'in-progress'}"
         if latest_number is not None else "UNKNOWN"
     )
-    render_status = scheduler.get("render_snapshot_status", "UNKNOWN")
-    render_snapshot = scheduler.get("render_snapshot") or {}
-    render_age = render_snapshot.get("age_seconds")
-    render_age_label = f"{int(render_age)}s" if render_age is not None else "UNKNOWN"
     return (
         f"Actions cadence: {status} · last source: {cadence_source} · "
-        f"Render snapshot: {render_status} ({render_age_label}) · "
         f"native schedule: {native_status} · fallback: {fallback_status} · "
         f"trigger: {trigger} · lookup: {lookup} · latest native: {latest_label} · "
         f"last success: {last_success} · "
@@ -396,7 +391,7 @@ def _send_status(chat_id):
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
         f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
         f"Live monitor heartbeat: {live_heartbeat or 'UNKNOWN'}\n"
-        f"Render worker: {render_runtime.get('status', 'UNKNOWN')} · restart: {render_runtime.get('restart_recovery', 'UNKNOWN')} · poller: {render_runtime.get('telegram_poller_owner', 'UNKNOWN')}\n"
+        "Runtime owner: GitHub Actions only · state: encrypted Actions artifact\n"
         f"OpenDota history: {_source_freshness_label(health.get('OpenDotaProMatches'))}\n"
         f"OpenDota live: {_source_freshness_label(health.get('OpenDotaLive'))}\n"
         f"OpenDota Teams: {_source_freshness_label(health.get('OpenDotaTeams'))}\n"

@@ -126,12 +126,12 @@ jobs:
           CHATGPT_BRIDGE_ENABLED: "true"
           CHATGPT_ANALYSIS_PATH: bridge/latest_analysis.json
           DOTA2_RULE_ENGINE_ENABLED: "true"
-# Use Render as the single Telegram getUpdates owner only after its persistent worker is live.
-          TELEGRAM_UPDATES_MODE: ${{ vars.TELEGRAM_UPDATES_MODE || 'github-actions' }}
+# GitHub Actions is the sole Telegram poller in the free architecture.
+          TELEGRAM_UPDATES_MODE: github-actions
         run: python -m dota2.github_runner
 
       - name: Publish latest Dota snapshot to ChatGPT inbox branch
-        if: steps.chain_guard.outputs.run_collector == 'true' && success() && vars.TELEGRAM_UPDATES_MODE != 'render' && hashFiles('dota2/output/latest.json') != ''
+        if: steps.chain_guard.outputs.run_collector == 'true' && success() && hashFiles('dota2/output/latest.json') != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -145,7 +145,8 @@ jobs:
           git -C "$temp_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p "$temp_dir/bridge"
           cp dota2/output/latest.json "$temp_dir/bridge/latest.json"
-          git -C "$temp_dir" add bridge/latest.json
+          python -m dota2.static_api --snapshot dota2/output/latest.json --output "$temp_dir/bridge/api/v1"
+          git -C "$temp_dir" add bridge/latest.json bridge/api/v1
           git -C "$temp_dir" commit -m "data: publish latest Dota snapshot for ChatGPT"
           git -C "$temp_dir" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
