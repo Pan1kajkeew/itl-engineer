@@ -28,6 +28,10 @@ from dota2.series_model import (
 )
 
 
+def parse_datetime(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 class SeriesModelTests(unittest.TestCase):
     def _series_maps(self):
         return [
