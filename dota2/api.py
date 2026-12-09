@@ -143,7 +143,10 @@ def build_freshness(snapshot, now=None, stale_after_seconds=900, *, static=False
         scheduler = {"status": "UNKNOWN", "reason_code": "SCHEDULER_STATUS_MISSING"}
     runtime = (snapshot or {}).get("runtime_health")
     if not isinstance(runtime, dict):
-        runtime = {"status": "UNKNOWN", "reason_code": "RENDER_RUNTIME_NOT_REPORTED"}
+        runtime = (
+            {"status": "NOT_REQUIRED", "reason_code": "NO_EXTERNAL_WORKER_IN_STATIC_ARCHITECTURE"}
+            if static else {"status": "UNKNOWN", "reason_code": "RUNTIME_NOT_REPORTED"}
+        )
     sources = build_source_freshness((snapshot or {}).get("source_health") or {}, now=now)
     return {
         "api_version": API_VERSION,
