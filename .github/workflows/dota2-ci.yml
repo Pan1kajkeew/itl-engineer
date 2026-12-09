@@ -16,7 +16,6 @@ on:
       - '.env.example'
       - 'requirements-dota2.txt'
       - 'docker-compose.yml'
-      - 'render.yaml'
       - '.github/workflows/dota2-ci.yml'
       - '.github/workflows/dota2-five-minute.yml'
       - '.github/workflows/chatgpt-bridge-delivery.yml'
