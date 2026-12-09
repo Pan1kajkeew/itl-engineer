@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from dota2.runtime_artifact_cleanup import (
     ARTIFACT_NAME,
@@ -67,6 +67,10 @@ class RuntimeArtifactCleanupTests(unittest.TestCase):
         self.assertEqual(report["deleted"], ["2", "1"])
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[0][0].method, "GET")
+        self.assertEqual(
+            parse_qs(urlparse(calls[0][0].full_url).query)["name"],
+            [ARTIFACT_NAME],
+        )
         self.assertTrue(calls[1][0].full_url.endswith("/actions/artifacts/2"))
         self.assertTrue(calls[2][0].full_url.endswith("/actions/artifacts/1"))
         self.assertTrue(all(call[1] == 15 for call in calls))
