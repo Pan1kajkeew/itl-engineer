@@ -191,3 +191,19 @@ Do not close #44 merely because the new chain code passes CI. After the marked b
 - verify Telegram reports the effective dispatch cadence and that scheduler source failures become `UNKNOWN`.
 
 Exact implementation tests are in `dota2/tests/test_scheduler_chain.py`; exact production evidence must be appended here after the bootstrap run sequence.
+
+
+## Runtime artifact storage rotation — 2026-12-09
+
+The self-chained collector uploads one encrypted SQLite/model/history state artifact per successful collector cycle. The observed encrypted payload is approximately 24–26 MB. At a five-minute cadence, seven-day retention without rotation would accumulate about 2,016 artifacts, approximately 48–52 GB before any other Actions artifacts/log storage.
+
+GitHub Actions artifact storage allowances vary by plan (the public repository does not expose the owner's plan to this runtime): Free 500 MB, Pro 1 GB, Team 2 GB and Enterprise Cloud 50 GB. Therefore the collector must not rely on the seven-day expiry alone.
+
+After a successful upload, the workflow runs `dota2.runtime_artifact_cleanup` and keeps the five newest non-expired artifacts named exactly `dota2-runtime-state`. It deletes only older artifacts with that exact name; unrelated workflow artifacts are untouched. Five current copies are roughly 125 MB, leaving headroom for ordinary CI artifacts and logs.
+
+Safety rules:
+- Cleanup runs only when the current runtime-state upload step succeeds.
+- The just-uploaded artifact is newest and is retained.
+- Five copies preserve a short recovery window if the latest artifact is corrupt or incomplete.
+- List/delete API errors produce a warning and fail open; they never block the successor dispatch. The next cycle retries cleanup.
+- The cleanup test verifies that unrelated artifacts are not deleted and that the newest five runtime-state artifacts remain.
