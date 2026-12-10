@@ -442,6 +442,18 @@ class SeriesModelTests(unittest.TestCase):
             "fetched_at_utc": "2026-12-08T12:00:00Z",
         }))
 
+    def test_cloudflare_521_is_retryable_and_honors_retry_after(self):
+        now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        self.assertTrue(_is_retryable_detail_meta({
+            "http_status": 521,
+            "retry_after_seconds": 120,
+        }))
+        retry_at = _retry_after_utc(
+            3, now, response_meta={"http_status": 521, "retry_after_seconds": 120},
+            retryable=True,
+        )
+        self.assertEqual(datetime.fromisoformat(retry_at), now + timedelta(seconds=120))
+
     def test_retry_after_honors_provider_429_and_shortens_transient_5xx_backoff(self):
         now = datetime(2026, 12, 8, tzinfo=timezone.utc)
         throttled = _retry_after_utc(
