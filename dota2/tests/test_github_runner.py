@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+from contextlib import redirect_stdout
 import tempfile
 import unittest
 import urllib.error
@@ -194,6 +195,7 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
             artifact_path.parent.mkdir(parents=True, exist_ok=True)
             artifact_path.write_bytes(Fernet(key).encrypt(buffer.getvalue()))
 
+            output = io.StringIO()
             with patch.multiple(
                 github_runner,
                 STATE_KEY=key.decode("ascii"),
@@ -209,6 +211,43 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
             self.assertEqual(fixtures_path.read_bytes(), b'{"fixtures":[]}')
             self.assertEqual(latest_path.read_bytes(), b'{"snapshot_id":"same-cycle"}')
 
+
+
+class SQLiteCheckpointValidationTests(unittest.TestCase):
+    def test_validate_reports_table_counts_and_state_key_presence(self):
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+        db.execute("CREATE TABLE opendota_match_details (match_id TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+        db.execute("INSERT INTO sent_events VALUES ('event-1', '2026-12-10T00:00:00Z')")
+        db.execute("INSERT INTO opendota_match_details VALUES ('123')")
+        payload = db.serialize()
+        db.close()
+
+        metrics = github_runner._validate_sqlite_database(payload, "test checkpoint")
+
+        self.assertEqual(metrics["integrity"], "ok")
+        self.assertEqual(metrics["table_counts"]["state"], 1)
+        self.assertEqual(metrics["table_counts"]["sent_events"], 1)
+        self.assertEqual(metrics["table_counts"]["opendota_match_details"], 1)
+        self.assertTrue(metrics["state_key_presence"]["telegram_update_offset"])
+        self.assertEqual(metrics["foreign_key_violations"], 0)
+
+    def test_validate_rejects_foreign_key_violations(self):
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+        db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+        db.execute("INSERT INTO child VALUES (99)")
+        payload = db.serialize()
+        db.close()
+
+        with self.assertRaisesRegex(RuntimeError, "foreign_key_check failed"):
+            github_runner._validate_sqlite_database(payload, "corrupt checkpoint")
 
 
 class TelegramPollingIsolationTests(unittest.TestCase):
@@ -309,8 +348,19 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 SERIES_MODEL_PATH=runtime / "series-model.json",
                 SERIES_REPORT_PATH=runtime / "series-report.json",
             ):
-                result = github_runner.save_runtime_state()
+                with redirect_stdout(output):
+                    result = github_runner.save_runtime_state()
 
+            metrics_line = next(
+                line for line in output.getvalue().splitlines()
+                if line.startswith("RUNTIME STATE SAVE METRICS:")
+            )
+            metrics = json.loads(metrics_line.split(":", 1)[1].strip())
+            self.assertEqual(metrics["sqlite_integrity"], "ok")
+            self.assertEqual(metrics["sqlite_table_counts"]["state"], 1)
+            self.assertTrue(metrics["sqlite_state_key_presence"]["telegram_update_offset"])
+            self.assertEqual(metrics["sqlite_foreign_key_violations"], 0)
+            self.assertEqual(metrics["latest_snapshot_metrics"]["snapshot_id"], "snapshot-test")
             self.assertEqual(result, artifact_path)
             encrypted = artifact_path.read_bytes()
             plain = Fernet(key).decrypt(encrypted)
