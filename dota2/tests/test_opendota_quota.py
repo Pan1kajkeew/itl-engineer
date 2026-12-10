@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from unittest.mock import MagicMock
 import os
 import tempfile
 import threading
@@ -11,6 +12,16 @@ from unittest.mock import patch
 
 from dota2.providers.quota import authorize_request, finish_request, quota_report
 from dota2.providers.http import get_json
+
+
+def _response(payload=b"[]"):
+    item = MagicMock()
+    item.status = 200
+    item.headers = {}
+    item.read.return_value = payload
+    item.__enter__.return_value = item
+    item.__exit__.return_value = False
+    return item
 
 
 class OpenDotaQuotaTests(unittest.TestCase):
@@ -117,7 +128,7 @@ class OpenDotaQuotaTests(unittest.TestCase):
             {"Retry-After": "0"}, io.BytesIO(b"upstream unavailable"),
         )
         with (
-            patch("urllib.request.urlopen", side_effect=[error, io.BytesIO(b"[]")]),
+            patch("urllib.request.urlopen", side_effect=[error, _response()]),
             patch("dota2.providers.http.time.sleep") as sleep,
         ):
             payload, meta = get_json("https://api.opendota.com/api/live")
