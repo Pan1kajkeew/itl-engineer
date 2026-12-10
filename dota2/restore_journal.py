@@ -226,19 +226,35 @@ def atomic_restore_files(
     database_name: str = "dota2.sqlite3",
     journal_path: Path | str | None = None,
 ) -> str:
-    """Install a complete runtime generation with crash-recoverable rollback.
+    """Install files as one crash-recoverable generation.
 
-    Callers must quiesce SQLite users before invoking restore. The existing
-    database WAL/SHM are transaction participants: they are backed up and
-    removed before installing the replacement database, and restored on rollback.
+    When database_name is provided, callers must quiesce SQLite users. The
+    database WAL/SHM are transaction participants and are backed up/removed
+    before installing the replacement database. Set database_name=None for
+    independent non-SQLite artifact generations; no database or sidecars are
+    touched in that mode.
     """
-    if database_name not in destinations or database_name not in restored_files:
+    if not restored_files:
+        raise RuntimeError("Restore transaction requires at least one file")
+    missing_destinations = set(restored_files) - set(destinations)
+    if missing_destinations:
+        raise RuntimeError(
+            "Restore transaction has no destination for: "
+            + ", ".join(sorted(missing_destinations))
+        )
+    if database_name is not None and (
+        database_name not in destinations or database_name not in restored_files
+    ):
         raise RuntimeError("Restore transaction requires the canonical SQLite member")
 
-    database_target = Path(destinations[database_name])
-    journal = Path(journal_path) if journal_path else database_target.with_name(
-        database_target.name + ".restore-journal.json"
-    )
+    database_target = Path(destinations[database_name]) if database_name is not None else None
+    if journal_path is not None:
+        journal = Path(journal_path)
+    elif database_target is not None:
+        journal = database_target.with_name(database_target.name + ".restore-journal.json")
+    else:
+        first_target = Path(destinations[next(iter(restored_files))])
+        journal = first_target.with_name(".dota2ty-file-restore-journal.json")
     recover_pending_restore(journal)
 
     transaction_id = uuid.uuid4().hex
@@ -270,31 +286,32 @@ def atomic_restore_files(
 
     # The old WAL/SHM belong to the previous DB generation and must never be
     # replayed against the replacement database.
-    for suffix in ("-wal", "-shm"):
-        sidecar = Path(str(database_target) + suffix)
-        existed = sidecar.is_file()
-        backup = sidecar.with_name(
-            sidecar.name + f".restore.{transaction_id}.backup"
-        )
-        entries.append({
-            "name": sidecar.name,
-            "role": "sqlite_sidecar",
-            "action": "remove",
-            "target": str(sidecar),
-            "staged": None,
-            "backup": str(backup) if existed else None,
-            "existed": existed,
-            "old_sha256": _sha256_file(sidecar) if existed else None,
-            "new_sha256": None,
-            "status": "PENDING",
-        })
+    if database_target is not None:
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(database_target) + suffix)
+            existed = sidecar.is_file()
+            backup = sidecar.with_name(
+                sidecar.name + f".restore.{transaction_id}.backup"
+            )
+            entries.append({
+                "name": sidecar.name,
+                "role": "sqlite_sidecar",
+                "action": "remove",
+                "target": str(sidecar),
+                "staged": None,
+                "backup": str(backup) if existed else None,
+                "existed": existed,
+                "old_sha256": _sha256_file(sidecar) if existed else None,
+                "new_sha256": None,
+                "status": "PENDING",
+            })
 
     document = {
         "version": JOURNAL_VERSION,
         "transaction_id": transaction_id,
         "generation_id": generation_id,
         "state": "PREPARING",
-        "database": str(database_target),
+        "database": str(database_target) if database_target is not None else None,
         "entries": entries,
     }
     _write_journal(journal, document)
