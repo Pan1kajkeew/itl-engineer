@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import io
 import json
 import os
@@ -450,6 +451,11 @@ def _restore_historical_calibration_artifact() -> bool:
                 f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"
             )
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+                bad_member = archive.testzip()
+                if bad_member is not None:
+                    raise RuntimeError(
+                        f"Historical calibration artifact ZIP CRC failed: {bad_member}"
+                    )
                 members = archive.namelist()
                 wanted = {
                     HISTORY_FILENAME: HISTORY_PATH,
@@ -459,19 +465,30 @@ def _restore_historical_calibration_artifact() -> bool:
                 found = {}
                 for relative, target in wanted.items():
                     matches = [name for name in members if name.endswith(relative)]
-                    if len(matches) == 1:
-                        found[relative] = (target, archive.read(matches[0]))
+                    if len(matches) != 1:
+                        found = {}
+                        break
+                    found[relative] = (target, archive.read(matches[0]))
 
             # A complete artifact is atomic: never combine a new history with an
             # older model/report or replace the runtime model with partial files.
             if set(found) != {HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME}:
                 continue
 
-            remote_report_bytes = found[REPORT_FILENAME][1]
+            # Validate every payload before creating a journal or touching live files.
             try:
-                remote_report = json.loads(remote_report_bytes.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError, TypeError):
+                history_document = json.loads(
+                    gzip.decompress(found[HISTORY_FILENAME][1]).decode("utf-8")
+                )
+                model_document = json.loads(found[MODEL_FILENAME][1].decode("utf-8"))
+                remote_report = json.loads(found[REPORT_FILENAME][1].decode("utf-8"))
+                if not isinstance(history_document, (dict, list)):
+                    continue
+                if not isinstance(model_document, dict) or not isinstance(remote_report, dict):
+                    continue
+            except (OSError, EOFError, UnicodeDecodeError, ValueError, TypeError):
                 continue
+            remote_report_bytes = found[REPORT_FILENAME][1]
             remote_trained_at = parse_time(remote_report.get("trained_at_utc"))
             if (
                 local_trained_at is not None
@@ -491,9 +508,27 @@ def _restore_historical_calibration_artifact() -> bool:
                 ).encode("utf-8"),
             )
 
-            for target, content in found.values():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
+            # Recover a prior interrupted calibration-only generation before
+            # reading or replacing any member. This journal is separate from the
+            # SQLite runtime-state journal and never opens/replaces the live DB.
+            historical_journal = HISTORY_PATH.with_name(
+                HISTORY_PATH.name + ".restore-journal.json"
+            )
+            if historical_journal.is_file():
+                recover_pending_restore(historical_journal)
+
+            historical_payloads = {
+                name: content for name, (_target, content) in found.items()
+            }
+            historical_destinations = {
+                name: target for name, (target, _content) in found.items()
+            }
+            _journal_atomic_restore_files(
+                historical_payloads,
+                historical_destinations,
+                database_name=None,
+                journal_path=historical_journal,
+            )
 
             print(
                 "HISTORICAL CALIBRATION REFRESHED:",
