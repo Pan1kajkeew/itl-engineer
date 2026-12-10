@@ -188,6 +188,7 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
         return result
 
     result["parsing_status"] = "passed"
+    result["logical_content_sha256"] = _canonical_hash(payload)
     result["root_structure"] = (
         "object" if isinstance(payload, dict)
         else "array" if isinstance(payload, list)
@@ -494,18 +495,31 @@ def compare_manifests(before: dict, after: dict) -> dict:
     added = sorted(set(right) - set(left))
     deleted = sorted(set(left) - set(right))
     changed = []
+    logical_equivalence = []
     for name in sorted(set(left) & set(right)):
         a, b = left[name], right[name]
         differences = []
-        for field in ("sha256", "decompressed_sha256", "file_size", "file_type", "schema_fingerprint", "schema_version", "record_count", "record_counts", "timestamp_range"):
+        for field in ("sha256", "decompressed_sha256", "logical_content_sha256", "file_size", "file_type", "schema_fingerprint", "schema_version", "record_count", "record_counts", "timestamp_range"):
             if a.get(field) != b.get(field):
                 differences.append(field)
+        is_logically_equal = False
         if a.get("sqlite") and b.get("sqlite"):
             sa, sb = a["sqlite"], b["sqlite"]
-            if sa.get("schema_fingerprint") != sb.get("schema_fingerprint"):
-                differences.append("sqlite.schema_fingerprint")
             at = {t["name"]: t for t in sa.get("tables", [])}
             bt = {t["name"]: t for t in sb.get("tables", [])}
+            is_logically_equal = (
+                sa.get("schema_fingerprint") == sb.get("schema_fingerprint")
+                and set(at) == set(bt)
+                and all(
+                    at[table].get("row_count") == bt[table].get("row_count")
+                    and at[table].get("logical_rows_sha256") == bt[table].get("logical_rows_sha256")
+                    for table in at
+                )
+                and sa.get("integrity_check") == sb.get("integrity_check") == "passed"
+                and sa.get("foreign_key_check") == sb.get("foreign_key_check") == "passed"
+            )
+            if sa.get("schema_fingerprint") != sb.get("schema_fingerprint"):
+                differences.append("sqlite.schema_fingerprint")
             if set(at) != set(bt):
                 differences.append("sqlite.tables")
             for table in sorted(set(at) & set(bt)):
@@ -513,10 +527,17 @@ def compare_manifests(before: dict, after: dict) -> dict:
                     differences.append(f"sqlite.{table}.row_count")
                 if at[table].get("logical_rows_sha256") != bt[table].get("logical_rows_sha256"):
                     differences.append(f"sqlite.{table}.logical_rows_sha256")
+        elif a.get("logical_content_sha256") and b.get("logical_content_sha256"):
+            is_logically_equal = a["logical_content_sha256"] == b["logical_content_sha256"]
+        else:
+            is_logically_equal = a.get("sha256") == b.get("sha256")
+        logical_equivalence.append({"relative_path": name, "equivalent": is_logically_equal})
         if differences:
             changed.append({"relative_path": name, "differences": sorted(set(differences))})
     return {
         "added": added, "deleted": deleted, "changed": changed,
+        "logical_equivalence": logical_equivalence,
+        "all_common_files_logically_equivalent": all(item["equivalent"] for item in logical_equivalence),
         "has_changes": bool(added or deleted or changed),
         "before_fingerprint": before.get("data_fingerprint"),
         "after_fingerprint": after.get("data_fingerprint"),
