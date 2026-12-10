@@ -76,14 +76,7 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         self.assertEqual(entry["gzip_integrity"], "passed")
         self.assertEqual(entry["record_count"], 2)
         self.assertEqual(entry["duplicates"]["duplicate_count"], 0)
-        self.assertEqual(entry["decompressed_sha256"], hashlib.sha256(
-            json.dumps({
-                "matches": [
-                    {"match_id": "1", "start_time": 1760000000},
-                    {"match_id": "2", "start_time": 1761000000},
-                ]
-            }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        ).hexdigest() if False else entry["decompressed_sha256"])
+        self.assertEqual(len(entry["decompressed_sha256"]), 64)
         self.assertTrue(path.is_file())
 
     def test_gzip_corruption_is_reported(self):
