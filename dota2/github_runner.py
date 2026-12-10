@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
@@ -13,6 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .checkpoints import due_game_checkpoints, pre_match_checkpoint
 from .collector import SnapshotCollector
@@ -47,6 +51,7 @@ REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 STATE_KEY = os.getenv("DOTA2_STATE_KEY", "").strip()
 STATE_ARTIFACT_NAME = "dota2-runtime-state"
+RUNTIME_STATE_MAGIC = b"DOTA2TY-RUNTIME-STATE-V2\x00"
 STATE_ARTIFACT_PATH = Path("data/runtime-state.enc")
 RUNTIME_DIR = Path(os.getenv("DATA_DIR", "data/runtime"))
 DB_PATH = RUNTIME_DIR / "dota2.sqlite3"
@@ -89,6 +94,48 @@ class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 _GITHUB_OPENER = urllib.request.build_opener(_GitHubRedirectHandler())
+
+
+def _runtime_state_key_bytes() -> bytes:
+    """Derive a domain-separated AES-256-GCM key from the existing Fernet secret."""
+    if not STATE_KEY:
+        raise RuntimeError("DOTA2_STATE_KEY is not configured")
+    encoded = STATE_KEY.encode("ascii")
+    # Validate the existing secret and retain compatibility with legacy artifacts.
+    Fernet(encoded)
+    raw_key = base64.urlsafe_b64decode(encoded)
+    if len(raw_key) != 32:
+        raise RuntimeError("DOTA2_STATE_KEY must decode to exactly 32 bytes")
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=RUNTIME_STATE_MAGIC,
+        info=b"dota2ty-runtime-state-aesgcm-v2",
+    ).derive(raw_key)
+
+
+def _encrypt_runtime_state(payload: bytes) -> bytes:
+    """Create an authenticated, versioned AES-256-GCM runtime-state artifact."""
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(_runtime_state_key_bytes()).encrypt(
+        nonce, payload, RUNTIME_STATE_MAGIC
+    )
+    return RUNTIME_STATE_MAGIC + nonce + ciphertext
+
+
+def _decrypt_runtime_state(token: bytes) -> bytes:
+    """Read AES-GCM v2 artifacts and legacy Fernet artifacts without format guessing."""
+    if token.startswith(RUNTIME_STATE_MAGIC):
+        offset = len(RUNTIME_STATE_MAGIC)
+        if len(token) < offset + 12 + 16:
+            raise RuntimeError("Encrypted runtime-state v2 artifact is truncated")
+        nonce = token[offset:offset + 12]
+        ciphertext = token[offset + 12:]
+        return AESGCM(_runtime_state_key_bytes()).decrypt(
+            nonce, ciphertext, RUNTIME_STATE_MAGIC
+        )
+    # Unknown version headers fail Fernet authentication; do not silently downgrade.
+    return Fernet(STATE_KEY.encode("ascii")).decrypt(token)
 
 
 def _github_request(url: str, accept: str = "application/vnd.github+json"):
@@ -316,7 +363,7 @@ def restore_runtime_state() -> bool:
                     raise RuntimeError("Artifact does not contain exactly one encrypted state file")
                 encrypted = outer.read(members[0])
 
-            plain = cipher.decrypt(encrypted)
+            plain = _decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 bad_member = archive.testzip()
                 if bad_member is not None:
@@ -523,7 +570,7 @@ def restore_local_runtime_state_artifact() -> bool:
         raise RuntimeError("Local encrypted runtime-state artifact is missing")
 
     encrypted = STATE_ARTIFACT_PATH.read_bytes()
-    plain = Fernet(STATE_KEY.encode("ascii")).decrypt(encrypted)
+    plain = _decrypt_runtime_state(encrypted)
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
     optional_members = {
         HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
@@ -706,7 +753,7 @@ def save_runtime_state() -> Path:
             + ", ".join(sorted(missing))
         )
 
-    encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(archive_bytes)
+    encrypted = _encrypt_runtime_state(archive_bytes)
     STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = STATE_ARTIFACT_PATH.with_name(STATE_ARTIFACT_PATH.name + ".tmp")
     try:
