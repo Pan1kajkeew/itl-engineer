@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dota2 import store as store_module
+from dota2.github_runner import _sqlite_checkpoint_backup, _validate_sqlite_database
 from dota2.sqlite_db import connect_sqlite
 from dota2.store import Store, migrate_schema
 
@@ -145,6 +146,25 @@ class SQLiteConnectionPolicyTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM state").fetchone()[0], 160)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_checkpoint_backup_is_consistent_and_contains_wal_committed_rows(self):
+        source = self.path
+        backup = Path(self.temp.name) / "backup.sqlite3"
+        with connect_sqlite(source) as db:
+            db.execute("CREATE TABLE durable (id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("INSERT INTO durable(value) VALUES('committed-in-wal')")
+        metrics = _sqlite_checkpoint_backup(source, backup)
+        self.assertEqual(metrics["checkpoint_busy"], 0)
+        self.assertEqual(metrics["integrity"], "ok")
+        self.assertEqual(metrics["foreign_key_violations"], 0)
+        self.assertGreater(metrics["backup_bytes"], 0)
+        with sqlite3.connect(backup) as db:
+            self.assertEqual(
+                db.execute("SELECT value FROM durable").fetchone()[0],
+                "committed-in-wal",
+            )
+        validation = _validate_sqlite_database(backup.read_bytes(), "test backup")
+        self.assertEqual(validation["integrity"], "ok")
 
     def test_transaction_context_rolls_back_on_exception(self):
         with connect_sqlite(self.path) as db:
