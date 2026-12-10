@@ -539,6 +539,33 @@ class RuntimeStateSaveTests(unittest.TestCase):
             self.assertFalse(list(root.rglob("*.restore.tmp")))
             self.assertFalse(list(root.rglob("*.restore.bak")))
 
+    def test_atomic_restore_removes_stale_sqlite_sidecars_after_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            db_path = root / "runtime" / "dota2.sqlite3"
+            db_path.parent.mkdir(parents=True)
+            db_path.write_bytes(b"old-db")
+            wal_path = Path(str(db_path) + "-wal")
+            shm_path = Path(str(db_path) + "-shm")
+            wal_path.write_bytes(b"stale-wal")
+            shm_path.write_bytes(b"stale-shm")
+            destinations = {
+                "dota2.sqlite3": db_path,
+                "fixtures.json": root / "runtime" / "fixtures.json",
+                "latest.json": root / "output" / "latest.json",
+            }
+            github_runner._atomic_restore_files(
+                {
+                    "dota2.sqlite3": b"new-db",
+                    "fixtures.json": b"new-fixtures",
+                    "latest.json": b"new-latest",
+                },
+                destinations,
+            )
+            self.assertEqual(db_path.read_bytes(), b"new-db")
+            self.assertFalse(wal_path.exists())
+            self.assertFalse(shm_path.exists())
+
     def test_sqlite_integrity_check_rejects_corrupt_payload(self):
         with self.assertRaisesRegex(RuntimeError, "invalid SQLite database"):
             github_runner._validate_sqlite_database(b"not-a-sqlite-database", "test")
