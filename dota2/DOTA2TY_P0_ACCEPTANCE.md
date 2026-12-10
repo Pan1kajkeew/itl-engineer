@@ -4,7 +4,7 @@ Status date: 2026-12-10
 
 Repository: `Pan1kajkeew/itl-engineer`  
 Branch: `fix/dota2ty-p0-06-sqlite-reliability-20261210`  
-Evidence HEAD: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`
+Evidence HEAD: `3e2a4d9d539d7814b3dd1e47364507e100d82482`
 
 | Area | Code | Tests | CI | Production | Evidence |
 |---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Evidence HEAD: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`
 | Restore Journal | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/restore_journal.py` implements PREPARING/PREPARED/COMMITTING/ROLLBACK_REQUIRED/COMMITTED recovery and tests exist in `dota2/tests/test_restore_journal.py`. Physical power loss and production restart are not verified. |
 | Historical restore bypass | PASS (code path) | PARTIAL (regression/fault tests added) | PENDING exact-head CI | NOT VERIFIED | Historical archive now receives full ZIP CRC validation, exact-one-member checks, GZIP/JSON validation, and a separate file-only Durable Restore Journal transaction. The journal is recovered before local calibration state is read. CI must pass on the final head; production restore remains unverified. |
 | Historical Integrity | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/historical_integrity.py`, `dota2/HISTORICAL_INTEGRITY.md`, and `dota2/tests/test_historical_integrity.py` implement read-only manifests and many integrity checks. Production historical files were not supplied or inspected. |
-| Backup | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `save_runtime_state()` in `dota2/github_runner.py` uses SQLite Backup API and explicitly requires `dota2.sqlite3`, `fixtures.json`, and `latest.json`; optional history/model members are omitted when absent. Manifest/history completeness is not included in the checkpoint. |
+| Backup | PARTIAL | PARTIAL | PENDING exact-head CI | NOT VERIFIED | `save_runtime_state()` uses SQLite Backup API and fails closed for missing required members. It now reports the complete expected optional-member set, omissions, and `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status rather than silently implying completeness. No historical manifest is embedded in the checkpoint yet. |
 | AES-GCM | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | V2 AES-GCM/HKDF implementation and legacy Fernet fallback are in `dota2/github_runner.py`; negative tests and compatibility tests are present under `dota2/tests/test_github_runner.py`. Test-only validation and exact-head CI retrieval are not production proof. |
 | Data Pipeline | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Provider, normalization, storage, collector, live, calibration, audit, API, dashboard and Telegram modules exist, but a complete end-to-end production contract audit is not documented here. No production data was tested. |
 | Prediction | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Calibration/report and live/rule analysis modules exist. Temporal leakage, independent Brier/log-loss evidence, sample sizes and real data confidence intervals remain unverified. |
@@ -73,4 +73,6 @@ Required members missing at save time must fail closed. Optional omissions must 
 - Validate the historical artifact ZIP CRC before reading members; require exactly one match for each required member.
 - Validate GZIP decompression and JSON parsing for map history, and JSON object structure for model/report before staging.
 - Added regression coverage for file-only success, interrupted multi-file rollback, corrupted ZIP rejection and malformed GZIP/JSON rejection.
-- Latest code evidence HEAD: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`. CI and production validation are not yet claimed.
+- Latest code evidence HEAD: `3e2a4d9d539d7814b3dd1e47364507e100d82482`. The earlier exact-head CI run for `a497d09d5250c730e1ab0d888c38f144332233cb` passed 332 tests, compile, dashboard validation and container build; the latest backup-metrics addition still requires its own exact-head CI. Production validation is not claimed.
+
+- Runtime checkpoint save metrics now report all expected optional history/model members, the missing optional-member list, and an explicit `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status. A regression assertion covers this behavior.
