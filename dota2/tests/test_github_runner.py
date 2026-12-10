@@ -665,3 +665,97 @@ class RuntimeStateSaveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
+    def test_aes_gcm_v2_artifact_restores_sqlite_state_end_to_end(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            output = root / "output"
+            output.mkdir()
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute(
+                "INSERT INTO state VALUES ('telegram_update_offset', '812')"
+            )
+            db.execute(
+                "CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)"
+            )
+            db.execute(
+                "INSERT INTO sent_events VALUES ('already-sent', '2026-12-10T00:00:00Z')"
+            )
+            database_payload = db.serialize()
+            db.close()
+
+            inner = io.BytesIO()
+            with zipfile.ZipFile(inner, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("dota2.sqlite3", database_payload)
+                archive.writestr("fixtures.json", '{"fixtures":[]}')
+                archive.writestr("latest.json", '{"snapshot_id":"aes-v2-restore"}')
+
+            key = Fernet.generate_key()
+            artifact = root / "runtime-state.enc"
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                encrypted = github_runner._encrypt_runtime_state(inner.getvalue())
+                self.assertTrue(encrypted.startswith(github_runner.RUNTIME_STATE_MAGIC))
+                artifact.write_bytes(encrypted)
+
+                with patch.multiple(
+                    github_runner,
+                    STATE_ARTIFACT_PATH=artifact,
+                    RUNTIME_DIR=runtime,
+                    DB_PATH=runtime / "dota2.sqlite3",
+                    FIXTURES_PATH=runtime / "fixtures.json",
+                    LATEST_PATH=output / "latest.json",
+                    HISTORY_PATH=runtime / "history.json.gz",
+                    CALIBRATION_MODEL_PATH=runtime / "map-model.json",
+                    CALIBRATION_REPORT_PATH=runtime / "map-report.json",
+                    SERIES_PLAYER_HISTORY_PATH=runtime / "series-history.jsonl",
+                    SERIES_MODEL_PATH=runtime / "series-model.json",
+                    SERIES_REPORT_PATH=runtime / "series-report.json",
+                ):
+                    self.assertTrue(github_runner.restore_local_runtime_state_artifact())
+
+                with sqlite3.connect(runtime / "dota2.sqlite3") as restored:
+                    self.assertEqual(
+                        restored.execute(
+                            "SELECT value FROM state WHERE key='telegram_update_offset'"
+                        ).fetchone()[0],
+                        "812",
+                    )
+                    self.assertEqual(
+                        restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0],
+                        1,
+                    )
+                    self.assertEqual(
+                        restored.execute("PRAGMA integrity_check").fetchone()[0],
+                        "ok",
+                    )
+
+    def test_aes_gcm_v2_rejects_tampering_and_legacy_fernet_still_decrypts(self):
+        key = Fernet.generate_key()
+        payload = b"runtime-state-authenticated-payload"
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            encrypted = bytearray(github_runner._encrypt_runtime_state(payload))
+            encrypted[-1] ^= 0x01
+            with self.assertRaises(Exception):
+                github_runner._decrypt_runtime_state(bytes(encrypted))
+            legacy = Fernet(key).encrypt(payload)
+            self.assertEqual(github_runner._decrypt_runtime_state(legacy), payload)
+
+    def test_aes_gcm_v2_rejects_truncated_header_and_wrong_key(self):
+        key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            with self.assertRaisesRegex(RuntimeError, "truncated"):
+                github_runner._decrypt_runtime_state(
+                    github_runner.RUNTIME_STATE_MAGIC + b"short"
+                )
+            encrypted = github_runner._encrypt_runtime_state(b"payload")
+        other_key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", other_key.decode("ascii")):
+            with self.assertRaises(Exception):
+                github_runner._decrypt_runtime_state(encrypted)
