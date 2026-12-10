@@ -49,7 +49,7 @@ GitHub Actions API query: `event=schedule`, all 16 retained matching runs return
 - The latest successful native cron was therefore more than 31 hours old at the audit time.
 - The observed native schedule event count is far below the configured five-minute expectation.
 
-The exact cancellation/drop cause is **UNKNOWN** from the Actions run metadata; do not attribute it to concurrency without runner-level evidence. GitHub documents that scheduled events may be delayed or dropped during high load, even when the cron expression is valid. The workflow already offsets its schedule away from minute zero.
+The exact cancellation/drop cause is **UNKNOWN** from the Actions run metadata; do not attribute it to concurrency without runner-level evidence. The workflow's `cancel-in-progress: false` and one-pending-run concurrency semantics make pending-run replacement a plausible hypothesis, but it is not confirmed by the available run records. GitHub documents that scheduled events may be delayed or dropped during high load, even when the cron expression is valid. The workflow already offsets its schedule away from minute zero.
 
 ## Diagnostic contract added by this branch
 
@@ -67,7 +67,7 @@ The canonical scheduler object now carries:
 
 If GitHub history lookup fails, effective cadence falls back to the existing encrypted-state heartbeat, while the native-vs-fallback split remains `UNKNOWN`. Without a GitHub token in local/dev mode, no external lookup is attempted and the split is explicitly `UNKNOWN`.
 
-The static API already returns the canonical scheduler object from `freshness.json`. The Dashboard now displays native cron and fallback status separately so a healthy fallback cannot hide an unhealthy native schedule.
+The post-publication finalizer refreshes only the trigger that actually completed successfully (native schedule or fallback), preserving the other trigger's independent status. The static API returns the canonical scheduler object from `freshness.json`. The Dashboard now displays native cron and fallback status separately so a healthy fallback cannot hide an unhealthy native schedule.
 
 ## Cost and safety
 
