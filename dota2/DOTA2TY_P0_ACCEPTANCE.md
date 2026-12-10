@@ -4,30 +4,33 @@ Status date: 2026-12-10
 
 Repository: `Pan1kajkeew/itl-engineer`  
 Branch: `integration/dota2ty-mainline-20261210`  
-Evidence HEAD: `a9fec8d2e5c1b6e8db7cad90969a5e4695a8add0`
+Evidence HEAD before this acceptance update: `a1b72e77b9a2f3ff8a3b3e52c4927dd41ae3a1bf`
 
 | Area | Code | Tests | CI | Production | Evidence |
 |---|---|---|---|---|---|
-| SQLite | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Canonical policy and schema migrations are implemented in `dota2/sqlite_db.py` and `dota2/store.py`; schema v2 adds `opendota_match_details` through a forward migration. Backup validation is in `dota2/github_runner.py`. Integration CI is pending. |
-| Restore Journal | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/restore_journal.py` implements PREPARING/PREPARED/COMMITTING/ROLLBACK_REQUIRED/COMMITTED recovery and tests exist in `dota2/tests/test_restore_journal.py`. Physical power loss and production restart are not verified. |
-| Historical restore bypass | PASS (code path) | PARTIAL (regression/fault tests added) | PENDING exact-head CI | NOT VERIFIED | Historical archive now receives full ZIP CRC validation, exact-one-member checks, GZIP/JSON validation, and a separate file-only Durable Restore Journal transaction. The journal is recovered before local calibration state is read. CI must pass on the final head; production restore remains unverified. |
-| Historical Integrity | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/historical_integrity.py`, `dota2/HISTORICAL_INTEGRITY.md`, and `dota2/tests/test_historical_integrity.py` implement read-only manifests and many integrity checks. Production historical files were not supplied or inspected. |
-| Backup | PARTIAL | PARTIAL | PENDING exact-head CI | NOT VERIFIED | `save_runtime_state()` uses SQLite Backup API and fails closed for missing required members. It now reports the complete expected optional-member set, omissions, and `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status rather than silently implying completeness. No historical manifest is embedded in the checkpoint yet. |
-| AES-GCM | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | V2 AES-GCM/HKDF implementation and legacy Fernet fallback are in `dota2/github_runner.py`; negative tests and compatibility tests are present under `dota2/tests/test_github_runner.py`. Test-only validation and exact-head CI retrieval are not production proof. |
-| Data Pipeline | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Provider, normalization, storage, collector, live, calibration, audit, API, dashboard and Telegram modules exist, but a complete end-to-end production contract audit is not documented here. No production data was tested. |
-| Prediction | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Calibration/report and live/rule analysis modules exist. Temporal leakage, independent Brier/log-loss evidence, sample sizes and real data confidence intervals remain unverified. |
-| API | PARTIAL | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | `dota2/api.py` and static/API tests exist in the repository, but exact status and full contract results were not established in this audit session. |
-| Dashboard | PARTIAL | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | Dashboard assets/tests exist, but exact branch validation results require complete CI evidence and browser/data verification. |
-| Telegram | PARTIAL | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | Telegram authorization, polling, delivery and deduplication code exist; live and notification parity are not production-verified. |
+| SQLite | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Canonical WAL/FULL policy and transactional migrations preserved. Integration adds schema v2 with the persistent `opendota_match_details` ledger; migration v1→v2 is forward-only. New migration/backoff tests are added but await integration CI. |
+| Restore Journal | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | `dota2/restore_journal.py` journals both SQLite runtime generations and file-only historical calibration generations. Fault-injection tests cover staging, partial replace, rollback and committed cleanup. Physical power loss and production restart are not proved. |
+| Historical restore | PASS (code path) | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Historical ZIP CRC, exact member uniqueness, GZIP/JSON validation and file-only journaled replacement are implemented. The dedicated journal is recovered before reading calibration metadata. |
+| Historical Integrity | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Read-only manifests, file/GZIP/ZIP/SQLite checks, deterministic logical hashes and inventory docs exist. Production historical files have not been scanned. |
+| Backup | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | SQLite Backup API, mandatory-member fail-closed behavior and optional-member completeness status are implemented. The checkpoint does not yet embed a versioned historical integrity manifest. |
+| AES-GCM | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | AES-256-GCM v2/HKDF and legacy Fernet reads remain; negative tests exist. Production v2 restore is not verified. |
+| OpenDota provider | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Provider quotas, request budgeting, successful detail deduplication and persisted retry/backoff are integrated. Quota behavior with production credentials has not been verified. |
+| Scheduler | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Native cron/fallback diagnostics are integrated across collector, API, dashboard and scheduler tests. Production cadence still needs post-merge observation. |
+| API | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Quality endpoint combines provider-budget and scheduler status data; API/static API tests include both contracts. |
+| Dashboard | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Native cron/fallback and source diagnostics are displayed in the dashboard. Static JavaScript validation is pending on the integration HEAD. |
+| Telegram | PARTIAL | PARTIAL | PENDING integration HEAD | NOT VERIFIED | Standalone polling is disabled unless `TELEGRAM_UPDATES_MODE=standalone`; GitHub Actions remains the designated poller in the free runtime path. Ownership regression test is added. |
+| Prediction | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Temporal leakage, independent holdout metrics, sample sizes, confidence intervals and production calibration are still open. No forecast accuracy claim is made. |
 
 ## Confirmed exact-head findings
 
-1. PR #108 is open and draft. Exact recorded HEAD for this update: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`.
-2. `main` remains at `7d56063ca1ac4f74eb7699c758f8c892cc43e118` in this audit.
-3. No merge or change to `main` was performed.
-4. The separate historical calibration refresh bypass was confirmed and has been routed through a dedicated file-only Durable Restore Journal transaction in this update. Exact-head CI and production behavior remain to be verified.
-5. No production historical archive/database was downloaded or decrypted in this audit.
-6. No production record counts, date ranges, completeness claims or Production PASS status can be made.
+1. The integration branch is based on PR #108 HEAD `ecd5d8df8d894a831906052deabd126651238b6e`; PR #108 remains open/Draft and is not merged.
+2. `main` remains at `7d56063ca1ac4f74eb7699c758f8c892cc43e118`; it was not changed.
+3. PRs #103, #104, #106, #107, #102 and #105 are represented in this staging integration with explicit source ancestry and documented conflict resolutions.
+4. The integrated SQLite schema is version 2; migration preserves v1 rows and adds the OpenDota match-detail deduplication/backoff table.
+5. Historical calibration refresh uses a separate file-only Durable Restore Journal and does not alter SQLite or its sidecars.
+6. The integration branch has not been merged or deployed; exact-head CI is the next required gate.
+7. No production historical archive/database was downloaded or decrypted in this audit.
+8. No production row counts, date ranges, completeness claims or Production PASS status can be made.
 
 ## Backup completeness policy
 
@@ -52,9 +55,17 @@ Required members missing at save time must fail closed. Optional omissions must 
 
 - Historical calibration refresh now uses `atomic_restore_files(..., database_name=None)` with its own journal, leaving the live SQLite database and sidecars untouched.
 - Historical calibration artifact ZIP is validated with `ZipFile.testzip()` before member use; ambiguous duplicate member matches are rejected.
-- Validate history GZIP decompression/JSON and model/report JSON object structure before journal staging.
-- Add file-only restore success and process-interruption rollback tests; existing journal tests cover staging, partial replacement, rollback and post-commit cleanup.
+- History GZIP decompression/JSON and model/report JSON object structure are validated before journal staging.
+- File-only restore success and process-interruption rollback tests are added; existing journal tests cover staging, partial replacement, rollback and post-commit cleanup.
 - Embed or compare a historical integrity manifest before declaring restore consistency.
+
+## Controlled integration and deferred branches
+
+Integrated on `integration/dota2ty-mainline-20261210`: PR #108 foundation, #103 OpenDota quota/dedup, #106 scheduler diagnostics, #104 Telegram ownership, #107 runtime snapshot metrics, and #102/#105 research/audit documents.
+
+Deferred: #60 player identity/roster history and #74 owner Top-10 holdout diagnostics because their branches are 49 and 43 commits behind current main respectively and overlap core collectors/models. #61 and #30 are historical docs against older repository states. They are retained for rebase/reconciliation, not discarded or merged unchanged. Old archive/data bridge branches are not code merge candidates.
+
+No branch was deleted or force-updated. The full branch integration rationale is documented in `dota2/DOTA2TY_BRANCH_INTEGRATION.md`.
 
 ## Status definitions
 
@@ -87,3 +98,11 @@ Required members missing at save time must fail closed. Optional omissions must 
 - PR #102/#105: provider adoption comparison and full audit baseline documents are retained as source documents; production readiness remains subject to current evidence, not their historical conclusions.
 
 This branch is not merged or deployed. Exact-head CI and runtime production acceptance are required before merge.
+
+
+## Final integration evidence
+
+- Main base: `7d56063ca1ac4f74eb7699c758f8c892cc43e118`.
+- Integration branch: `integration/dota2ty-mainline-20261210`.
+- CI for exact final integration HEAD: pending until the consolidated pull request is opened.
+- Merge/deployment status: not performed.
