@@ -13,7 +13,12 @@ class StaticApiTests(unittest.TestCase):
         snapshot = {
             "snapshot_id": "snapshot-test-001",
             "captured_at_utc": "2026-12-09T12:00:00+00:00",
-            "scheduler_health": {"status": "FRESH", "reason_code": "TEST"},
+            "scheduler_health": {
+                "status": "FRESH", "reason_code": "TEST",
+                "native_schedule_status": "STALE",
+                "fallback_dispatch_status": "FRESH",
+                "effective_cadence_source": "repository_dispatch",
+            },
             "source_health": {},
             "provider_budgets": {"OpenDota": {"status": "OK", "requests_month": 12}},
             "target_teams": [{"name": "Team Yandex"}],
@@ -35,6 +40,8 @@ class StaticApiTests(unittest.TestCase):
                 self.assertEqual(payload["api_version"], "1.0.0")
             freshness = json.loads((Path(tmp) / "freshness.json").read_text(encoding="utf-8"))
             self.assertEqual(freshness["scheduler"]["status"], "FRESH")
+            self.assertEqual(freshness["scheduler"]["native_schedule_status"], "STALE")
+            self.assertEqual(freshness["scheduler"]["fallback_dispatch_status"], "FRESH")
             self.assertEqual(freshness["runtime_worker"]["status"], "NOT_REQUIRED")
             quality = json.loads((Path(tmp) / "quality.json").read_text(encoding="utf-8"))
             self.assertEqual(quality["provider_budgets"]["OpenDota"]["requests_month"], 12)

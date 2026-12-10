@@ -52,9 +52,36 @@ def _finalized_scheduler_fields(scheduler, timestamp, environ):
         "last_successful_run_event": event,
         "last_successful_trigger_event": event,
         "last_successful_trigger_action": action,
+        "effective_cadence_source": event,
         "age_seconds": 0,
         "estimated_missed_intervals": 0,
     })
+    if event == "schedule":
+        result.update({
+            "native_schedule_status": "FRESH",
+            "native_schedule_reason_code": "CURRENT_RUN_COMPLETED_SUCCESSFULLY",
+            "native_schedule_age_seconds": 0,
+            "last_successful_schedule_run_at_utc": completed_at_utc,
+            "last_successful_schedule_run_id": run_id,
+            "latest_schedule_run_id": run_id,
+            "latest_schedule_run_number": run_number,
+            "latest_schedule_run_status": "completed",
+            "latest_schedule_run_conclusion": "success",
+            "latest_schedule_run_completed_at": completed_at_utc,
+        })
+    elif event == "repository_dispatch" and action == FALLBACK_DISPATCH_EVENT:
+        result.update({
+            "fallback_dispatch_status": "FRESH",
+            "fallback_dispatch_reason_code": "CURRENT_RUN_COMPLETED_SUCCESSFULLY",
+            "fallback_dispatch_age_seconds": 0,
+            "last_successful_fallback_run_at_utc": completed_at_utc,
+            "last_successful_fallback_run_id": run_id,
+            "latest_fallback_run_id": run_id,
+            "latest_fallback_run_number": run_number,
+            "latest_fallback_run_status": "completed",
+            "latest_fallback_run_conclusion": "success",
+            "latest_fallback_run_completed_at": completed_at_utc,
+        })
     return result
 
 

@@ -19,7 +19,7 @@ from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_targ
 from .providers.quota import quota_report
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
-from .scheduler_health import build_scheduler_health
+from .scheduler_health import FALLBACK_DISPATCH_EVENT, build_scheduler_health
 from .scheduler_remote import fetch_authoritative_scheduler_health
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
@@ -30,18 +30,62 @@ from .source_freshness import enrich_source_health
 
 
 def _build_runtime_scheduler_health(store, captured_at, environ=None):
-    """Use local restored state for schedule runs; remote Actions history for other runtimes."""
+    """Combine the local run identity with authoritative native/fallback Actions history."""
     env = os.environ if environ is None else environ
     event = str(env.get("GITHUB_EVENT_NAME") or "").strip().lower()
     action = str(env.get("GITHUB_EVENT_ACTION") or "").strip()
-    if event == "schedule" or (
-        event == "repository_dispatch" and action == "dota2-schedule-fallback"
-    ):
-        return build_scheduler_health(store, captured_at, environ=env)
-    return fetch_authoritative_scheduler_health(
-        now=captured_at,
-        environ=env,
+    local = build_scheduler_health(store, captured_at, environ=env)
+    is_cadence_run = event == "schedule" or (
+        event == "repository_dispatch" and action == FALLBACK_DISPATCH_EVENT
     )
+
+    # GitHub Actions always supplies GITHUB_TOKEN in the production collector.
+    # Avoid network calls in local/dev runs without credentials; keep effective
+    # cadence from restored SQLite and mark the separate trigger diagnostics UNKNOWN.
+    if is_cadence_run and not (
+        str(env.get("DOTA2_SCHEDULER_GITHUB_TOKEN") or env.get("GITHUB_TOKEN") or "").strip()
+    ):
+        local.update({
+            "native_schedule_status": "UNKNOWN",
+            "fallback_dispatch_status": "UNKNOWN",
+            "remote_lookup_status": "SKIPPED_NO_TOKEN",
+            "scheduler_diagnostics_source": "LOCAL_ENCRYPTED_RUNTIME_STATE",
+        })
+        return local
+
+    remote = fetch_authoritative_scheduler_health(now=captured_at, environ=env)
+    if remote.get("remote_lookup_status") in {"OK", "CACHED"}:
+        # Remote history provides separate native cron/fallback health. Current
+        # run metadata still comes from this exact runner invocation.
+        for key in (
+            "observed_trigger", "observed_trigger_action",
+            "current_run_is_schedule", "current_run_is_fallback",
+            "current_run_id", "current_run_number",
+            "expected_interval_seconds", "grace_intervals", "stale_after_seconds",
+        ):
+            if key in local:
+                remote[key] = local[key]
+        remote["last_successful_trigger_event"] = remote.get("last_successful_run_event")
+        remote["last_successful_trigger_action"] = (
+            FALLBACK_DISPATCH_EVENT
+            if remote.get("last_successful_run_event") == "repository_dispatch"
+            else None
+        )
+        remote["scheduler_diagnostics_source"] = "GITHUB_ACTIONS_WORKFLOW_RUNS"
+        return remote
+
+    # If GitHub's history API is unavailable, retain the last successful
+    # encrypted-state heartbeat for effective cadence, but fail closed for the
+    # native-vs-fallback split rather than fabricating either status.
+    local.update({
+        "native_schedule_status": remote.get("native_schedule_status", "UNKNOWN"),
+        "fallback_dispatch_status": remote.get("fallback_dispatch_status", "UNKNOWN"),
+        "remote_lookup_status": remote.get("remote_lookup_status", "ERROR"),
+        "remote_error_type": remote.get("remote_error_type"),
+        "scheduler_diagnostics_source": "LOCAL_ENCRYPTED_RUNTIME_STATE_FALLBACK",
+    })
+    return local
+
 
 
 
