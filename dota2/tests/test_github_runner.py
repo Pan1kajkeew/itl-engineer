@@ -195,7 +195,6 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
             artifact_path.parent.mkdir(parents=True, exist_ok=True)
             artifact_path.write_bytes(Fernet(key).encrypt(buffer.getvalue()))
 
-            output = io.StringIO()
             with patch.multiple(
                 github_runner,
                 STATE_KEY=key.decode("ascii"),
@@ -333,6 +332,7 @@ class RuntimeStateSaveTests(unittest.TestCase):
             latest_path.write_text('{"snapshot_id":"snapshot-test"}', encoding="utf-8")
             artifact_path = root / "runtime-state.enc"
             key = Fernet.generate_key()
+            output = io.StringIO()
 
             with patch.multiple(
                 github_runner,
