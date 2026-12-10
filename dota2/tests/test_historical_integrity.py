@@ -142,7 +142,7 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         self.assertNotEqual(first, second)
 
     def test_sqlite_integrity_failure_is_reported(self):
-        (self.root / "broken.sqlite").write_bytes(b"not a database")
+        (self.root / "broken.sqlite3").write_bytes(b"not a database")
         entry = integrity.build_manifest(self.root)["files"][0]
         self.assertEqual(entry["file_type"], "sqlite")
         self.assertEqual(entry["sqlite"]["parsing_status"], "failed")
