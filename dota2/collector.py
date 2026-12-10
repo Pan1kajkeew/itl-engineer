@@ -290,7 +290,7 @@ class SnapshotCollector:
         if rotating_teams:
             self.store.set_state("top150_detail_cursor", next_rotation_cursor)
         detail_priority_teams = [*fixture_priority, *rotating_teams]
-        already_enriched_match_ids = self.store.successful_opendota_match_detail_ids()
+        already_enriched_match_ids = self.store.opendota_match_detail_excluded_ids(captured)
         detail_payloads = (
             fetch_recent_target_details(
                 history,
@@ -307,15 +307,32 @@ class SnapshotCollector:
             match = record.get("match") if isinstance(record, dict) else None
             requested_id = str((record or {}).get("requested_match_id") or "").strip()
             returned_id = str((match or {}).get("match_id") or "").strip()
-            if record.get("status") != "OK" or not requested_id or returned_id != requested_id:
+            if not requested_id:
                 continue
-            fetched_at = ((record.get("meta") or {}).get("fetched_at_utc") or captured)
-            payload_hash = hashlib.sha256(
-                json.dumps(match, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-            ).hexdigest()
-            self.store.mark_opendota_match_detail_fetched(
-                requested_id, fetched_at, payload_hash
-            )
+            meta = record.get("meta") if isinstance(record.get("meta"), dict) else {}
+            fetched_at = meta.get("fetched_at_utc") or captured
+            if record.get("status") == "OK" and returned_id == requested_id:
+                payload_hash = hashlib.sha256(
+                    json.dumps(match, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                ).hexdigest()
+                self.store.mark_opendota_match_detail_fetched(
+                    requested_id, fetched_at, payload_hash
+                )
+            else:
+                # A throttled or transiently unavailable ID must not be retried
+                # on every five-minute cycle. Honor Retry-After when supplied.
+                http_status = int(meta.get("http_status") or 0)
+                if http_status == 429:
+                    delay_seconds = max(30, min(3600, int(meta.get("retry_after_seconds") or 300)))
+                elif http_status in {408, 425, 500, 502, 503, 504}:
+                    delay_seconds = 300
+                else:
+                    delay_seconds = 21600
+                attempted_dt = datetime.fromisoformat(str(fetched_at).replace("Z", "+00:00"))
+                retry_after = (attempted_dt + __import__("datetime").timedelta(seconds=delay_seconds)).isoformat()
+                self.store.mark_opendota_match_detail_failed(
+                    requested_id, fetched_at, retry_after
+                )
         try:
             series_calibration_report = update_series_model_from_history(
                 os.getenv("DATA_DIR", "data/runtime"),
