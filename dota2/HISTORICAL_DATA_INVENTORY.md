@@ -107,6 +107,7 @@ Other runtime files and directories must be discovered from an actual runtime-ro
 6. No Historical Integrity Manifest is currently part of the checkpoint contract.
 7. No production byte-level or logical before/after restore comparison has been established by this source audit.
 8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
+8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
 
 ## Confirmed identity and time fields for manifest logic
 
