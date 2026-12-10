@@ -190,6 +190,57 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertEqual(destinations["latest.json"].read_bytes(), payloads["latest.json"])
             self.assertFalse(journal.exists())
 
+    def test_file_only_restore_commits_without_touching_sqlite_database(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            history = root / "history.json.gz"
+            model = root / "model.json"
+            journal = root / "historical.restore-journal.json"
+            history.write_bytes(b"old-history")
+            model.write_bytes(b"old-model")
+            payloads = {"history.json.gz": b"new-history", "model.json": b"new-model"}
+            destinations = {"history.json.gz": history, "model.json": model}
+
+            restore_journal.atomic_restore_files(
+                payloads, destinations, database_name=None, journal_path=journal
+            )
+
+            self.assertEqual(history.read_bytes(), b"new-history")
+            self.assertEqual(model.read_bytes(), b"new-model")
+            self.assertFalse(journal.exists())
+            self.assertFalse((root / "dota2.sqlite3").exists())
+
+    def test_file_only_restore_crash_rolls_back_all_artifacts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            history = root / "history.json.gz"
+            model = root / "model.json"
+            journal = root / "historical.restore-journal.json"
+            history.write_bytes(b"old-history")
+            model.write_bytes(b"old-model")
+            payloads = {"history.json.gz": b"new-history", "model.json": b"new-model"}
+            destinations = {"history.json.gz": history, "model.json": model}
+            real_replace = restore_journal.os.replace
+
+            def crash_after_history(source, target):
+                result = real_replace(source, target)
+                if Path(target) == history:
+                    raise SystemExit("simulated calibration restore interruption")
+                return result
+
+            with patch.object(restore_journal.os, "replace", side_effect=crash_after_history):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(
+                        payloads, destinations, database_name=None, journal_path=journal
+                    )
+
+            self.assertEqual(
+                restore_journal.recover_pending_restore(journal),
+                "ROLLED_BACK_INTERRUPTED_RESTORE",
+            )
+            self.assertEqual(history.read_bytes(), b"old-history")
+            self.assertEqual(model.read_bytes(), b"old-model")
+
     def test_corrupt_journal_fails_closed_and_preserves_runtime_files(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
