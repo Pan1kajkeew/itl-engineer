@@ -27,7 +27,7 @@ class SQLiteConnectionPolicyTests(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
             self.assertEqual(db.execute("PRAGMA busy_timeout").fetchone()[0], 12345)
             self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
-            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 1)  # NORMAL
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)  # FULL
         finally:
             db.close()
 
