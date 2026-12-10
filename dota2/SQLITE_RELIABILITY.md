@@ -60,13 +60,13 @@ The schema migration currently creates five application tables. The backup
 validator now enumerates every non-internal SQLite table and emits its row
 count plus safe state-key presence flags; it never emits state values.
 
-| Table | Role | Retention behavior in current code |
-|---|---|---|
-| `state` | Telegram offset, scheduler/runtime key-value state | Not deleted by `prune_history` |
-| `snapshots` | Snapshot ID, capture timestamp, file path and JSON payload | Rolling limit; default 288, minimum 24 |
-| `sent_events` | Telegram event idempotency ledger | Default 90 days; configured minimum 7 days |
-| `map_forecast_observations` | Timestamped map forecast observations | Default 90 days; configured minimum 7 days |
-| `telegram_users` | Telegram identity, role and approval status | Not deleted by `prune_history` |
+| Table | Primary key | Time fields | Foreign keys | Retention behavior |
+|---|---|---|---|---|
+| `state` | `key` | None; values are key/value state | None declared | Not deleted by `prune_history` |
+| `snapshots` | `snapshot_id` | `captured_at_utc` | None declared | Rolling limit; default 288, minimum 24 |
+| `sent_events` | `event_key` | `sent_at_utc` | None declared | Default 90 days; configured minimum 7 days |
+| `map_forecast_observations` | `(map_id, captured_at_utc)` | `captured_at_utc` | None declared | Default 90 days; configured minimum 7 days |
+| `telegram_users` | `telegram_user_id` | `created_at_utc`, `updated_at_utc` | None declared | Not deleted by `prune_history` |
 
 The current relational schema does not define dedicated `matches`,
 `series`, `teams`, `players`, `rosters`, `drafts`, or
