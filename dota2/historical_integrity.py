@@ -385,7 +385,9 @@ def _classify_file(path: Path, raw: bytes) -> str:
         return "sqlite_wal"
     if path.name.endswith("-shm"):
         return "sqlite_shm"
-    if path.suffix.lower() in {".csv", ".parquet", ".db", ".sqlite", ".sqlite3"}:
+    if path.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+        return "sqlite"
+    if path.suffix.lower() in {".csv", ".parquet"}:
         return path.suffix.lower().lstrip(".")
     return "unknown"
 
