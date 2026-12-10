@@ -81,7 +81,6 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
 
     def test_gzip_compression_metadata_does_not_break_logical_equivalence(self):
         import io
-        import zipfile
         payload = b'{"matches":[{"match_id":"1"}]}'
         path = self.root / "same.json.gz"
         def compressed(mtime):
