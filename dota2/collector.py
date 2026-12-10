@@ -329,6 +329,8 @@ class SnapshotCollector:
                 http_status = int(meta.get("http_status") or 0)
                 if http_status == 429:
                     delay_seconds = max(30, min(3600, int(meta.get("retry_after_seconds") or 300)))
+                elif http_status == 521:
+                    delay_seconds = max(30, min(3600, int(meta.get("retry_after_seconds") or 120)))
                 elif http_status in {408, 425, 500, 502, 503, 504}:
                     delay_seconds = 300
                 else:
