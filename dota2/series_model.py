@@ -1139,7 +1139,7 @@ def _is_retryable_detail_meta(response_meta):
         status = int(meta.get("http_status") or 0)
     except (TypeError, ValueError):
         status = 0
-    if status in {408, 425, 429, 500, 502, 503, 504}:
+    if status in {408, 425, 429, 500, 502, 503, 504, 521}:
         return True
     error = str(meta.get("error") or "")
     return any(
@@ -1163,7 +1163,7 @@ def _retry_after_utc(attempt_count, now_dt, response_meta=None, retryable=False)
     except (TypeError, ValueError):
         http_status = 0
 
-    if http_status == 429:
+    if http_status in {429, 521}:
         try:
             provider_delay = float(meta.get("retry_after_seconds"))
         except (TypeError, ValueError):
