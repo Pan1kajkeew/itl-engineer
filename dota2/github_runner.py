@@ -231,6 +231,44 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
     finally:
         db.close()
 
+def _latest_snapshot_metrics(path: Path | None = None) -> dict:
+    """Summarize snapshot-level counts without logging player or user payloads."""
+    source = path or LATEST_PATH
+    if not source.is_file():
+        return {"status": "UNKNOWN"}
+    try:
+        snapshot = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {"status": "INVALID"}
+    if not isinstance(snapshot, dict):
+        return {"status": "INVALID"}
+
+    def count(name):
+        value = snapshot.get(name)
+        return len(value) if isinstance(value, list) else None
+
+    quality = snapshot.get("data_quality") or {}
+    series_model = snapshot.get("series_calibration_model") or {}
+    series_samples = series_model.get("sample_counts") or {}
+    return {
+        "status": "OK",
+        "snapshot_id": snapshot.get("snapshot_id"),
+        "captured_at_utc": snapshot.get("captured_at_utc"),
+        "map_records": count("map_records"),
+        "post_match_details": count("post_match_details"),
+        "series_fixtures": count("series_fixtures"),
+        "live_games": count("live_games"),
+        "map_probability_forecasts": count("map_probability_forecasts"),
+        "tracked_teams": count("target_teams"),
+        "top150_teams": count("top_150_teams"),
+        "historical_top10_teams": count("historical_top10_teams"),
+        "tracked_history_maps": quality.get("tracked_history_maps"),
+        "series_model_samples": series_samples.get("total"),
+        "series_model_status": series_model.get("status"),
+        "series_numeric_probabilities_allowed": series_model.get("numeric_probabilities_allowed"),
+    }
+
+
 def _restore_journal_path() -> Path:
     return DB_PATH.with_name(DB_PATH.name + ".restore-journal.json")
 
@@ -377,6 +415,8 @@ def restore_runtime_state() -> bool:
         "sqlite_table_counts": sqlite_metrics["table_counts"],
         "sqlite_state_key_count": sqlite_metrics["state_key_count"],
         "sqlite_state_key_presence": sqlite_metrics["state_key_presence"],
+        "sqlite_foreign_key_violations": sqlite_metrics["foreign_key_violations"],
+        "latest_snapshot_metrics": _latest_snapshot_metrics(),
         "artifact_id": selected_artifact.get("id"),
         "encrypted_bytes": len(archive_bytes),
         "restored_members": sorted(restored_files),
@@ -776,6 +816,8 @@ def save_runtime_state() -> Path:
         "sqlite_table_counts": sqlite_metrics["table_counts"] if sqlite_metrics else {},
         "sqlite_state_key_count": sqlite_metrics["state_key_count"] if sqlite_metrics else 0,
         "sqlite_state_key_presence": sqlite_metrics["state_key_presence"] if sqlite_metrics else {},
+        "sqlite_foreign_key_violations": sqlite_metrics["foreign_key_violations"] if sqlite_metrics else None,
+        "latest_snapshot_metrics": _latest_snapshot_metrics(),
         "sqlite_checkpoint": backup_metrics,
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),

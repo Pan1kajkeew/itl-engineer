@@ -302,6 +302,40 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
 
 
 
+class LatestSnapshotMetricsTests(unittest.TestCase):
+    def test_missing_or_invalid_snapshot_reports_non_success_status(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "missing.json"
+            with patch.object(github_runner, "LATEST_PATH", missing):
+                self.assertEqual(github_runner._latest_snapshot_metrics()["status"], "UNKNOWN")
+            missing.write_text("not-json", encoding="utf-8")
+            with patch.object(github_runner, "LATEST_PATH", missing):
+                self.assertEqual(github_runner._latest_snapshot_metrics()["status"], "INVALID")
+
+    def test_snapshot_metrics_are_counts_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            latest = Path(folder) / "latest.json"
+            latest.write_text(json.dumps({
+                "snapshot_id": "metrics-test",
+                "map_records": [{"player_name": "must-not-be-emitted"}],
+                "post_match_details": [],
+                "series_fixtures": [{}],
+                "data_quality": {"tracked_history_maps": 7},
+                "series_calibration_model": {
+                    "status": "COLLECTING",
+                    "numeric_probabilities_allowed": False,
+                    "sample_counts": {"total": 19},
+                },
+            }), encoding="utf-8")
+            with patch.object(github_runner, "LATEST_PATH", latest):
+                metrics = github_runner._latest_snapshot_metrics()
+            self.assertEqual(metrics["map_records"], 1)
+            self.assertEqual(metrics["series_fixtures"], 1)
+            self.assertEqual(metrics["tracked_history_maps"], 7)
+            self.assertEqual(metrics["series_model_samples"], 19)
+            self.assertNotIn("must-not-be-emitted", json.dumps(metrics))
+
+
 class RuntimeStateRoundTripTests(unittest.TestCase):
     def test_backup_encrypt_local_restore_preserves_critical_sqlite_rows(self):
         import sqlite3
@@ -316,7 +350,24 @@ class RuntimeStateRoundTripTests(unittest.TestCase):
             artifact_path = root / "runtime-state.enc"
             fixtures_path.write_text('{"fixtures":[]}', encoding="utf-8")
             latest_path.parent.mkdir(parents=True)
-            latest_path.write_text('{"snapshot_id":"round-trip"}', encoding="utf-8")
+            latest_path.write_text(json.dumps({
+                "snapshot_id": "round-trip",
+                "captured_at_utc": "2026-12-10T12:00:00Z",
+                "map_records": [{}, {}],
+                "post_match_details": [{}],
+                "series_fixtures": [{}],
+                "live_games": [],
+                "map_probability_forecasts": [{}],
+                "target_teams": [{}],
+                "top_150_teams": [{}, {}],
+                "historical_top10_teams": [{}],
+                "data_quality": {"tracked_history_maps": 2},
+                "series_calibration_model": {
+                    "status": "COLLECTING",
+                    "numeric_probabilities_allowed": False,
+                    "sample_counts": {"total": 12},
+                },
+            }), encoding="utf-8")
             key = Fernet.generate_key()
 
             with sqlite3.connect(db_path) as db:
@@ -356,6 +407,13 @@ class RuntimeStateRoundTripTests(unittest.TestCase):
                     if call.args and call.args[0] == "RUNTIME STATE SAVE METRICS:"
                 )
                 save_metrics = json.loads(metrics_line)
+                self.assertEqual(save_metrics["sqlite_foreign_key_violations"], 0)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["status"], "OK")
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["snapshot_id"], "round-trip")
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["map_records"], 2)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["post_match_details"], 1)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["series_fixtures"], 1)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["series_model_samples"], 12)
                 self.assertEqual(
                     save_metrics["backup_completeness"],
                     "PARTIAL_OPTIONAL_ARTIFACTS_MISSING",
