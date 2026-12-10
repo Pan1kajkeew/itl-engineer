@@ -187,6 +187,7 @@ class OpenDotaQuotaTests(unittest.TestCase):
             shutil.rmtree(restored_dir)
 
     def test_corrupt_status_value_does_not_break_usage_report(self):
+        authorize_request("https://api.opendota.com/api/live")
         db_path = Path(self.temp.name) / "dota2.sqlite3"
         db = sqlite3.connect(db_path)
         db.execute(
