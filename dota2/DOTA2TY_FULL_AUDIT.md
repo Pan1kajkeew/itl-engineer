@@ -189,7 +189,7 @@ Draft PR #103 adds:
 - A shared exclusion helper that also reads successful IDs and active backoff from the series-model observation archive, preventing the main selector and series backfill from independently re-fetching the same map.
 - Regression tests for rotation, persistence, duplicate success, backoff expiry and shared series/main-selector state.
 
-The first PR #103 version passed CI runs #915 and #916 (281 tests, compile, Dashboard JavaScript validation and Docker build). The shared-series-state addition is newer and is awaiting its own CI run (#926 at the time of this update). PR remains unmerged; production effect is not yet verified.
+The first PR #103 version passed CI runs #915 and #916 (281 tests, compile, Dashboard JavaScript validation and Docker build). The shared-series-state addition subsequently passed CI runs #926 and #927: 282 unit tests, Python compilation, Dashboard JavaScript validation and Docker build. PR remains unmerged; production effect is not yet verified.
 
 ### Additional telemetry gap
 
@@ -236,7 +236,7 @@ No PR was merged by this audit.
 | Previous-checkpoint fallback tests | IMPLEMENTED / MERGED | PR #100 |
 | Checkpoint overhead optimization | IMPLEMENTED / MERGED | PR #101 |
 | Cross-runner production restore across multiple consecutive cycles | NOT VERIFIED | Requires production runtime evidence |
-| OpenDota detail deduplication | IMPLEMENTED / CI pending on latest head | PR #103 open; earlier revision passed CI, shared series-state integration awaits run #926 |
+| OpenDota detail deduplication | IMPLEMENTED / CI VERIFIED | PR #103 open; latest head passed runs #926 and #927 (282 tests) |
 | Central monthly OpenDota quota manager | NOT IMPLEMENTED | No persistent global usage budget |
 | Top-10 holdout diagnostics | VERIFIED | Snapshot evidence |
 | Ten independent team models | NOT IMPLEMENTED | Shared global map model |
