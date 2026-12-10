@@ -464,29 +464,83 @@ def restore_local_runtime_state_artifact() -> bool:
     return True
 
 
+def _sqlite_checkpoint_backup(source: Path, destination: Path) -> dict:
+    """Checkpoint and create a transactionally consistent standalone SQLite backup."""
+    import sqlite3
+
+    source_db = sqlite3.connect(source, timeout=30)
+    destination_db = None
+    try:
+        source_db.execute("PRAGMA busy_timeout=30000")
+        checkpoint_row = source_db.execute("PRAGMA wal_checkpoint(FULL)").fetchone()
+        if not checkpoint_row or len(checkpoint_row) != 3:
+            raise RuntimeError("SQLite WAL checkpoint returned no valid status tuple")
+        busy, log_frames, checkpointed_frames = (int(value) for value in checkpoint_row)
+        if busy != 0:
+            raise RuntimeError(
+                f"SQLite WAL checkpoint remained busy (busy={busy}, "
+                f"log={log_frames}, checkpointed={checkpointed_frames})"
+            )
+        if log_frames >= 0 and checkpointed_frames < log_frames:
+            raise RuntimeError(
+                "SQLite WAL checkpoint was incomplete "
+                f"(log={log_frames}, checkpointed={checkpointed_frames})"
+            )
+
+        try:
+            destination.unlink()
+        except FileNotFoundError:
+            pass
+        destination_db = sqlite3.connect(destination, timeout=30)
+        source_db.backup(destination_db, pages=2048, sleep=0.05)
+        integrity_row = destination_db.execute("PRAGMA integrity_check").fetchone()
+        integrity = integrity_row[0] if integrity_row else "no_result"
+        if integrity != "ok":
+            raise RuntimeError(f"SQLite backup integrity_check failed: {integrity}")
+        foreign_key_violations = destination_db.execute(
+            "PRAGMA foreign_key_check"
+        ).fetchall()
+        if foreign_key_violations:
+            raise RuntimeError(
+                "SQLite backup contains foreign-key violations: "
+                f"{len(foreign_key_violations)}"
+            )
+        return {
+            "checkpoint_busy": busy,
+            "wal_log_frames": log_frames,
+            "wal_checkpointed_frames": checkpointed_frames,
+            "integrity": integrity,
+            "foreign_key_violations": len(foreign_key_violations),
+            "backup_bytes": destination.stat().st_size,
+        }
+    finally:
+        if destination_db is not None:
+            destination_db.close()
+        source_db.close()
+
+
 def save_runtime_state() -> Path:
     """Encrypt PII-bearing SQLite state before it is uploaded as a public-repo artifact."""
     save_started = time.perf_counter()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
 
-    if DB_PATH.exists():
-        # Flush SQLite's WAL before reading the database file.
-        import sqlite3
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("PRAGMA wal_checkpoint(FULL)")
-            db.commit()
-
     sqlite_metrics = None
+    backup_metrics = None
+    backup_path = None
     if DB_PATH.is_file():
-        sqlite_metrics = _validate_sqlite_database(DB_PATH.read_bytes(), "checkpoint save")
+        backup_path = DB_PATH.with_name(DB_PATH.name + ".checkpoint.tmp")
+        backup_metrics = _sqlite_checkpoint_backup(DB_PATH, backup_path)
+        sqlite_metrics = _validate_sqlite_database(
+            backup_path.read_bytes(), "checkpoint backup"
+        )
 
     # Gzip history files are already compressed: deflating them again wastes
-    # CPU without meaningful size savings. Use fast DEFLATE for SQLite/JSON
-    # and ZIP_STORED for .gz members. Keep the encrypted outer artifact opaque.
+    # CPU without meaningful size savings. The SQLite member is a Backup-API
+    # snapshot, never a raw copy of the live database/WAL pair.
     buffer = io.BytesIO()
     member_sources = (
-        (DB_PATH, "dota2.sqlite3"),
+        (backup_path if backup_path is not None else DB_PATH, "dota2.sqlite3"),
         (FIXTURES_PATH, "fixtures.json"),
         (LATEST_PATH, "latest.json"),
         (HISTORY_PATH, HISTORY_FILENAME),
@@ -518,6 +572,12 @@ def save_runtime_state() -> Path:
                 compresslevel=1 if compression == zipfile.ZIP_DEFLATED else None,
             )
             available.add(archive_name)
+
+    if backup_path is not None:
+        try:
+            backup_path.unlink()
+        except FileNotFoundError:
+            pass
 
     archive_bytes = buffer.getvalue()
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
@@ -554,7 +614,8 @@ def save_runtime_state() -> Path:
             pass
         raise
 
-    # Never leave the plaintext SQLite database in the workspace or artifact.
+    # The runner is stateless between invocations. Remove the plaintext DB and
+    # any sidecars only after the encrypted, validated backup has been written.
     for suffix in ("", "-wal", "-shm"):
         candidate = Path(str(DB_PATH) + suffix)
         try:
@@ -567,15 +628,15 @@ def save_runtime_state() -> Path:
         "sqlite_integrity": sqlite_metrics["integrity"] if sqlite_metrics else "missing",
         "sqlite_state_rows": sqlite_metrics["state_rows"] if sqlite_metrics else 0,
         "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"] if sqlite_metrics else 0,
+        "sqlite_checkpoint": backup_metrics,
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),
         "members": sorted(available),
         "member_metrics": member_metrics,
-        "compression_profile": "deflate_level_1_with_precompressed_gzip_stored",
+        "compression_profile": "sqlite_backup_api_plus_deflate_level_1_with_precompressed_gzip_stored",
         "duration_ms": round((time.perf_counter() - save_started) * 1000, 1),
     }, ensure_ascii=False))
     return STATE_ARTIFACT_PATH
-
 
 def _recipients():
     try:
