@@ -188,6 +188,7 @@ def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
     backups = {}
     sidecar_backups = {}
     installed = []
+    rollback_failed = False
     database_target = destinations["dota2.sqlite3"]
     try:
         for name, payload in restored_files.items():
@@ -237,13 +238,18 @@ def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
                 else:
                     target.unlink(missing_ok=True)
             except OSError:
-                pass
+                rollback_failed = True
         for sidecar, backup in sidecar_backups.items():
             try:
                 if backup.exists():
                     os.replace(backup, sidecar)
             except OSError:
-                pass
+                rollback_failed = True
+        # If rollback itself failed, retain the remaining backups for manual
+        # recovery instead of deleting the only surviving copy of old state.
+        if not rollback_failed:
+            for backup in list(backups.values()) + list(sidecar_backups.values()):
+                backup.unlink(missing_ok=True)
         raise
     finally:
         for temporary in staged.values():
