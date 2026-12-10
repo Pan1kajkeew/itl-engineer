@@ -13,7 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .checkpoints import due_game_checkpoints, pre_match_checkpoint
 from .collector import SnapshotCollector
@@ -101,10 +103,15 @@ def _runtime_state_key_bytes() -> bytes:
     encoded = STATE_KEY.encode("ascii")
     # Keep Fernet validation so existing secrets remain valid and legacy artifacts decrypt.
     Fernet(encoded)
-    key = base64.urlsafe_b64decode(encoded)
-    if len(key) != 32:
+    raw_key = base64.urlsafe_b64decode(encoded)
+    if len(raw_key) != 32:
         raise RuntimeError("DOTA2_STATE_KEY must decode to exactly 32 bytes")
-    return key
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=RUNTIME_STATE_MAGIC,
+        info=b"dota2ty-runtime-state-aesgcm-v2",
+    ).derive(raw_key)
 
 
 def _encrypt_runtime_state(payload: bytes) -> bytes:
