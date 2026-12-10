@@ -42,6 +42,7 @@ class SQLiteConnectionPolicyTests(unittest.TestCase):
         with connect_sqlite(self.path) as db:
             db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("INSERT INTO state VALUES ('telegram_update_offset', '812')")
+            db.commit()  # Migration starts its own BEGIN IMMEDIATE transaction.
             self.assertEqual(migrate_schema(db), 1)
             self.assertEqual(migrate_schema(db), 1)
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
