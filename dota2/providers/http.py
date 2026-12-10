@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import socket
 import time
@@ -61,7 +62,7 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
     max_retries = 0
     if is_opendota:
         try:
-            max_retries = max(0, min(5, int(__import__("os").getenv("OPENDOTA_MAX_RETRIES", "3"))))
+            max_retries = max(0, min(5, int(os.getenv("OPENDOTA_MAX_RETRIES", "3"))))
         except (TypeError, ValueError):
             max_retries = 3
 
