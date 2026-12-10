@@ -1,9 +1,9 @@
 # Dota2ty Historical Data Inventory
 
-Status: source-code inventory for PR #108 working branch; production contents and counts are NOT VERIFIED.
+Status: source-code inventory for integration staging branch; production contents and counts are NOT VERIFIED.
 Audit date: 2026-12-10
-Branch: fix/dota2ty-p0-06-sqlite-reliability-20261210
-Reference head: adcdab4ac99071bc2f6c4a787eabf1b8926648a7
+Branch: integration/dota2ty-mainline-20261210
+Reference head: source inventory refreshed on the integration branch; exact final HEAD is recorded in DOTA2TY_P0_ACCEPTANCE.md
 
 ## Scope and evidence boundary
 
@@ -25,7 +25,7 @@ This inventory is derived from the checked-out source paths and writers/readers 
 | `calibration/series_model.json` | `series_model.py` | Derived series model | No | Optional member |
 | `calibration/series_report.json` | `series_model.py` | Derived series report | No | Optional member |
 
-Optional members are silently omitted when the source path does not exist. The current checkpoint contract therefore does not prove that every expected optional historical/model artifact was present at save time. A manifest and explicit presence policy are needed.
+Optional members are omitted when their source path does not exist, but the integrated checkpoint now reports the full expected optional-member set, omissions, and an explicit `COMPLETE` or `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status. This is diagnostic completeness, not proof that optional history is complete or that a historical manifest is embedded in the checkpoint.
 
 The encrypted member is written as `data/runtime-state.enc`. New writes use the authenticated AES-256-GCM v2 envelope; the reader retains legacy Fernet compatibility. The inner ZIP stores already compressed `.gz` members without another DEFLATE pass. The outer GitHub Actions artifact wraps the encrypted file.
 
@@ -63,11 +63,11 @@ The encrypted member is written as `data/runtime-state.enc`. New writes use the 
 
 ### Separate historical calibration artifact path
 
-`github_runner.py::_restore_historical_calibration_artifact` can refresh the map history, model, and report from a separate Actions artifact. The inspected implementation reads the three members and writes them sequentially using `Path.write_bytes`; it does not route this refresh through `atomic_restore_files`. The inspected path also does not call `ZipFile.testzip()` before consuming the archive. This is a confirmed restore-path gap. Do not treat the journal's guarantees as covering this separate refresh path.
+`github_runner.py::_restore_historical_calibration_artifact` refreshes map history, model, and report from a separate Actions artifact. In the integration branch the archive receives a full `ZipFile.testzip()` CRC pass, each required member must match exactly once, the history GZIP/JSON and model/report JSON are parsed before staging, and the three files are installed via a dedicated file-only `atomic_restore_files(..., database_name=None)` transaction. Its journal is recovered before local calibration metadata is read. The calibration-only journal does not touch the canonical SQLite database or its WAL/SHM sidecars.
 
-## SQLite inventory (PR #108 schema only)
+## SQLite inventory (integration staging schema)
 
-Schema version is read from `PRAGMA user_version`; current migration version is 1. The source defines these five application tables:
+Schema version is read from `PRAGMA user_version`; current migration version is 2. Version 1 creates the original five application tables; version 2 adds the OpenDota match-detail retry/deduplication ledger. The source defines these six application tables:
 
 | Table | Primary key | Time fields | Notes |
 |---|---|---|---|
@@ -76,8 +76,9 @@ Schema version is read from `PRAGMA user_version`; current migration version is 
 | `sent_events` | `event_key` | `sent_at_utc` | Exactly-once delivery ledger; default retention 90 days |
 | `map_forecast_observations` | `(map_id, captured_at_utc)` | `captured_at_utc` | Forecast JSON is stored in `forecast_json`; default retention 90 days |
 | `telegram_users` | `telegram_user_id` | `created_at_utc`, `updated_at_utc` | User records; not deleted by `prune_history` |
+| `opendota_match_details` | `match_id` | `fetched_at_utc`, `retry_after_utc` | Successful exact-ID detail deduplication and failed-attempt retry/backoff state; not currently pruned |
 
-The schema currently declares no foreign keys for these five tables. A manifest must still execute `PRAGMA foreign_key_check` and report its result. Do not infer the existence of dedicated matches, series, teams, players, rosters, drafts, or predictions tables. PR #103's provider request and match-detail deduplication ledgers are not included in this PR #108 schema.
+The schema currently declares no foreign keys for these six tables. A manifest must still execute `PRAGMA foreign_key_check` and report its result. Do not infer the existence of dedicated matches, series, teams, players, rosters, drafts, or predictions tables. Provider request budgeting is exposed by the collector's quota report; the persistent match-detail deduplication/backoff ledger is now included in the integration staging schema, not in the original PR #108 branch.
 
 ## Other runtime/output artifacts discovered in source
 
@@ -101,10 +102,11 @@ Other runtime files and directories must be discovered from an actual runtime-ro
 1. The canonical SQLite checkpoint is made through SQLite Backup API after a FULL WAL checkpoint, finalized in DELETE journal mode, and checked with `integrity_check` and `foreign_key_check`.
 2. The encrypted runtime ZIP includes the nine explicit candidate members above, but only three are mandatory. Optional omissions are not currently surfaced as a completeness failure.
 3. The restore path requires SQLite, fixtures, and latest snapshot; it restores any recognized optional member found in the ZIP.
-4. The primary runtime restore uses the durable restore journal; the separate historical calibration refresh bypasses that journal and lacks a full ZIP CRC pass.
+4. The primary runtime restore and separate historical calibration refresh both use durable restore journals; the calibration refresh has its own file-only journal and full ZIP CRC/payload validation.
 5. Timestamped output snapshots and the five output groups are not included as separate checkpoint members. SQLite may contain rolling snapshot payloads, but that does not prove parity for all output files.
 6. No Historical Integrity Manifest is currently part of the checkpoint contract.
 7. No production byte-level or logical before/after restore comparison has been established by this source audit.
+8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
 
 ## Confirmed identity and time fields for manifest logic
 
@@ -125,6 +127,6 @@ Do not count duplicates using arbitrary field combinations. When the expected ke
 2. Implement a versioned Historical Integrity Manifest with file hashes, decompressed hashes, ZIP/GZIP validation, SQLite schema and table row digests, record counts, confirmed-key duplicate checks, and UTC ranges.
 3. Add manifest verification and comparison commands; keep manifest output outside the scanned source root or explicitly exclude only the output file.
 4. Include a manifest in future checkpoints only after its generation and restore semantics are tested.
-5. Route the separate calibration artifact refresh through the same journaled transaction after adding CRC and logical validation tests.
+5. The separate calibration artifact refresh is routed through its own file-only journaled transaction with ZIP CRC and GZIP/JSON validation; regression tests cover interrupted rollback and malformed inputs.
 6. Classify output folders as primary, derived/reproducible, or ephemeral only after inspecting their writers, readers, and consumers.
 7. Run the manifest against an isolated, quiesced production snapshot; do not decrypt or mutate production state as part of this source-only stage.
