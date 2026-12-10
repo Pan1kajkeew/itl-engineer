@@ -241,9 +241,11 @@ class SQLiteCheckpointValidationTests(unittest.TestCase):
         db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
         db.execute("CREATE TABLE opendota_match_details (match_id TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE provider_request_ledger (request_id TEXT PRIMARY KEY)")
         db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
         db.execute("INSERT INTO sent_events VALUES ('event-1', '2026-12-10T00:00:00Z')")
         db.execute("INSERT INTO opendota_match_details VALUES ('123')")
+        db.execute("INSERT INTO provider_request_ledger VALUES ('request-1')")
         payload = db.serialize()
         db.close()
 
@@ -253,6 +255,7 @@ class SQLiteCheckpointValidationTests(unittest.TestCase):
         self.assertEqual(metrics["table_counts"]["state"], 1)
         self.assertEqual(metrics["table_counts"]["sent_events"], 1)
         self.assertEqual(metrics["table_counts"]["opendota_match_details"], 1)
+        self.assertEqual(metrics["table_counts"]["provider_request_ledger"], 1)
         self.assertTrue(metrics["state_key_presence"]["telegram_update_offset"])
         self.assertEqual(metrics["foreign_key_violations"], 0)
 
@@ -350,7 +353,22 @@ class RuntimeStateSaveTests(unittest.TestCase):
             fixtures_path.write_text('{"fixtures":[]}', encoding="utf-8")
             latest_path = root / "output" / "latest.json"
             latest_path.parent.mkdir(parents=True)
-            latest_path.write_text('{"snapshot_id":"snapshot-test"}', encoding="utf-8")
+            latest_path.write_text(json.dumps({
+                "snapshot_id": "snapshot-test",
+                "map_records": [{}, {}],
+                "post_match_details": [{}],
+                "series_fixtures": [{}, {}, {}],
+                "map_probability_forecasts": [{}],
+                "target_teams": [{}, {}],
+                "top_150_teams": [{}],
+                "historical_top10_teams": [{}],
+                "data_quality": {"tracked_history_maps": 2},
+                "series_calibration_model": {
+                    "status": "COLLECTING",
+                    "numeric_probabilities_allowed": False,
+                    "sample_counts": {"total": 12},
+                },
+            }), encoding="utf-8")
             artifact_path = root / "runtime-state.enc"
             key = Fernet.generate_key()
             output = io.StringIO()
@@ -382,6 +400,10 @@ class RuntimeStateSaveTests(unittest.TestCase):
             self.assertTrue(metrics["sqlite_state_key_presence"]["telegram_update_offset"])
             self.assertEqual(metrics["sqlite_foreign_key_violations"], 0)
             self.assertEqual(metrics["latest_snapshot_metrics"]["snapshot_id"], "snapshot-test")
+            self.assertEqual(metrics["latest_snapshot_metrics"]["map_records"], 2)
+            self.assertEqual(metrics["latest_snapshot_metrics"]["post_match_details"], 1)
+            self.assertEqual(metrics["latest_snapshot_metrics"]["series_fixtures"], 3)
+            self.assertEqual(metrics["latest_snapshot_metrics"]["series_model_samples"], 12)
             self.assertEqual(result, artifact_path)
             encrypted = artifact_path.read_bytes()
             with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
