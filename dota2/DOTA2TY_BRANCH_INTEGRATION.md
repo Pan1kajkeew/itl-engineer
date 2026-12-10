@@ -71,14 +71,14 @@ No old branch has been deleted or force-updated as part of this audit.
 
 ## 6. Integration validation gates
 
-Initial exact-head validation passed:
-- PR #109 / run #1140: [GitHub Actions run 48558762881](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48558762881) — SUCCESS on `79debc9f47b95cbb08471ad779dc10b37f6c2682`.
+Exact-head integration validation:
+- PR #109 / run #1142: [GitHub Actions run 48559136622](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48559136622) — SUCCESS on `79b7da52eee7edb4ab3676f283ccc6a887b430f7`.
 - Python: 364 tests ran, successful exit.
 - Python compile: SUCCESS.
 - Static dashboard JavaScript validation: SUCCESS.
 - Container build: SUCCESS.
 
-The acceptance/documentation status was updated after that run; GitHub Actions must be checked again on the final documentation HEAD before the integration is considered fully validated. The merge gate remains exact-head CI success, changed-file review, and confirmation that the PR base is the unchanged protected `main` SHA.
+The acceptance document has since been updated to record run #1142; that documentation-only commit creates a new PR head, so a final exact-head CI rerun is still required. The merge gate remains exact-head CI success, changed-file review, and confirmation that the PR base is the unchanged protected `main` SHA.
 
 Production gates are separate:
 - Verify a quiesced production checkpoint with historical integrity manifest.
@@ -95,5 +95,5 @@ Production gates are separate:
 - No history/branches were deleted.
 - No retention settings were changed.
 - PR #109 is open as Draft against `main`; it is not merged.
-- Run #1140 is the first green full CI run for the integrated code.
+- Run #1142 is a green full CI run for the integrated code (364 Python tests, compile, dashboard JS and container build). The latest docs-only commit still requires exact-head revalidation.
 - This is a staging integration intended to produce one reviewed PR to `main`, not a production release.
