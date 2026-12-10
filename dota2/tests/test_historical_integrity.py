@@ -172,6 +172,16 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         second = integrity._inspect_sqlite(path)["schema_fingerprint"]
         self.assertNotEqual(first, second)
 
+    def test_sqlite_duplicate_and_null_composite_primary_keys_are_counted(self):
+        path = self.root / "composite.sqlite3"
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE sample (a TEXT, b TEXT, PRIMARY KEY (a, b))")
+            db.executemany("INSERT INTO sample VALUES (?, ?)", [(None, "x"), (None, "x")])
+        table = integrity._inspect_sqlite(path)["tables"][0]
+        self.assertEqual(table["duplicate_count"], 1)
+        self.assertEqual(table["missing_primary_key_count"], 2)
+        self.assertEqual(table["duplicate_status"], "verified")
+
     def test_sqlite_integrity_failure_is_reported(self):
         (self.root / "broken.sqlite3").write_bytes(b"not a database")
         entry = integrity.build_manifest(self.root)["files"][0]
