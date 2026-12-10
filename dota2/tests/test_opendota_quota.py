@@ -83,6 +83,13 @@ class OpenDotaQuotaTests(unittest.TestCase):
             self.assertEqual(blocked["error_category"], "MONTHLY_BUDGET_EXHAUSTED")
             self.assertEqual(quota_report()["blocked_requests"], 1)
 
+    def test_per_minute_budget_is_enforced(self):
+        with patch.dict(os.environ, {"OPENDOTA_PER_MINUTE_BUDGET": "1"}):
+            self.assertTrue(authorize_request("https://api.opendota.com/api/live")["allowed"])
+            blocked = authorize_request("https://api.opendota.com/api/live")
+            self.assertFalse(blocked["allowed"])
+            self.assertEqual(blocked["error_category"], "PER_MINUTE_BUDGET_EXHAUSTED")
+
     def test_daily_budget_is_enforced(self):
         with patch.dict(os.environ, {"OPENDOTA_DAILY_BUDGET": "1"}):
             self.assertTrue(authorize_request("https://api.opendota.com/api/live")["allowed"])
