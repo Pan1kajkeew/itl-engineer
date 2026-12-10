@@ -63,14 +63,28 @@ def migrate_schema(db: sqlite3.Connection) -> int:
     if version == SCHEMA_VERSION:
         return version
 
-    db.execute("BEGIN IMMEDIATE")
+    # A caller may already have written through this connection. Use a
+    # savepoint in that case rather than attempting a nested BEGIN.
+    nested = db.in_transaction
+    savepoint = "dota2ty_schema_migration"
+    if nested:
+        db.execute(f"SAVEPOINT {savepoint}")
+    else:
+        db.execute("BEGIN IMMEDIATE")
     try:
         if version < 1:
             _create_schema_v1(db)
             db.execute("PRAGMA user_version=1")
-        db.commit()
+        if nested:
+            db.execute(f"RELEASE SAVEPOINT {savepoint}")
+        else:
+            db.commit()
     except Exception:
-        db.rollback()
+        if nested:
+            db.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+            db.execute(f"RELEASE SAVEPOINT {savepoint}")
+        else:
+            db.rollback()
         raise
     return int(db.execute("PRAGMA user_version").fetchone()[0])
 
