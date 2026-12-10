@@ -31,10 +31,13 @@ writes.
 ## Schema migrations
 
 `PRAGMA user_version` is the schema version source of truth. Version 1
-idempotently ensures the existing `state`, `snapshots`, `sent_events`,
+idempotently ensures the original `state`, `snapshots`, `sent_events`,
 `map_forecast_observations`, and `telegram_users` tables and their indexes.
-It uses `CREATE TABLE IF NOT EXISTS`; it does not drop, recreate, truncate, or
-rewrite existing rows.
+Version 2 adds the persistent `opendota_match_details` success/deduplication
+and retry-backoff ledger plus its retry lookup index. Both migrations use
+`CREATE TABLE IF NOT EXISTS`; they do not drop, recreate, truncate, or
+rewrite existing rows. A version-1 database is upgraded in place to version
+2 inside the migration transaction.
 
 Migrations run under `BEGIN IMMEDIATE`, or a SAVEPOINT if the caller already
 has a transaction. A failure rolls back the migration scope. A database whose
@@ -51,8 +54,10 @@ for both a fresh database and a copy of the prior schema.
 - The existing connection context manager commits on success, rolls back on
   exceptions, and closes the connection.
 - Retention deletes remain in the existing explicit `prune_history` method.
-  The PR does not change the snapshot limit or 90-day event/map-observation
-  windows.
+  The existing snapshot limit and 90-day event/map-observation windows are
+  unchanged. The new OpenDota match-detail ledger is deliberately not included
+  in rolling deletes so success deduplication and retry backoff survive
+  collector restarts.
 
 ## Current canonical table inventory
 
@@ -78,12 +83,12 @@ snapshot JSON and the separate compressed historical artifacts:
 The calibration models and reports are separate JSON members. These artifacts
 must be inventoried and checksummed independently of SQLite row counts.
 
-The integrated staging branch now includes PR #103's `opendota_match_details`
+The integrated staging branch includes PR #103's `opendota_match_details`
 ledger. It records exact-ID successful detail fetches and failed-attempt
-backoff metadata. The PR #108 branch by itself remains schema version 1; the
-integration branch upgrades it to version 2 through a forward migration.
-Do not infer that production has this table until the integration is merged
-and a production restore/cycle verifies it.
+backoff metadata. The original PR #108 branch by itself remains schema version
+1; this branch upgrades it to version 2 through a forward migration. Do not
+infer that production has this table until the integration is merged and a
+production restore/cycle verifies it.
 
 ## Runtime checkpoint and archive
 
@@ -148,8 +153,8 @@ unit-level process-interruption simulations, not physical power-loss tests.
 
 ## Retention and historical archive
 
-No retention policy is changed in this PR. In particular, no old snapshots,
-sent events, or map forecast observations are newly deleted. A separate
+No retention policy is changed in this integration branch. In particular,
+no old snapshots, sent events, or map forecast observations are newly deleted. A separate
 read-only archive/restore design is still required before proposing any change
 to the existing rolling limits. The canonical production database remains the
 only writable source of truth.
