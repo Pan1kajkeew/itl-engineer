@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import time
 import urllib.error
 import urllib.parse
@@ -132,6 +133,12 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
         integrity = result[0] if result else "no_result"
         if integrity != "ok":
             raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
+        foreign_key_violations = db.execute("PRAGMA foreign_key_check").fetchall()
+        if foreign_key_violations:
+            raise RuntimeError(
+                f"{context}: SQLite foreign_key_check failed: "
+                f"{len(foreign_key_violations)} violation(s)"
+            )
         state_rows = db.execute("SELECT COUNT(*) FROM state").fetchone()[0] if db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'"
         ).fetchone() else 0
@@ -140,7 +147,12 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
         ).fetchone()[0] if db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sent_events'"
         ).fetchone() else 0
-        return {"integrity": integrity, "state_rows": state_rows, "sent_event_rows": sent_event_rows}
+        return {
+            "integrity": integrity,
+            "foreign_key_violations": 0,
+            "state_rows": state_rows,
+            "sent_event_rows": sent_event_rows,
+        }
     except sqlite3.DatabaseError as exc:
         raise RuntimeError(f"{context}: invalid SQLite database ({type(exc).__name__})") from exc
     finally:
@@ -163,6 +175,82 @@ def _atomic_write_bytes(target: Path, payload: bytes) -> None:
         except OSError:
             pass
         raise
+
+
+def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
+    """Stage every restored member and roll back all replacements on failure.
+
+    The SQLite database is installed only after all payloads have been staged.
+    Existing WAL/SHM sidecars are preserved for rollback and removed only after
+    the restored database has been installed successfully.
+    """
+    staged = {}
+    backups = {}
+    sidecar_backups = {}
+    installed = []
+    database_target = destinations["dota2.sqlite3"]
+    try:
+        for name, payload in restored_files.items():
+            target = destinations[name]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temporary = target.with_name(target.name + ".restore.tmp")
+            backup = target.with_name(target.name + ".restore.bak")
+            if backup.exists():
+                raise RuntimeError(f"Refusing restore while stale backup exists: {backup.name}")
+            with temporary.open("wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            staged[name] = temporary
+            if target.exists():
+                try:
+                    os.link(target, backup)
+                except OSError:
+                    shutil.copy2(target, backup)
+                backups[name] = backup
+
+        # A WAL from the previous database must never be replayed against the
+        # restored database. Keep sidecars recoverable until commit succeeds.
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(database_target) + suffix)
+            if sidecar.exists():
+                backup = sidecar.with_name(sidecar.name + ".restore.bak")
+                if backup.exists():
+                    raise RuntimeError(f"Refusing restore while stale sidecar backup exists: {backup.name}")
+                os.replace(sidecar, backup)
+                sidecar_backups[sidecar] = backup
+
+        # Install non-database members first; database replacement is the
+        # commit point for the restored runtime generation.
+        ordered = [name for name in staged if name != "dota2.sqlite3"]
+        ordered.append("dota2.sqlite3")
+        for name in ordered:
+            os.replace(staged[name], destinations[name])
+            installed.append(name)
+    except Exception:
+        for name in reversed(installed):
+            target = destinations[name]
+            backup = backups.get(name)
+            try:
+                if backup and backup.exists():
+                    os.replace(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
+            except OSError:
+                pass
+        for sidecar, backup in sidecar_backups.items():
+            try:
+                if backup.exists():
+                    os.replace(backup, sidecar)
+            except OSError:
+                pass
+        raise
+    finally:
+        for temporary in staged.values():
+            temporary.unlink(missing_ok=True)
+
+    for backup in list(backups.values()) + list(sidecar_backups.values()):
+        backup.unlink(missing_ok=True)
 
 
 def restore_runtime_state() -> bool:
@@ -214,6 +302,9 @@ def restore_runtime_state() -> bool:
                 accept="application/vnd.github+json",
             )
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
+                bad_member = outer.testzip()
+                if bad_member is not None:
+                    raise RuntimeError(f"Outer runtime artifact ZIP CRC failed: {bad_member}")
                 members = [name for name in outer.namelist() if name.endswith("runtime-state.enc")]
                 if len(members) != 1:
                     raise RuntimeError("Artifact does not contain exactly one encrypted state file")
@@ -221,6 +312,9 @@ def restore_runtime_state() -> bool:
 
             plain = cipher.decrypt(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                bad_member = archive.testzip()
+                if bad_member is not None:
+                    raise RuntimeError(f"Inner runtime archive ZIP CRC failed: {bad_member}")
                 available = set(archive.namelist())
                 missing = required_members - available
                 if missing:
@@ -267,8 +361,7 @@ def restore_runtime_state() -> bool:
         SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
-    for name, payload_bytes in restored_files.items():
-        _atomic_write_bytes(destinations[name], payload_bytes)
+    _atomic_restore_files(restored_files, destinations)
 
     _restore_historical_calibration_artifact()
 
@@ -443,6 +536,9 @@ def restore_local_runtime_state_artifact() -> bool:
     }
 
     with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        bad_member = archive.testzip()
+        if bad_member is not None:
+            raise RuntimeError(f"Local runtime archive ZIP CRC failed: {bad_member}")
         available = set(archive.namelist())
         missing = required_members - available
         if missing:
@@ -456,9 +552,9 @@ def restore_local_runtime_state_artifact() -> bool:
             if name in available
         }
 
+    _validate_sqlite_database(restored_files["dota2.sqlite3"], "local runtime artifact")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    for name, payload in restored_files.items():
-        _atomic_write_bytes(destinations[name], payload)
+    _atomic_restore_files(restored_files, destinations)
 
     print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
     return True
