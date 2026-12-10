@@ -102,7 +102,7 @@ The workflow contains native cron `4-59/5 * * * *` and the self-chaining `reposi
 | OpenDota Teams | FRESH | Cached directory, 54 records |
 | OpenDota ProMatches | UNKNOWN | HTTP 521, zero records in this cycle |
 | OpenDota Live | UNKNOWN | HTTP 521, zero records in this cycle |
-| OpenDota Match Details | NOT_REQUESTED | ProMatches response was not complete |
+| OpenDota Match Details | NOT_REQUESTED in the main selector | ProMatches response was not complete; however, the series backfill separately attempted 4 detail requests and all 4 failed. The current source-health summary does not aggregate those series-backfill attempts, so this is an observability parity defect. |
 | PandaScore Schedule | FRESH | Upcoming/running requests OK; 8 matches seen |
 
 The HTTP 521 responses blocked fresh pro-match/live ingestion in this snapshot. This is an upstream availability incident; the correct system output is UNKNOWN, not synthetic or stale numeric data.
@@ -186,9 +186,14 @@ Draft PR #103 adds:
 - Exact requested/returned match-ID validation.
 - Exclusion of successful IDs from later selection.
 - Retry-after state for failed requests.
-- Regression tests for rotation, persistence, duplicate success and backoff expiry.
+- A shared exclusion helper that also reads successful IDs and active backoff from the series-model observation archive, preventing the main selector and series backfill from independently re-fetching the same map.
+- Regression tests for rotation, persistence, duplicate success, backoff expiry and shared series/main-selector state.
 
-PR #103 CI runs #915 and #916 passed: Python compilation, Dashboard JavaScript validation, 281 unit tests and Docker build. PR remains unmerged; production effect is not yet verified.
+The first PR #103 version passed CI runs #915 and #916 (281 tests, compile, Dashboard JavaScript validation and Docker build). The shared-series-state addition is newer and is awaiting its own CI run (#926 at the time of this update). PR remains unmerged; production effect is not yet verified.
+
+### Additional telemetry gap
+
+The inspected snapshot reported `OpenDotaMatchDetails.status=NOT_REQUESTED` in the main collector health block while the series model reported four direct detail fetches and four errors in the same cycle. The main source-health contract currently reflects only the main selector, not the independent series backfill. Aggregate both paths before using this field as the provider-wide detail status.
 
 ### Remaining quota gap
 
@@ -231,7 +236,7 @@ No PR was merged by this audit.
 | Previous-checkpoint fallback tests | IMPLEMENTED / MERGED | PR #100 |
 | Checkpoint overhead optimization | IMPLEMENTED / MERGED | PR #101 |
 | Cross-runner production restore across multiple consecutive cycles | NOT VERIFIED | Requires production runtime evidence |
-| OpenDota detail deduplication | IMPLEMENTED / CI VERIFIED | PR #103 open |
+| OpenDota detail deduplication | IMPLEMENTED / CI pending on latest head | PR #103 open; earlier revision passed CI, shared series-state integration awaits run #926 |
 | Central monthly OpenDota quota manager | NOT IMPLEMENTED | No persistent global usage budget |
 | Top-10 holdout diagnostics | VERIFIED | Snapshot evidence |
 | Ten independent team models | NOT IMPLEMENTED | Shared global map model |
