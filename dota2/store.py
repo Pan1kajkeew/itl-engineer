@@ -76,14 +76,15 @@ class Store:
         if not key or not stamp:
             return False
         with self.connect() as db:
-            db.execute(
+            cursor = db.execute(
                 "INSERT INTO opendota_match_details(match_id,fetched_at_utc,payload_sha256,attempts,status,retry_after_utc) "
                 "VALUES(?,?,?,1,'SUCCESS',NULL) "
                 "ON CONFLICT(match_id) DO UPDATE SET fetched_at_utc=excluded.fetched_at_utc, "
-                "payload_sha256=excluded.payload_sha256, status='SUCCESS', retry_after_utc=NULL",
+                "payload_sha256=excluded.payload_sha256, status='SUCCESS', retry_after_utc=NULL "
+                "WHERE opendota_match_details.status != 'SUCCESS'",
                 (key, stamp, payload_sha256),
             )
-        return True
+        return cursor.rowcount == 1
 
     def mark_opendota_match_detail_failed(self, match_id, attempted_at_utc, retry_after_utc):
         """Persist a failed detail attempt so repeated collector cycles respect backoff."""
