@@ -345,8 +345,32 @@ class RuntimeStateRoundTripTests(unittest.TestCase):
                 "SERIES_MODEL_PATH": runtime / "series-model.json",
                 "SERIES_REPORT_PATH": runtime / "series-report.json",
             }
-            with patch.multiple(github_runner, **patch_values):
+            with (
+                patch.multiple(github_runner, **patch_values),
+                patch("builtins.print") as print_mock,
+            ):
                 github_runner.save_runtime_state()
+                metrics_line = next(
+                    call.args[1]
+                    for call in print_mock.call_args_list
+                    if call.args and call.args[0] == "RUNTIME STATE SAVE METRICS:"
+                )
+                save_metrics = json.loads(metrics_line)
+                self.assertEqual(
+                    save_metrics["backup_completeness"],
+                    "PARTIAL_OPTIONAL_ARTIFACTS_MISSING",
+                )
+                self.assertEqual(
+                    set(save_metrics["optional_members_missing"]),
+                    {
+                        HISTORY_FILENAME,
+                        MODEL_FILENAME,
+                        REPORT_FILENAME,
+                        github_runner.SERIES_PLAYER_HISTORY_FILENAME,
+                        github_runner.SERIES_MODEL_FILENAME,
+                        github_runner.SERIES_REPORT_FILENAME,
+                    },
+                )
                 self.assertFalse(db_path.exists())
                 github_runner.restore_local_runtime_state_artifact()
 
