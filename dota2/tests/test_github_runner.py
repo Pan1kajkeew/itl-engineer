@@ -724,6 +724,8 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
                     SERIES_REPORT_PATH=runtime / "series-report.json",
                 ):
                     self.assertTrue(github_runner.restore_local_runtime_state_artifact())
+                    # Replaying the same authenticated checkpoint must remain idempotent.
+                    self.assertTrue(github_runner.restore_local_runtime_state_artifact())
 
                 with sqlite3.connect(runtime / "dota2.sqlite3") as restored:
                     self.assertEqual(
@@ -741,16 +743,29 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
                         "ok",
                     )
 
-    def test_aes_gcm_v2_rejects_tampering_and_legacy_fernet_still_decrypts(self):
+    def test_aes_gcm_v2_rejects_nonce_and_tag_tampering_and_legacy_fernet_reads(self):
         key = Fernet.generate_key()
         payload = b"runtime-state-authenticated-payload"
         with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
-            encrypted = bytearray(github_runner._encrypt_runtime_state(payload))
-            encrypted[-1] ^= 0x01
-            with self.assertRaises(Exception):
-                github_runner._decrypt_runtime_state(bytes(encrypted))
+            encrypted = github_runner._encrypt_runtime_state(payload)
+            for offset in (len(github_runner.RUNTIME_STATE_MAGIC), len(encrypted) - 1):
+                tampered = bytearray(encrypted)
+                tampered[offset] ^= 0x01
+                with self.assertRaises(Exception):
+                    github_runner._decrypt_runtime_state(bytes(tampered))
             legacy = Fernet(key).encrypt(payload)
             self.assertEqual(github_runner._decrypt_runtime_state(legacy), payload)
+
+    def test_corrupted_or_unknown_version_header_fails_closed(self):
+        key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            encrypted = github_runner._encrypt_runtime_state(b"payload")
+            corrupted_header = bytearray(encrypted)
+            corrupted_header[0] ^= 0x01
+            unknown_version = b"DOTA2TY-RUNTIME-STATE-V3\\x00" + encrypted[len(github_runner.RUNTIME_STATE_MAGIC):]
+            for candidate in (bytes(corrupted_header), unknown_version):
+                with self.assertRaises(Exception):
+                    github_runner._decrypt_runtime_state(candidate)
 
     def test_aes_gcm_v2_rejects_truncated_header_and_wrong_key(self):
         key = Fernet.generate_key()
