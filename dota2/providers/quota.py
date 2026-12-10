@@ -48,6 +48,7 @@ def _config() -> dict:
         "daily_budget": _int_env("OPENDOTA_DAILY_BUDGET", 1500),
         "critical_reserve": _int_env("OPENDOTA_CRITICAL_RESERVE", 3000),
         "retry_budget": _int_env("OPENDOTA_RETRY_BUDGET", 3000),
+        "per_minute_budget": _int_env("OPENDOTA_PER_MINUTE_BUDGET", 55),
         "endpoint_budget": endpoint_budget,
         "request_priority": priorities,
     }
@@ -125,6 +126,7 @@ def authorize_request(url: str, retry_count: int = 0) -> dict:
         db.execute("BEGIN IMMEDIATE")
         monthly_used = _usage(db, monthly_start)
         daily_used = _usage(db, daily_start)
+        minute_used = _usage(db, now - timedelta(minutes=1))
         retry_used = db.execute(
             "SELECT COUNT(*) FROM provider_request_ledger WHERE provider='opendota' AND charged=1 AND retry_count>0 AND timestamp_utc>=?",
             (_iso(monthly_start),),
@@ -134,6 +136,8 @@ def authorize_request(url: str, retry_count: int = 0) -> dict:
         reason = None
         if cfg["monthly_budget"] > 0 and monthly_used >= cfg["monthly_budget"]:
             reason = "MONTHLY_BUDGET_EXHAUSTED"
+        elif cfg["per_minute_budget"] > 0 and minute_used >= cfg["per_minute_budget"]:
+            reason = "PER_MINUTE_BUDGET_EXHAUSTED"
         elif cfg["daily_budget"] > 0 and daily_used >= cfg["daily_budget"]:
             reason = "DAILY_BUDGET_EXHAUSTED"
         elif priority != "P0" and cfg["monthly_budget"] > 0 and (
@@ -205,8 +209,12 @@ def quota_report(now: datetime | None = None) -> dict:
                 "requests_week": None, "requests_month": None, "blocked_requests": None,
                 "errors": None, "retries": None, "cache_savings": None,
                 "monthly_budget": cfg["monthly_budget"], "daily_budget": cfg["daily_budget"],
-                "critical_reserve": cfg["critical_reserve"], "retry_budget": cfg["retry_budget"],
-                "provider_official_limit": "UNKNOWN",
+                "critical_reserve": cfg["critical_reserve"], "retry_budget": cfg["retry_budget"], "per_minute_budget": cfg["per_minute_budget"],
+                "provider_official_limit": {
+                    "free_tier_monthly_calls": 50000, "free_tier_requests_per_minute": 60,
+                    "account_specific_tier": "UNKNOWN",
+                    "source": "https://opendota.apidocumentation.com/",
+                },
             }
         hour = _usage(db, now - timedelta(hours=1))
         day = _usage(db, day_start)
@@ -231,12 +239,18 @@ def quota_report(now: datetime | None = None) -> dict:
             "errors": errors, "retries": retries, "cache_savings": cache_hits,
             "monthly_budget": cfg["monthly_budget"], "monthly_remaining": remaining,
             "daily_budget": cfg["daily_budget"], "critical_reserve": cfg["critical_reserve"],
-            "retry_budget": cfg["retry_budget"], "projected_month_end": projected,
+            "retry_budget": cfg["retry_budget"], "per_minute_budget": cfg["per_minute_budget"],
+            "requests_minute": _usage(db, now - timedelta(minutes=1)),
+            "projected_month_end": projected,
             "endpoint_usage": [
                 {"endpoint": row[0], "requests": row[1], "charged": row[2] or 0, "errors": row[3] or 0}
                 for row in by_endpoint
             ],
-            "provider_official_limit": "UNKNOWN",
+            "provider_official_limit": {
+                "free_tier_monthly_calls": 50000, "free_tier_requests_per_minute": 60,
+                "account_specific_tier": "UNKNOWN",
+                "source": "https://opendota.apidocumentation.com/",
+            },
         }
     finally:
         db.close()
