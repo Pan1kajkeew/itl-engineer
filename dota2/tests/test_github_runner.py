@@ -764,3 +764,33 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
         with patch.object(github_runner, "STATE_KEY", other_key.decode("ascii")):
             with self.assertRaises(Exception):
                 github_runner._decrypt_runtime_state(encrypted)
+
+
+class SQLiteCheckpointTableInventoryTests(unittest.TestCase):
+    def test_validation_reports_all_user_table_counts_and_safe_state_key_presence(self):
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+        db.execute("CREATE TABLE opendota_match_details (match_id TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE provider_request_ledger (request_id TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+        db.execute("INSERT INTO state VALUES ('scheduler_last_successful_schedule', '2026-12-10T00:00:00Z')")
+        db.execute("INSERT INTO sent_events VALUES ('event-1', '2026-12-10T00:00:00Z')")
+        db.execute("INSERT INTO opendota_match_details VALUES ('123')")
+        db.execute("INSERT INTO provider_request_ledger VALUES ('request-1')")
+        payload = db.serialize()
+        db.close()
+
+        metrics = github_runner._validate_sqlite_database(payload, "table inventory fixture")
+
+        self.assertEqual(metrics["integrity"], "ok")
+        self.assertEqual(metrics["foreign_key_violations"], 0)
+        self.assertEqual(metrics["table_counts"]["state"], 2)
+        self.assertEqual(metrics["table_counts"]["sent_events"], 1)
+        self.assertEqual(metrics["table_counts"]["opendota_match_details"], 1)
+        self.assertEqual(metrics["table_counts"]["provider_request_ledger"], 1)
+        self.assertEqual(metrics["state_key_count"], 2)
+        self.assertTrue(metrics["state_key_presence"]["telegram_update_offset"])
+        self.assertTrue(metrics["state_key_presence"]["scheduler_last_success"])
