@@ -99,8 +99,9 @@ Expected encrypted size is approximately archive size plus a few dozen bytes (ab
 
 ## CI evidence
 
-- Run [#48536358741](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48536358741): SUCCESS.
-- 283 Python tests passed.
+- Final-head run [#48536716990](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48536716990): SUCCESS.
+- 284 Python tests passed.
+- Earlier run [#48536358741](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48536358741) also passed before the final test additions.
 - Python compilation, Dashboard JavaScript validation and Docker build passed.
 - Tests cover table inventory, Telegram offset-key presence, foreign-key rejection, compact AES-GCM roundtrip, legacy Fernet compatibility, tamper rejection and encrypted checkpoint restore.
 
