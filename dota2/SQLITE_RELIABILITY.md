@@ -54,6 +54,34 @@ for both a fresh database and a copy of the prior schema.
   The PR does not change the snapshot limit or 90-day event/map-observation
   windows.
 
+## Current canonical table inventory
+
+The schema migration currently creates five application tables. The backup
+validator now enumerates every non-internal SQLite table and emits its row
+count plus safe state-key presence flags; it never emits state values.
+
+| Table | Role | Retention behavior in current code |
+|---|---|---|
+| `state` | Telegram offset, scheduler/runtime key-value state | Not deleted by `prune_history` |
+| `snapshots` | Snapshot ID, capture timestamp, file path and JSON payload | Rolling limit; default 288, minimum 24 |
+| `sent_events` | Telegram event idempotency ledger | Default 90 days; configured minimum 7 days |
+| `map_forecast_observations` | Timestamped map forecast observations | Default 90 days; configured minimum 7 days |
+| `telegram_users` | Telegram identity, role and approval status | Not deleted by `prune_history` |
+
+The current relational schema does not define dedicated `matches`,
+`series`, `teams`, `players`, `rosters`, `drafts`, or
+`predictions` tables. Match/player/team and model history is carried through
+snapshot JSON and the separate compressed historical artifacts:
+`historical/top10_map_history.json.gz` (map calibration history) and
+`historical/player_series_observations.json.gz` (series/player observations).
+The calibration models and reports are separate JSON members. These artifacts
+must be inventoried and checksummed independently of SQLite row counts.
+
+The provider request ledger and OpenDota match-detail deduplication are being
+developed in separate PR #103; they are not part of this PR #108 schema until
+that work is deliberately integrated. Do not report those tables as present
+in the current PR #108 database.
+
 ## Runtime checkpoint and archive
 
 Before an SQLite database is placed in the encrypted runtime artifact:
