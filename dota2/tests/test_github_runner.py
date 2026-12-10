@@ -384,7 +384,8 @@ class RuntimeStateSaveTests(unittest.TestCase):
             self.assertEqual(metrics["latest_snapshot_metrics"]["snapshot_id"], "snapshot-test")
             self.assertEqual(result, artifact_path)
             encrypted = artifact_path.read_bytes()
-            plain = github_runner._decrypt_runtime_state(encrypted)
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                plain = github_runner._decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 self.assertEqual(
                     set(archive.namelist()),
@@ -431,7 +432,8 @@ class RuntimeStateSaveTests(unittest.TestCase):
             ):
                 github_runner.save_runtime_state()
 
-            plain = Fernet(key).decrypt(artifact_path.read_bytes())
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                plain = github_runner._decrypt_runtime_state(artifact_path.read_bytes())
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 members = {item.filename: item for item in archive.infolist()}
                 self.assertEqual(members[HISTORY_FILENAME].compress_type, zipfile.ZIP_STORED)
