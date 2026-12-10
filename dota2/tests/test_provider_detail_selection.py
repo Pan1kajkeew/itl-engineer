@@ -64,5 +64,40 @@ class RecentDetailCoverageTests(unittest.TestCase):
         self.assertEqual(result[0]["requested_match_id"], "987654")
         self.assertEqual(result[0]["meta"]["http_status"], 429)
 
+
+    def test_excludes_persisted_successful_ids_and_selects_next_unseen_maps(self):
+        rows = [
+            {"match_id": 100, "radiant_name": "Team Liquid", "dire_name": "A", "start_time": 30},
+            {"match_id": 101, "radiant_name": "Team Liquid", "dire_name": "B", "start_time": 20},
+            {"match_id": 102, "radiant_name": "Team Yandex", "dire_name": "C", "start_time": 10},
+        ]
+        fetched = []
+        def fake_detail(match_id):
+            fetched.append(str(match_id))
+            return {"status": "OK", "match": {"match_id": match_id}}
+        with patch("dota2.providers.opendota.fetch_match_details", side_effect=fake_detail), \\
+             patch("dota2.providers.opendota.time.sleep"):
+            result = fetch_recent_target_details(
+                rows, limit=2, priority_teams=["Team Liquid", "Team Yandex"],
+                exclude_match_ids={"100"},
+            )
+        self.assertEqual(fetched, ["101", "102"])
+        self.assertEqual([row["requested_match_id"] for row in result], ["101", "102"])
+
+    def test_persisted_successful_detail_ids_survive_store_reopen(self):
+        from dota2.store import Store
+        with TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {"DATA_DIR": tmp}):
+                first = Store()
+                self.assertTrue(first.mark_opendota_match_detail_fetched(
+                    "12345", "2026-12-10T00:00:00+00:00", "abc"
+                ))
+                self.assertFalse(first.mark_opendota_match_detail_fetched(
+                    "12345", "2026-12-10T00:01:00+00:00", "def"
+                ))
+                second = Store()
+                self.assertEqual(second.successful_opendota_match_detail_ids(), {"12345"})
+
+
 if __name__ == "__main__":
     unittest.main()
