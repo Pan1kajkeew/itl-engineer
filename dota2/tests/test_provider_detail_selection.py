@@ -75,7 +75,7 @@ class RecentDetailCoverageTests(unittest.TestCase):
         def fake_detail(match_id):
             fetched.append(str(match_id))
             return {"status": "OK", "match": {"match_id": match_id}}
-        with patch("dota2.providers.opendota.fetch_match_details", side_effect=fake_detail), \\
+        with patch("dota2.providers.opendota.fetch_match_details", side_effect=fake_detail), \
              patch("dota2.providers.opendota.time.sleep"):
             result = fetch_recent_target_details(
                 rows, limit=2, priority_teams=["Team Liquid", "Team Yandex"],
@@ -97,6 +97,17 @@ class RecentDetailCoverageTests(unittest.TestCase):
                 ))
                 second = Store()
                 self.assertEqual(second.opendota_match_detail_excluded_ids("2026-12-10T00:02:00+00:00"), {"12345"})
+                self.assertTrue(second.mark_opendota_match_detail_failed(
+                    "67890", "2026-12-10T00:00:00+00:00", "2026-12-10T00:10:00+00:00"
+                ))
+                self.assertEqual(
+                    second.opendota_match_detail_excluded_ids("2026-12-10T00:05:00+00:00"),
+                    {"12345", "67890"},
+                )
+                self.assertEqual(
+                    second.opendota_match_detail_excluded_ids("2026-12-10T00:11:00+00:00"),
+                    {"12345"},
+                )
 
 
 if __name__ == "__main__":
