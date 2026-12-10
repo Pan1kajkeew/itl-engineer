@@ -475,6 +475,77 @@ class RuntimeStateSaveTests(unittest.TestCase):
             finally:
                 restored.close()
 
+
+    def test_restore_runtime_state_accepts_new_aes_gcm_v2_artifact(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            db_source = root / "source.sqlite3"
+            with sqlite3.connect(db_source) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '123')")
+                db.execute("INSERT INTO sent_events VALUES ('event:v2', '2026-12-10T00:00:00Z')")
+            inner = io.BytesIO()
+            with zipfile.ZipFile(inner, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.write(db_source, "dota2.sqlite3")
+                archive.writestr("fixtures.json", '{"fixtures":[]}')
+                archive.writestr("latest.json", '{"snapshot_id":"restored-v2"}')
+            key = Fernet.generate_key()
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                encrypted = github_runner._encrypt_runtime_state(inner.getvalue())
+
+            def outer_artifact(payload):
+                out = io.BytesIO()
+                with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
+                    archive.writestr("data/runtime-state.enc", payload)
+                return out.getvalue()
+
+            responses = {
+                "https://api.github.com/repos/test/repo/actions/artifacts?per_page=100": json.dumps({
+                    "artifacts": [{
+                        "id": 321,
+                        "name": "dota2-runtime-state",
+                        "created_at": "2026-12-10T11:00:00Z",
+                    }]
+                }).encode("utf-8"),
+                "https://api.github.com/repos/test/repo/actions/artifacts/321/zip": outer_artifact(encrypted),
+            }
+
+            def request(url, accept="application/vnd.github+json"):
+                return responses[url]
+
+            with patch.multiple(
+                github_runner,
+                STATE_KEY=key.decode("ascii"),
+                GITHUB_TOKEN="test-token",
+                REPOSITORY="test/repo",
+                RUNTIME_DIR=runtime,
+                DB_PATH=runtime / "dota2.sqlite3",
+                FIXTURES_PATH=runtime / "fixtures.json",
+                LATEST_PATH=runtime / "latest.json",
+                HISTORY_PATH=runtime / "history.json.gz",
+                CALIBRATION_MODEL_PATH=runtime / "model.json",
+                CALIBRATION_REPORT_PATH=runtime / "report.json",
+                SERIES_PLAYER_HISTORY_PATH=runtime / "series-history.json.gz",
+                SERIES_MODEL_PATH=runtime / "series-model.json",
+                SERIES_REPORT_PATH=runtime / "series-report.json",
+            ), patch.object(github_runner, "_github_request", side_effect=request), patch.object(
+                github_runner, "_restore_historical_calibration_artifact", return_value=False
+            ):
+                self.assertTrue(github_runner.restore_runtime_state())
+
+            with sqlite3.connect(runtime / "dota2.sqlite3") as restored:
+                self.assertEqual(
+                    restored.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0],
+                    "123",
+                )
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0], 1)
+            self.assertIn("restored-v2", (runtime / "latest.json").read_text(encoding="utf-8"))
+
     def test_restore_skips_corrupt_newest_artifact_and_recovers_previous_checkpoint(self):
         import sqlite3
 
