@@ -16,6 +16,7 @@ from .fixtures import upcoming_fixtures
 from .identity import canonical_team, set_model_top_teams, tracked_team_names
 from .live import tracked_live_games
 from .providers.opendota import fetch_live, fetch_pro_matches, fetch_recent_target_details
+from .providers.quota import quota_report
 from .reconcile import build_fixture_map_candidates, build_live_map_links, build_map_records
 from .store import Store
 from .scheduler_health import build_scheduler_health
@@ -365,6 +366,13 @@ class SnapshotCollector:
             })
         detail_successful = sum(record.get("status") == "OK" for record in detail_payloads)
         detail_requested = len(detail_payloads)
+        try:
+            request_budget_report = quota_report()
+        except Exception as budget_exc:
+            request_budget_report = {
+                "status": "UNAVAILABLE",
+                "error_category": type(budget_exc).__name__,
+            }
         detail_fetch_times = [
             str((record.get("meta") or {}).get("fetched_at_utc"))
             for record in detail_payloads
@@ -425,6 +433,7 @@ class SnapshotCollector:
                 "individual_team_models": 0,
             },
             "bookmaker_data_used": False,
+            "provider_budgets": {"OpenDota": request_budget_report},
             "market_benchmark": {
                 "enabled": False,
                 "providers": [],
@@ -465,6 +474,7 @@ class SnapshotCollector:
                 "OpenDotaLive": provider_health["OpenDotaLive"],
                 "PandaScoreSchedule": schedule_sync,
                 "GitHubActionsScheduler": scheduler_health,
+                "OpenDotaRequestBudget": request_budget_report,
                 "OpenDotaMatchDetails": {
                     "status": detail_response_status,
                     "fetched_at_utc": detail_fetched_at,
