@@ -26,7 +26,11 @@ _TIMESTAMP_KEYS = {
     "last_attempted_at_utc", "retry_after_utc",
 }
 _UNIX_TIMESTAMP_KEYS = {"start_time", "timestamp"}
-_ARRAY_KEYS = ("matches", "observations", "fixtures", "snapshots", "records", "items", "data")
+_ARRAY_KEYS = (
+    "matches", "observations", "fixtures", "snapshots", "records", "items", "data",
+    "map_records", "series_fixtures", "post_match_details", "live_games",
+    "map_probability_forecasts",
+)
 _CONFIRMED_KEYS = {
     "historical/top10_map_history.json.gz": ("matches", "match_id"),
     "historical/player_series_observations.json.gz": ("observations", "match_id"),
@@ -201,7 +205,16 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
         for key in _ARRAY_KEYS
         if isinstance(payload, dict) and isinstance(payload.get(key), list)
     }
-    collection_name, records = _record_collection(payload)
+    relative = path.as_posix().replace("\\", "/")
+    confirmed = next(
+        (value for name, value in _CONFIRMED_KEYS.items()
+         if relative == name or relative.endswith("/" + name)),
+        None,
+    )
+    if confirmed and isinstance(payload, dict) and isinstance(payload.get(confirmed[0]), list):
+        collection_name, records = confirmed[0], payload[confirmed[0]]
+    else:
+        collection_name, records = _record_collection(payload)
     if records is not None:
         result["record_count"] = len(records)
         result["record_collection"] = collection_name
@@ -224,16 +237,10 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
             "min_utc": None, "max_utc": None, "status": "no_valid_timestamps"
         }
 
-    relative = path.as_posix().replace("\\", "/")
-    confirmed = next(
-        (value for name, value in _CONFIRMED_KEYS.items()
-         if relative == name or relative.endswith("/" + name)),
-        None,
-    )
     if confirmed and isinstance(records, list) and collection_name == confirmed[0]:
         result["primary_key_definition"] = confirmed[1]
         result["duplicates"] = _duplicate_count(records, confirmed[1])
-    elif path.name == "latest.json" and isinstance(payload, dict) and payload.get("snapshot_id"):
+    elif (path.name == "latest.json" or path.name.startswith("snapshot_")) and isinstance(payload, dict) and payload.get("snapshot_id"):
         result["primary_key_definition"] = "snapshot_id"
         result["duplicates"] = {"key": "snapshot_id", "duplicate_count": 0, "status": "single_record"}
     return result
@@ -503,6 +510,7 @@ def _load_manifest(path: str | Path) -> dict:
 
 
 def verify_manifest(root: str | Path, manifest_path: str | Path) -> dict:
+    _outside_root(Path(root).resolve(), Path(manifest_path).resolve())
     expected = _load_manifest(manifest_path)
     actual = build_manifest(root, project_git_sha=expected.get("project_git_sha"))
     comparison = compare_manifests(expected, actual)
