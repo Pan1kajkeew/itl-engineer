@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import traceback
 
+import hashlib
 import json
 import os
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -302,7 +303,6 @@ class SnapshotCollector:
         )
         # Persist only exact-ID successful payloads. Errors, empty responses and
         # provider ID mismatches remain eligible for retry/backoff in the series queue.
-        import hashlib
         for record in detail_payloads:
             match = record.get("match") if isinstance(record, dict) else None
             requested_id = str((record or {}).get("requested_match_id") or "").strip()
@@ -329,7 +329,7 @@ class SnapshotCollector:
                 else:
                     delay_seconds = 21600
                 attempted_dt = datetime.fromisoformat(str(fetched_at).replace("Z", "+00:00"))
-                retry_after = (attempted_dt + __import__("datetime").timedelta(seconds=delay_seconds)).isoformat()
+                retry_after = (attempted_dt + timedelta(seconds=delay_seconds)).isoformat()
                 self.store.mark_opendota_match_detail_failed(
                     requested_id, fetched_at, retry_after
                 )
