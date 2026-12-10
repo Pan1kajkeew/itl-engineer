@@ -1099,6 +1099,27 @@ def _read_observation_state(path):
         return [], {}
 
 
+def opendota_series_detail_excluded_ids(data_dir, now=None):
+    """Expose series-model successes and active retry windows to the main detail selector."""
+    path = Path(data_dir) / HISTORY_FILENAME
+    observations, fetch_attempts = _read_observation_state(path)
+    now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+    excluded = {
+        str(row.get("match_id")).strip()
+        for row in observations
+        if isinstance(row, dict) and str(row.get("match_id") or "").strip()
+    }
+    for match_id, attempt in fetch_attempts.items():
+        if not isinstance(attempt, dict):
+            continue
+        retry_at = parse_time(attempt.get("retry_after_utc"))
+        if retry_at is not None and retry_at > now_dt:
+            excluded.add(str(match_id))
+    return excluded
+
+
 def _write_observations(path, observations, fetch_attempts=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
