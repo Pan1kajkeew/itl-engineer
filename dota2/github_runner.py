@@ -493,6 +493,12 @@ def _sqlite_checkpoint_backup(source: Path, destination: Path) -> dict:
             pass
         destination_db = sqlite3.connect(destination, timeout=30)
         source_db.backup(destination_db, pages=2048, sleep=0.05)
+        # sqlite3_backup copies the source page-1 journal-mode header. Convert
+        # the completed backup to a standalone DELETE-journal file so it can
+        # be validated from bytes without depending on -wal/-shm sidecars.
+        mode_row = destination_db.execute("PRAGMA journal_mode=DELETE").fetchone()
+        if not mode_row or str(mode_row[0]).lower() != "delete":
+            raise RuntimeError("SQLite backup could not be finalized as a standalone database")
         integrity_row = destination_db.execute("PRAGMA integrity_check").fetchone()
         integrity = integrity_row[0] if integrity_row else "no_result"
         if integrity != "ok":
