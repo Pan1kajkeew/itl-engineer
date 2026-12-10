@@ -43,9 +43,9 @@ class SQLiteConnectionPolicyTests(unittest.TestCase):
             db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("INSERT INTO state VALUES ('telegram_update_offset', '812')")
             db.commit()  # Migration starts its own BEGIN IMMEDIATE transaction.
-            self.assertEqual(migrate_schema(db), 1)
-            self.assertEqual(migrate_schema(db), 1)
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(migrate_schema(db), 2)
+            self.assertEqual(migrate_schema(db), 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
             self.assertEqual(
                 db.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0],
                 "812",
@@ -53,6 +53,116 @@ class SQLiteConnectionPolicyTests(unittest.TestCase):
             self.assertIsNotNone(
                 db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='telegram_users'").fetchone()
             )
+
+    def test_v1_database_upgrades_to_v2_without_losing_existing_rows(self):
+        with connect_sqlite(self.path) as db:
+            db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("INSERT INTO state VALUES ('telegram_update_offset', '812')")
+            db.execute("PRAGMA user_version=1")
+            db.commit()
+
+            self.assertEqual(migrate_schema(db), 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(
+                db.execute(
+                    "SELECT value FROM state WHERE key='telegram_update_offset'"
+                ).fetchone()[0],
+                "812",
+            )
+            columns = {
+                row[1] for row in db.execute("PRAGMA table_info(opendota_match_details)")
+            }
+            self.assertEqual(
+                columns,
+                {
+                    "match_id", "fetched_at_utc", "payload_sha256",
+                    "attempts", "status", "retry_after_utc",
+                },
+            )
+            self.assertIsNotNone(
+                db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='index' "
+                    "AND name='idx_opendota_match_details_retry'"
+                ).fetchone()
+            )
+
+    def test_opendota_detail_dedup_success_and_retry_backoff_are_persistent(self):
+        with patch.dict("os.environ", {"DATA_DIR": self.temp.name}):
+            store = Store()
+
+        self.assertTrue(
+            store.mark_opendota_match_detail_failed(
+                "match-42",
+                "2026-12-10T12:00:00+00:00",
+                "2026-12-10T12:05:00+00:00",
+            )
+        )
+        self.assertIn(
+            "match-42",
+            store.opendota_match_detail_excluded_ids("2026-12-10T12:04:59+00:00"),
+        )
+        self.assertNotIn(
+            "match-42",
+            store.opendota_match_detail_excluded_ids("2026-12-10T12:05:00+00:00"),
+        )
+        with store.connect() as db:
+            row = db.execute(
+                "SELECT attempts,status,retry_after_utc "
+                "FROM opendota_match_details WHERE match_id='match-42'"
+            ).fetchone()
+        self.assertEqual(row, (1, "FAILED", "2026-12-10T12:05:00+00:00"))
+
+        self.assertTrue(
+            store.mark_opendota_match_detail_failed(
+                "match-42",
+                "2026-12-10T12:06:00+00:00",
+                "2026-12-10T12:11:00+00:00",
+            )
+        )
+        with store.connect() as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT attempts FROM opendota_match_details WHERE match_id='match-42'"
+                ).fetchone()[0],
+                2,
+            )
+
+        self.assertTrue(
+            store.mark_opendota_match_detail_fetched(
+                "match-42",
+                "2026-12-10T12:12:00+00:00",
+                "sha256-example",
+            )
+        )
+        self.assertIn(
+            "match-42",
+            store.opendota_match_detail_excluded_ids("2026-12-10T12:12:01+00:00"),
+        )
+        with store.connect() as db:
+            row = db.execute(
+                "SELECT attempts,status,retry_after_utc,payload_sha256 "
+                "FROM opendota_match_details WHERE match_id='match-42'"
+            ).fetchone()
+        self.assertEqual(row, (2, "SUCCESS", None, "sha256-example"))
+
+        # Repeated successful records remain idempotent and do not rewrite the
+        # first validated success timestamp/hash.
+        self.assertFalse(
+            store.mark_opendota_match_detail_fetched(
+                "match-42",
+                "2026-12-10T12:20:00+00:00",
+                "different-hash",
+            )
+        )
+        with store.connect() as db:
+            row = db.execute(
+                "SELECT fetched_at_utc,payload_sha256,attempts,status "
+                "FROM opendota_match_details WHERE match_id='match-42'"
+            ).fetchone()
+        self.assertEqual(
+            row,
+            ("2026-12-10T12:12:00+00:00", "sha256-example", 2, "SUCCESS"),
+        )
 
     def test_failed_migration_rolls_back_schema_and_version(self):
         with connect_sqlite(self.path) as db:
