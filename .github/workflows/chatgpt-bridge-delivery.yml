@@ -73,6 +73,7 @@ jobs:
         run: python -m dota2.bridge_delivery
 
       - name: Persist delivery deduplication state
+        id: persist_delivery_state
         env:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
           DATA_DIR: data/runtime
@@ -80,8 +81,28 @@ jobs:
           OUTPUT_DIR: dota2/output
         run: python -c "from dota2.github_runner import save_runtime_state; save_runtime_state()"
 
+      - name: Validate encrypted runtime-state checkpoint
+        id: validate_runtime_state
+        if: always()
+        env:
+          PERSIST_OUTCOME: ${{ steps.persist_delivery_state.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$PERSIST_OUTCOME" != "success" ]; then
+            echo "::error::Runtime-state persistence step did not succeed."
+            exit 1
+          fi
+          state_file="data/runtime-state.enc"
+          if [ ! -s "$state_file" ]; then
+            echo "::error::Encrypted runtime-state checkpoint is missing or empty."
+            exit 1
+          fi
+          size_bytes="$(wc -c < "$state_file" | tr -d '[:space:]')"
+          echo "valid=true" >> "$GITHUB_OUTPUT"
+          echo "RUNTIME STATE CHECKPOINT: ${size_bytes} bytes"
+
       - name: Upload encrypted runtime state
-        if: always() && hashFiles('data/runtime-state.enc') != ''
+        if: always() && steps.validate_runtime_state.outputs.valid == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dota2-runtime-state

@@ -274,5 +274,89 @@ class TelegramPollingIsolationTests(unittest.TestCase):
         self.assertTrue(store.get_state("telegram_poller_last_success_at_utc"))
 
 
+
+class RuntimeStateSaveTests(unittest.TestCase):
+    def test_save_emits_complete_encrypted_checkpoint_and_metrics(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            db_path = runtime / "dota2.sqlite3"
+            with sqlite3.connect(db_path) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+            fixtures_path = runtime / "fixtures.json"
+            fixtures_path.write_text('{"fixtures":[]}', encoding="utf-8")
+            latest_path = root / "output" / "latest.json"
+            latest_path.parent.mkdir(parents=True)
+            latest_path.write_text('{"snapshot_id":"snapshot-test"}', encoding="utf-8")
+            artifact_path = root / "runtime-state.enc"
+            key = Fernet.generate_key()
+
+            with patch.multiple(
+                github_runner,
+                STATE_KEY=key.decode("ascii"),
+                STATE_ARTIFACT_PATH=artifact_path,
+                DB_PATH=db_path,
+                FIXTURES_PATH=fixtures_path,
+                LATEST_PATH=latest_path,
+                HISTORY_PATH=runtime / "map-history.jsonl",
+                CALIBRATION_MODEL_PATH=runtime / "map-model.json",
+                CALIBRATION_REPORT_PATH=runtime / "map-report.json",
+                SERIES_PLAYER_HISTORY_PATH=runtime / "series-history.jsonl",
+                SERIES_MODEL_PATH=runtime / "series-model.json",
+                SERIES_REPORT_PATH=runtime / "series-report.json",
+            ):
+                result = github_runner.save_runtime_state()
+
+            self.assertEqual(result, artifact_path)
+            encrypted = artifact_path.read_bytes()
+            plain = Fernet(key).decrypt(encrypted)
+            with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                self.assertEqual(
+                    set(archive.namelist()),
+                    {"dota2.sqlite3", "fixtures.json", "latest.json"},
+                )
+                self.assertIn(b"telegram_update_offset", archive.read("dota2.sqlite3"))
+            self.assertFalse(db_path.exists())
+
+    def test_incomplete_checkpoint_does_not_replace_previous_good_artifact(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            db_path = runtime / "dota2.sqlite3"
+            with sqlite3.connect(db_path) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT)")
+            latest_path = root / "latest.json"
+            latest_path.write_text('{"snapshot_id":"snapshot-test"}', encoding="utf-8")
+            artifact_path = root / "runtime-state.enc"
+            artifact_path.write_bytes(b"previous-good-checkpoint")
+            key = Fernet.generate_key()
+
+            with patch.multiple(
+                github_runner,
+                STATE_KEY=key.decode("ascii"),
+                STATE_ARTIFACT_PATH=artifact_path,
+                DB_PATH=db_path,
+                FIXTURES_PATH=runtime / "missing-fixtures.json",
+                LATEST_PATH=latest_path,
+                HISTORY_PATH=runtime / "map-history.jsonl",
+                CALIBRATION_MODEL_PATH=runtime / "map-model.json",
+                CALIBRATION_REPORT_PATH=runtime / "map-report.json",
+                SERIES_PLAYER_HISTORY_PATH=runtime / "series-history.jsonl",
+                SERIES_MODEL_PATH=runtime / "series-model.json",
+                SERIES_REPORT_PATH=runtime / "series-report.json",
+            ):
+                with self.assertRaisesRegex(RuntimeError, "incomplete checkpoint"):
+                    github_runner.save_runtime_state()
+
+            self.assertEqual(artifact_path.read_bytes(), b"previous-good-checkpoint")
+
+
 if __name__ == "__main__":
     unittest.main()

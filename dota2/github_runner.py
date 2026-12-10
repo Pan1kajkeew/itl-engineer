@@ -121,6 +121,7 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
 
 def restore_runtime_state() -> bool:
     """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
+    restore_started = time.perf_counter()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
     if not REPOSITORY:
@@ -230,6 +231,13 @@ def restore_runtime_state() -> bool:
         "| created:",
         selected_artifact.get("created_at"),
     )
+    print("RUNTIME STATE RESTORE METRICS:", json.dumps({
+        "artifact_id": selected_artifact.get("id"),
+        "encrypted_bytes": len(archive_bytes),
+        "restored_members": sorted(restored_files),
+        "restored_bytes": sum(len(value) for value in restored_files.values()),
+        "duration_ms": round((time.perf_counter() - restore_started) * 1000, 1),
+    }, ensure_ascii=False))
     return True
 
 
@@ -422,6 +430,7 @@ def restore_local_runtime_state_artifact() -> bool:
 
 def save_runtime_state() -> Path:
     """Encrypt PII-bearing SQLite state before it is uploaded as a public-repo artifact."""
+    save_started = time.perf_counter()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
 
@@ -451,7 +460,18 @@ def save_runtime_state() -> Path:
             if path.is_file():
                 archive.write(path, archive_name)
 
-    encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(buffer.getvalue())
+    archive_bytes = buffer.getvalue()
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+        available = set(archive.namelist())
+    required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    missing = required_members - available
+    if missing:
+        raise RuntimeError(
+            "Refusing to replace runtime state with an incomplete checkpoint; missing: "
+            + ", ".join(sorted(missing))
+        )
+
+    encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(archive_bytes)
     STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = STATE_ARTIFACT_PATH.with_name(STATE_ARTIFACT_PATH.name + ".tmp")
     try:
@@ -476,6 +496,12 @@ def save_runtime_state() -> Path:
             pass
 
     print("RUNTIME STATE ENCRYPTED:", STATE_ARTIFACT_PATH)
+    print("RUNTIME STATE SAVE METRICS:", json.dumps({
+        "archive_bytes": len(archive_bytes),
+        "encrypted_bytes": len(encrypted),
+        "members": sorted(available),
+        "duration_ms": round((time.perf_counter() - save_started) * 1000, 1),
+    }, ensure_ascii=False))
     return STATE_ARTIFACT_PATH
 
 
