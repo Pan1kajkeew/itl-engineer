@@ -55,7 +55,7 @@ Indexes cover timestamp, provider/time and endpoint/time. A reservation is writt
 
 The `charged` flag means **reserved against Dota2ty's internal budget**. It does not claim that OpenDota billed the request. The API key and query string are never stored in the ledger.
 
-The ledger reports cache hits, but this change does not add a response cache. Until a real cache is implemented, cache-hit savings are zero/unknown rather than estimated.
+Cache-hit events are recorded for the existing 12-hour OpenDota Teams directory cache. Each cache hit represents one avoided `/teams` HTTP call for that collector cycle. Other cache layers contribute only when explicitly instrumented; savings are measured from cache-hit rows, not extrapolated.
 
 ## Retry behavior
 
