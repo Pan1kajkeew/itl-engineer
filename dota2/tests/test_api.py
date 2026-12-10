@@ -36,6 +36,7 @@ class Dota2tyApiContractTests(unittest.TestCase):
             "team_analysis": {"fixture_lean": []},
             "bookmaker_data_used": False,
             "source_health": {"OpenDotaLive": {"status": "OK"}},
+            "provider_budgets": {"OpenDota": {"status": "OK", "requests_month": 123}},
             "data_quality": {"grade": "B"},
             "post_match_details": [{
                 "status": "OK",
@@ -120,6 +121,7 @@ class Dota2tyApiContractTests(unittest.TestCase):
             quality["source_health"]["OpenDotaProMatches"]["status"],
             "STALE",
         )
+        self.assertEqual(quality["provider_budgets"]["OpenDota"]["requests_month"], 123)
         self.assertEqual(
             quality["source_freshness"]["OpenDotaTeams"]["stale_after_seconds"],
             43200,
