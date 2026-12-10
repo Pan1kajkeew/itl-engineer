@@ -389,6 +389,14 @@ def restore_runtime_state() -> bool:
 
 def _restore_historical_calibration_artifact() -> bool:
     """Refresh local calibration data when a newer historical artifact is available."""
+    historical_journal = HISTORY_PATH.with_name(
+        HISTORY_PATH.name + ".restore-journal.json"
+    )
+    if historical_journal.is_file():
+        # Complete or roll back an interrupted calibration generation before
+        # reading its report or comparing it with a remote artifact.
+        recover_pending_restore(historical_journal)
+
     if not REPOSITORY or not GITHUB_TOKEN:
         return False
 
@@ -508,15 +516,8 @@ def _restore_historical_calibration_artifact() -> bool:
                 ).encode("utf-8"),
             )
 
-            # Recover a prior interrupted calibration-only generation before
-            # reading or replacing any member. This journal is separate from the
-            # SQLite runtime-state journal and never opens/replaces the live DB.
-            historical_journal = HISTORY_PATH.with_name(
-                HISTORY_PATH.name + ".restore-journal.json"
-            )
-            if historical_journal.is_file():
-                recover_pending_restore(historical_journal)
-
+            # This calibration-only journal is separate from the SQLite
+            # runtime-state journal and never opens/replaces the live database.
             historical_payloads = {
                 name: content for name, (_target, content) in found.items()
             }
