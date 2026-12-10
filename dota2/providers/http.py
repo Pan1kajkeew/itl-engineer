@@ -1,60 +1,178 @@
 from __future__ import annotations
 
 import json
+import random
+import socket
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
+
+from .quota import authorize_request, finish_request
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[object | None, dict]:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            "User-Agent": "ITL-Dota2-Intelligence/1.0",
-            **(headers or {}),
-        },
-    )
-    fetched_at = utc_now()
+def _retry_after(headers) -> float | None:
+    raw = (headers or {}).get("Retry-After")
+    if raw is None:
+        return None
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-            meta = {
-                "status": "OK",
-                "http_status": response.status,
-                "fetched_at_utc": fetched_at,
-                "rate_limit_remaining": response.headers.get("X-Rate-Limit-Remaining"),
-            }
-            return payload, meta
-    except urllib.error.HTTPError as exc:
-        # Never include request headers or credentials in persisted error details.
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
         try:
-            body = exc.read(1024).decode("utf-8", errors="replace").strip()
-        except Exception:
-            body = ""
-        safe_body = " ".join(body.split())[:240]
-        retry_after_seconds = None
+            target = parsedate_to_datetime(str(raw))
+            if target.tzinfo is None:
+                target = target.replace(tzinfo=timezone.utc)
+            return max(0.0, (target - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+
+def _error_category(exc, status=None) -> str:
+    if status is not None:
+        return f"HTTP_{int(status)}"
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return "TIMEOUT"
+    if isinstance(exc, urllib.error.URLError):
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            return "TIMEOUT"
+        return "CONNECTION_ERROR"
+    if isinstance(exc, (ValueError, UnicodeDecodeError)):
+        return "INVALID_RESPONSE"
+    return type(exc).__name__.upper()
+
+
+def _retry_delay(status: int | None, retry_after: float | None, retry_count: int) -> float:
+    if retry_after is not None:
+        return min(600.0, max(0.0, retry_after))
+    base = 2.0 if status == 429 else 3.0 if status == 521 else 1.5
+    return min(60.0, base * (2 ** retry_count)) + random.uniform(0.0, 0.75)
+
+
+def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[object | None, dict]:
+    """Fetch JSON; OpenDota attempts are centrally budgeted, logged and retried."""
+    is_opendota = urlsplit(url).hostname == "api.opendota.com"
+    max_retries = 0
+    if is_opendota:
         try:
-            raw_retry_after = (exc.headers or {}).get("Retry-After")
-            if raw_retry_after is not None:
-                retry_after_seconds = max(0.0, min(120.0, float(raw_retry_after)))
+            max_retries = max(0, min(5, int(__import__("os").getenv("OPENDOTA_MAX_RETRIES", "3"))))
         except (TypeError, ValueError):
-            retry_after_seconds = None
-        return None, {
-            "status": "ERROR",
-            "http_status": exc.code,
-            "fetched_at_utc": fetched_at,
-            "retry_after_seconds": retry_after_seconds,
-            "rate_limit_remaining": (exc.headers or {}).get("X-Rate-Limit-Remaining"),
-            "error": f"HTTP {exc.code}" + (f": {safe_body}" if safe_body else ""),
-        }
-    except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
-        return None, {
-            "status": "ERROR",
-            "fetched_at_utc": fetched_at,
-            "error": type(exc).__name__ + ": " + str(exc)[:240],
-        }
+            max_retries = 3
+
+    last_meta: dict = {}
+    for retry_count in range(max_retries + 1):
+        reservation = None
+        if is_opendota:
+            try:
+                reservation = authorize_request(url, retry_count=retry_count)
+            except Exception as exc:
+                return None, {
+                    "status": "ERROR", "error": "OpenDota quota ledger unavailable",
+                    "error_category": "QUOTA_MANAGER_UNAVAILABLE",
+                    "fetched_at_utc": utc_now(), "retry_count": retry_count,
+                }
+            if not reservation.get("allowed"):
+                return None, {
+                    "status": "BUDGET_EXHAUSTED",
+                    "error": reservation.get("error_category") or "BUDGET_EXHAUSTED",
+                    "error_category": reservation.get("error_category") or "BUDGET_EXHAUSTED",
+                    "fetched_at_utc": utc_now(), "retry_count": retry_count,
+                    "request_priority": reservation.get("priority"),
+                    "endpoint": reservation.get("endpoint"),
+                    "budget_usage": {
+                        "monthly": reservation.get("monthly_used"),
+                        "daily": reservation.get("daily_used"),
+                    },
+                }
+
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "ITL-Dota2-Intelligence/1.0",
+                **(headers or {}),
+            },
+        )
+        started = time.monotonic()
+        fetched_at = utc_now()
+        payload = None
+        meta = {}
+        http_status = None
+        error_category = None
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                http_status = response.status
+                payload = json.loads(response.read().decode("utf-8"))
+                meta = {
+                    "status": "OK",
+                    "http_status": http_status,
+                    "fetched_at_utc": fetched_at,
+                    "rate_limit_remaining": response.headers.get("X-Rate-Limit-Remaining"),
+                    "retry_count": retry_count,
+                }
+        except urllib.error.HTTPError as exc:
+            http_status = exc.code
+            try:
+                body = exc.read(1024).decode("utf-8", errors="replace").strip()
+            except Exception:
+                body = ""
+            safe_body = " ".join(body.split())[:240]
+            retry_after_seconds = _retry_after(exc.headers)
+            error_category = _error_category(exc, http_status)
+            meta = {
+                "status": "ERROR",
+                "http_status": http_status,
+                "fetched_at_utc": fetched_at,
+                "retry_after_seconds": retry_after_seconds,
+                "rate_limit_remaining": (exc.headers or {}).get("X-Rate-Limit-Remaining"),
+                "error_category": error_category,
+                "retry_count": retry_count,
+                "error": f"HTTP {http_status}" + (f": {safe_body}" if safe_body else ""),
+            }
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ValueError, UnicodeDecodeError) as exc:
+            error_category = _error_category(exc)
+            meta = {
+                "status": "ERROR",
+                "fetched_at_utc": fetched_at,
+                "error_category": error_category,
+                "retry_count": retry_count,
+                "error": type(exc).__name__ + ": " + str(exc)[:240],
+            }
+
+        duration_ms = int((time.monotonic() - started) * 1000)
+        if is_opendota and reservation:
+            try:
+                finish_request(
+                    reservation["request_id"], http_status,
+                    meta.get("status", "ERROR"), duration_ms,
+                    retry_count=retry_count, error_category=error_category,
+                )
+            except Exception:
+                # The HTTP result is real, but the ledger failure is surfaced so
+                # operators can detect incomplete accounting in the snapshot logs.
+                meta["ledger_update_error"] = True
+
+        if meta.get("status") == "OK":
+            return payload, meta
+
+        last_meta = meta
+        retryable = (
+            http_status == 429
+            or (http_status is not None and 500 <= http_status <= 599)
+            or error_category in {"TIMEOUT", "CONNECTION_ERROR"}
+        )
+        if not is_opendota or not retryable or retry_count >= max_retries:
+            break
+        delay = _retry_delay(http_status, meta.get("retry_after_seconds"), retry_count)
+        time.sleep(delay)
+
+    return None, last_meta
+
+
+__all__ = ["get_json", "utc_now"]
