@@ -147,6 +147,24 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
         db.close()
 
 
+def _atomic_write_bytes(target: Path, payload: bytes) -> None:
+    """Replace one restored runtime file only after its full contents are durable."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".restore.tmp")
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
 def restore_runtime_state() -> bool:
     """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
     restore_started = time.perf_counter()
@@ -250,9 +268,7 @@ def restore_runtime_state() -> bool:
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
     for name, payload_bytes in restored_files.items():
-        target = destinations[name]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(payload_bytes)
+        _atomic_write_bytes(destinations[name], payload_bytes)
 
     _restore_historical_calibration_artifact()
 
@@ -442,21 +458,7 @@ def restore_local_runtime_state_artifact() -> bool:
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     for name, payload in restored_files.items():
-        target = destinations[name]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_name(target.name + ".restore.tmp")
-        try:
-            with temporary.open("wb") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, target)
-        except Exception:
-            try:
-                temporary.unlink()
-            except OSError:
-                pass
-            raise
+        _atomic_write_bytes(destinations[name], payload)
 
     print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
     return True
@@ -479,28 +481,55 @@ def save_runtime_state() -> Path:
     if DB_PATH.is_file():
         sqlite_metrics = _validate_sqlite_database(DB_PATH.read_bytes(), "checkpoint save")
 
+    # Gzip history files are already compressed: deflating them again wastes
+    # CPU without meaningful size savings. Use fast DEFLATE for SQLite/JSON
+    # and ZIP_STORED for .gz members. Keep the encrypted outer artifact opaque.
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        if DB_PATH.is_file():
-            archive.write(DB_PATH, "dota2.sqlite3")
-        if FIXTURES_PATH.is_file():
-            archive.write(FIXTURES_PATH, "fixtures.json")
-        if LATEST_PATH.is_file():
-            archive.write(LATEST_PATH, "latest.json")
-        for path, archive_name in (
-            (HISTORY_PATH, HISTORY_FILENAME),
-            (CALIBRATION_MODEL_PATH, MODEL_FILENAME),
-            (CALIBRATION_REPORT_PATH, REPORT_FILENAME),
-            (SERIES_PLAYER_HISTORY_PATH, SERIES_PLAYER_HISTORY_FILENAME),
-            (SERIES_MODEL_PATH, SERIES_MODEL_FILENAME),
-            (SERIES_REPORT_PATH, SERIES_REPORT_FILENAME),
-        ):
-            if path.is_file():
-                archive.write(path, archive_name)
+    member_sources = (
+        (DB_PATH, "dota2.sqlite3"),
+        (FIXTURES_PATH, "fixtures.json"),
+        (LATEST_PATH, "latest.json"),
+        (HISTORY_PATH, HISTORY_FILENAME),
+        (CALIBRATION_MODEL_PATH, MODEL_FILENAME),
+        (CALIBRATION_REPORT_PATH, REPORT_FILENAME),
+        (SERIES_PLAYER_HISTORY_PATH, SERIES_PLAYER_HISTORY_FILENAME),
+        (SERIES_MODEL_PATH, SERIES_MODEL_FILENAME),
+        (SERIES_REPORT_PATH, SERIES_REPORT_FILENAME),
+    )
+    available = set()
+    with zipfile.ZipFile(
+        buffer,
+        "w",
+        compression=zipfile.ZIP_DEFLATED,
+        compresslevel=1,
+    ) as archive:
+        for path, archive_name in member_sources:
+            if not path.is_file():
+                continue
+            compression = (
+                zipfile.ZIP_STORED
+                if archive_name.endswith(".gz")
+                else zipfile.ZIP_DEFLATED
+            )
+            archive.write(
+                path,
+                archive_name,
+                compress_type=compression,
+                compresslevel=1 if compression == zipfile.ZIP_DEFLATED else None,
+            )
+            available.add(archive_name)
 
     archive_bytes = buffer.getvalue()
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
-        available = set(archive.namelist())
+        member_metrics = [
+            {
+                "name": item.filename,
+                "source_bytes": item.file_size,
+                "archive_bytes": item.compress_size,
+                "compression": "stored" if item.compress_type == zipfile.ZIP_STORED else "deflate",
+            }
+            for item in archive.infolist()
+        ]
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
     missing = required_members - available
     if missing:
@@ -541,6 +570,8 @@ def save_runtime_state() -> Path:
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),
         "members": sorted(available),
+        "member_metrics": member_metrics,
+        "compression_profile": "deflate_level_1_with_precompressed_gzip_stored",
         "duration_ms": round((time.perf_counter() - save_started) * 1000, 1),
     }, ensure_ascii=False))
     return STATE_ARTIFACT_PATH

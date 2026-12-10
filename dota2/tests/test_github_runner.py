@@ -322,6 +322,51 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 self.assertIn(b"telegram_update_offset", archive.read("dota2.sqlite3"))
             self.assertFalse(db_path.exists())
 
+    def test_runtime_checkpoint_uses_fast_deflate_and_stores_gzip_history(self):
+        import gzip
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            db_path = runtime / "dota2.sqlite3"
+            with sqlite3.connect(db_path) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+            fixtures_path = runtime / "fixtures.json"
+            fixtures_path.write_text('{"fixtures":[]}', encoding="utf-8")
+            latest_path = root / "output" / "latest.json"
+            latest_path.parent.mkdir(parents=True)
+            latest_path.write_text('{"snapshot_id":"snapshot-test"}', encoding="utf-8")
+            history_path = runtime / "history.json.gz"
+            history_path.write_bytes(gzip.compress(b'{"series":[]}' * 100))
+            artifact_path = root / "runtime-state.enc"
+            key = Fernet.generate_key()
+
+            with patch.multiple(
+                github_runner,
+                STATE_KEY=key.decode("ascii"),
+                STATE_ARTIFACT_PATH=artifact_path,
+                DB_PATH=db_path,
+                FIXTURES_PATH=fixtures_path,
+                LATEST_PATH=latest_path,
+                HISTORY_PATH=history_path,
+                CALIBRATION_MODEL_PATH=runtime / "map-model.json",
+                CALIBRATION_REPORT_PATH=runtime / "map-report.json",
+                SERIES_PLAYER_HISTORY_PATH=runtime / "series-history.jsonl",
+                SERIES_MODEL_PATH=runtime / "series-model.json",
+                SERIES_REPORT_PATH=runtime / "series-report.json",
+            ):
+                github_runner.save_runtime_state()
+
+            plain = Fernet(key).decrypt(artifact_path.read_bytes())
+            with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                members = {item.filename: item for item in archive.infolist()}
+                self.assertEqual(members[HISTORY_FILENAME].compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(members["dota2.sqlite3"].compress_type, zipfile.ZIP_DEFLATED)
+                self.assertEqual(archive.read(HISTORY_FILENAME), history_path.read_bytes())
+
     def test_sqlite_integrity_check_and_telegram_state_survive_database_roundtrip(self):
         import sqlite3
 
@@ -416,11 +461,19 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 github_runner, "_restore_historical_calibration_artifact", return_value=False
             ):
                 self.assertTrue(github_runner.restore_runtime_state())
+                # Simulate a runner crash immediately after restore, before a new
+                # checkpoint is saved. The next runner must replay the same
+                # checkpoint idempotently without advancing offsets or duplicating events.
+                self.assertTrue(github_runner.restore_runtime_state())
 
             with sqlite3.connect(runtime / "dota2.sqlite3") as restored:
                 self.assertEqual(
                     restored.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0],
                     "123",
+                )
+                self.assertEqual(
+                    restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0],
+                    1,
                 )
                 self.assertIsNotNone(restored.execute(
                     "SELECT 1 FROM sent_events WHERE event_key='event:already-sent'"
