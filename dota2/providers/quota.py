@@ -222,10 +222,15 @@ def quota_report(now: datetime | None = None) -> dict:
         day = _usage(db, day_start)
         week = _usage(db, week_start)
         month = _usage(db, month_start)
-        blocked = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE response_status='BUDGET_EXHAUSTED'").fetchone()[0]
-        errors = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE response_status='ERROR'").fetchone()[0]
-        retries = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE retry_count>0").fetchone()[0]
-        cache_hits = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE cache_hit=1").fetchone()[0]
+        blocked = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE timestamp_utc>=? AND response_status='BUDGET_EXHAUSTED'", (_iso(month_start),)).fetchone()[0]
+        errors = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE timestamp_utc>=? AND response_status='ERROR'", (_iso(month_start),)).fetchone()[0]
+        retries = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE timestamp_utc>=? AND retry_count>0", (_iso(month_start),)).fetchone()[0]
+        cache_hits = db.execute("SELECT COUNT(*) FROM provider_request_ledger WHERE timestamp_utc>=? AND cache_hit=1", (_iso(month_start),)).fetchone()[0]
+        error_categories = db.execute(
+            "SELECT error_category,COUNT(*) FROM provider_request_ledger "
+            "WHERE timestamp_utc>=? AND error_category IS NOT NULL GROUP BY error_category ORDER BY error_category",
+            (_iso(month_start),),
+        ).fetchall()
         by_endpoint = db.execute(
             "SELECT endpoint,COUNT(*),SUM(charged),SUM(CASE WHEN response_status='ERROR' THEN 1 ELSE 0 END) "
             "FROM provider_request_ledger WHERE provider='opendota' AND timestamp_utc>=? GROUP BY endpoint ORDER BY endpoint",
@@ -244,10 +249,12 @@ def quota_report(now: datetime | None = None) -> dict:
             "retry_budget": cfg["retry_budget"], "per_minute_budget": cfg["per_minute_budget"],
             "requests_minute": _usage(db, now - timedelta(minutes=1)),
             "projected_month_end": projected,
+            "provider_usage": [{"provider": "opendota", "requests_month": month}],
             "endpoint_usage": [
                 {"endpoint": row[0], "requests": row[1], "charged": row[2] or 0, "errors": row[3] or 0}
                 for row in by_endpoint
             ],
+            "error_categories": [{"category": row[0], "count": row[1]} for row in error_categories],
             "provider_official_limit": {
                 "free_tier_monthly_calls": 50000, "free_tier_requests_per_minute": 60,
                 "account_specific_tier": "UNKNOWN",
