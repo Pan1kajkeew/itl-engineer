@@ -172,7 +172,7 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
 
 
 def _validate_sqlite_database(payload: bytes, context: str) -> dict:
-    """Reject corrupt SQLite snapshots before restoring or publishing them."""
+    """Validate SQLite integrity and collect a non-sensitive table inventory."""
     import sqlite3
 
     if not payload:
@@ -184,49 +184,51 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
         integrity = result[0] if result else "no_result"
         if integrity != "ok":
             raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
+
+        table_names = [
+            str(row[0])
+            for row in db.execute(
+                "SELECT name FROM sqlite_master "
+                "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            ).fetchall()
+        ]
+        table_counts = {}
+        for table_name in table_names:
+            safe_name = table_name.replace('"', '""')
+            table_counts[table_name] = int(
+                db.execute(f'SELECT COUNT(*) FROM "{safe_name}"').fetchone()[0]
+            )
+
+        state_keys = set()
+        if "state" in table_counts:
+            state_keys = {
+                str(row[0]) for row in db.execute("SELECT key FROM state").fetchall()
+            }
         foreign_key_violations = db.execute("PRAGMA foreign_key_check").fetchall()
         if foreign_key_violations:
             raise RuntimeError(
                 f"{context}: SQLite foreign_key_check failed: "
                 f"{len(foreign_key_violations)} violation(s)"
             )
-        state_rows = db.execute("SELECT COUNT(*) FROM state").fetchone()[0] if db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'"
-        ).fetchone() else 0
-        sent_event_rows = db.execute(
-            "SELECT COUNT(*) FROM sent_events"
-        ).fetchone()[0] if db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sent_events'"
-        ).fetchone() else 0
         return {
             "integrity": integrity,
-            "foreign_key_violations": 0,
-            "state_rows": state_rows,
-            "sent_event_rows": sent_event_rows,
+            "foreign_key_violations": len(foreign_key_violations),
+            "state_rows": table_counts.get("state", 0),
+            "sent_event_rows": table_counts.get("sent_events", 0),
+            "table_counts": table_counts,
+            "state_key_count": len(state_keys),
+            "state_key_presence": {
+                "telegram_update_offset": "telegram_update_offset" in state_keys,
+                "scheduler_last_success": any(
+                    "last_successful" in key and "schedule" in key
+                    for key in state_keys
+                ),
+            },
         }
     except sqlite3.DatabaseError as exc:
         raise RuntimeError(f"{context}: invalid SQLite database ({type(exc).__name__})") from exc
     finally:
         db.close()
-
-
-def _atomic_write_bytes(target: Path, payload: bytes) -> None:
-    """Replace one restored runtime file only after its full contents are durable."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".restore.tmp")
-    try:
-        with temporary.open("wb") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, target)
-    except Exception:
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise
-
 
 def _restore_journal_path() -> Path:
     return DB_PATH.with_name(DB_PATH.name + ".restore-journal.json")
@@ -371,6 +373,9 @@ def restore_runtime_state() -> bool:
         "sqlite_integrity": sqlite_metrics["integrity"],
         "sqlite_state_rows": sqlite_metrics["state_rows"],
         "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"],
+        "sqlite_table_counts": sqlite_metrics["table_counts"],
+        "sqlite_state_key_count": sqlite_metrics["state_key_count"],
+        "sqlite_state_key_presence": sqlite_metrics["state_key_presence"],
         "artifact_id": selected_artifact.get("id"),
         "encrypted_bytes": len(archive_bytes),
         "restored_members": sorted(restored_files),
@@ -727,6 +732,9 @@ def save_runtime_state() -> Path:
         "sqlite_integrity": sqlite_metrics["integrity"] if sqlite_metrics else "missing",
         "sqlite_state_rows": sqlite_metrics["state_rows"] if sqlite_metrics else 0,
         "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"] if sqlite_metrics else 0,
+        "sqlite_table_counts": sqlite_metrics["table_counts"] if sqlite_metrics else {},
+        "sqlite_state_key_count": sqlite_metrics["state_key_count"] if sqlite_metrics else 0,
+        "sqlite_state_key_presence": sqlite_metrics["state_key_presence"] if sqlite_metrics else {},
         "sqlite_checkpoint": backup_metrics,
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),
