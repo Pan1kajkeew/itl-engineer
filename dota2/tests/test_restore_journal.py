@@ -163,6 +163,33 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertEqual(Path(str(database) + "-wal").read_bytes(), b"old-wal")
             self.assertEqual(Path(str(database) + "-shm").read_bytes(), b"old-shm")
 
+
+    def test_first_restore_succeeds_when_runtime_directory_does_not_exist(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "not-created" / "runtime"
+            database = runtime / "dota2.sqlite3"
+            destinations = {
+                "dota2.sqlite3": database,
+                "fixtures.json": runtime / "fixtures.json",
+                "latest.json": root / "output" / "latest.json",
+            }
+            payloads = {
+                "dota2.sqlite3": b"first-database",
+                "fixtures.json": b"first-fixtures",
+                "latest.json": b"first-latest",
+            }
+            journal = database.with_name(database.name + ".restore-journal.json")
+
+            restore_journal.atomic_restore_files(
+                payloads, destinations, journal_path=journal
+            )
+
+            self.assertEqual(database.read_bytes(), payloads["dota2.sqlite3"])
+            self.assertEqual(destinations["fixtures.json"].read_bytes(), payloads["fixtures.json"])
+            self.assertEqual(destinations["latest.json"].read_bytes(), payloads["latest.json"])
+            self.assertFalse(journal.exists())
+
     def test_corrupt_journal_fails_closed_and_preserves_runtime_files(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
