@@ -173,6 +173,7 @@ class CollectorSchedulerHealthSourceTests(unittest.TestCase):
         remote_result = {
             "status": "STALE",
             "reason_code": "SCHEDULE_GAP_EXCEEDED",
+            "remote_lookup_status": "OK",
             "authoritative_source": "GitHubActionsWorkflowRuns",
         }
         captured = "2026-12-08T16:30:00Z"
