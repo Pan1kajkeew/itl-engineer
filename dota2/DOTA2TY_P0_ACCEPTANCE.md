@@ -4,13 +4,13 @@ Status date: 2026-12-10
 
 Repository: `Pan1kajkeew/itl-engineer`  
 Branch: `fix/dota2ty-p0-06-sqlite-reliability-20261210`  
-Evidence HEAD: `ddf39de61f10dd69719c0b6bd9773abea7dab2de`
+Evidence HEAD: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`
 
 | Area | Code | Tests | CI | Production | Evidence |
 |---|---|---|---|---|---|
 | SQLite | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Canonical policy and schema migrations are implemented in `dota2/sqlite_db.py` and `dota2/store.py`; backup validation is in `dota2/github_runner.py`. Exact-head CI check runs exist, but conclusions/output are not fully retrievable as a result in this audit session. |
 | Restore Journal | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/restore_journal.py` implements PREPARING/PREPARED/COMMITTING/ROLLBACK_REQUIRED/COMMITTED recovery and tests exist in `dota2/tests/test_restore_journal.py`. Physical power loss and production restart are not verified. |
-| Historical restore bypass | FAIL | FAIL | NOT VERIFIED | NOT VERIFIED | `_restore_historical_calibration_artifact()` in `dota2/github_runner.py` still reads and installs archive members through sequential `target.write_bytes(content)` and has no full `testzip()`/durable journal call. This is confirmed by exact-head source inspection. |
+| Historical restore bypass | PASS (code path) | PARTIAL (regression/fault tests added) | PENDING exact-head CI | NOT VERIFIED | Historical archive now receives full ZIP CRC validation, exact-one-member checks, GZIP/JSON validation, and a separate file-only Durable Restore Journal transaction. The journal is recovered before local calibration state is read. CI must pass on the final head; production restore remains unverified. |
 | Historical Integrity | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/historical_integrity.py`, `dota2/HISTORICAL_INTEGRITY.md`, and `dota2/tests/test_historical_integrity.py` implement read-only manifests and many integrity checks. Production historical files were not supplied or inspected. |
 | Backup | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `save_runtime_state()` in `dota2/github_runner.py` uses SQLite Backup API and explicitly requires `dota2.sqlite3`, `fixtures.json`, and `latest.json`; optional history/model members are omitted when absent. Manifest/history completeness is not included in the checkpoint. |
 | AES-GCM | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | V2 AES-GCM/HKDF implementation and legacy Fernet fallback are in `dota2/github_runner.py`; negative tests and compatibility tests are present under `dota2/tests/test_github_runner.py`. Test-only validation and exact-head CI retrieval are not production proof. |
@@ -22,10 +22,10 @@ Evidence HEAD: `ddf39de61f10dd69719c0b6bd9773abea7dab2de`
 
 ## Confirmed exact-head findings
 
-1. PR #108 is open and draft. Exact recorded HEAD: `ddf39de61f10dd69719c0b6bd9773abea7dab2de`.
+1. PR #108 is open and draft. Exact recorded HEAD for this update: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`.
 2. `main` remains at `7d56063ca1ac4f74eb7699c758f8c892cc43e118` in this audit.
 3. No merge or change to `main` was performed.
-4. The separate historical calibration refresh bypass is a confirmed P0 defect and remains open.
+4. The separate historical calibration refresh bypass was confirmed and has been routed through a dedicated file-only Durable Restore Journal transaction in this update. Exact-head CI and production behavior remain to be verified.
 5. No production historical archive/database was downloaded or decrypted in this audit.
 6. No production record counts, date ranges, completeness claims or Production PASS status can be made.
 
@@ -50,10 +50,10 @@ Required members missing at save time must fail closed. Optional omissions must 
 
 ## Restore acceptance gaps
 
-- Route `_restore_historical_calibration_artifact()` through `atomic_restore_files()`.
-- Validate outer and inner archives with full ZIP CRC tests before member use.
-- Validate the history gzip and model/report JSON structures before journal staging.
-- Add fault injection for staging, commit marker, partial replacement, rollback and post-commit cleanup.
+- Historical calibration refresh now uses `atomic_restore_files(..., database_name=None)` with its own journal, leaving the live SQLite database and sidecars untouched.
+- Historical calibration artifact ZIP is validated with `ZipFile.testzip()` before member use; ambiguous duplicate member matches are rejected.
+- Validate history GZIP decompression/JSON and model/report JSON object structure before journal staging.
+- Add file-only restore success and process-interruption rollback tests; existing journal tests cover staging, partial replacement, rollback and post-commit cleanup.
 - Embed or compare a historical integrity manifest before declaring restore consistency.
 
 ## Status definitions
@@ -63,3 +63,14 @@ Required members missing at save time must fail closed. Optional omissions must 
 - PARTIAL: implemented with open verification or remaining gaps.
 - NOT VERIFIED: no sufficient evidence in this audit.
 - BLOCKED: external production access or owner action is required.
+
+
+## Historical calibration restore remediation — 2026-12-10
+
+- Added file-only mode to `dota2/restore_journal.py`; it journals non-SQLite artifact generations without touching the canonical SQLite database or WAL/SHM sidecars.
+- Routed `_restore_historical_calibration_artifact()` through that journal.
+- Recover an interrupted calibration journal before reading local calibration report metadata.
+- Validate the historical artifact ZIP CRC before reading members; require exactly one match for each required member.
+- Validate GZIP decompression and JSON parsing for map history, and JSON object structure for model/report before staging.
+- Added regression coverage for file-only success, interrupted multi-file rollback, corrupted ZIP rejection and malformed GZIP/JSON rejection.
+- Latest code evidence HEAD: `95a23db4e7adaff6d2f449c06c2b87554d8788c6`. CI and production validation are not yet claimed.
