@@ -86,6 +86,8 @@ def _connect() -> sqlite3.Connection:
 def _classify(url: str) -> tuple[str, str, str | None]:
     parsed = urlsplit(url)
     endpoint = parsed.path or "/"
+    if endpoint.startswith("/api/"):
+        endpoint = endpoint[4:]
     match = re.search(r"/matches/(\d+)", endpoint)
     match_id = match.group(1) if match else None
     if endpoint == "/proMatches" or endpoint == "/live":
