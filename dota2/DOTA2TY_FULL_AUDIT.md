@@ -102,7 +102,7 @@ The workflow contains native cron `4-59/5 * * * *` and the self-chaining `reposi
 | OpenDota Teams | FRESH | Cached directory, 54 records |
 | OpenDota ProMatches | UNKNOWN | HTTP 521, zero records in this cycle |
 | OpenDota Live | UNKNOWN | HTTP 521, zero records in this cycle |
-| OpenDota Match Details | NOT_REQUESTED in the main selector | ProMatches response was not complete; however, the series backfill separately attempted 4 detail requests and all 4 failed. The current source-health summary does not aggregate those series-backfill attempts, so this is an observability parity defect. |
+| OpenDota Match Details | NOT_REQUESTED in the main selector | ProMatches response was not complete; however, the series backfill separately attempted 4 detail requests and all 4 failed. The 521 response included a 120-second Retry-After value. The current source-health summary does not aggregate those series-backfill attempts, so this is an observability parity defect. |
 | PandaScore Schedule | FRESH | Upcoming/running requests OK; 8 matches seen |
 
 The HTTP 521 responses blocked fresh pro-match/live ingestion in this snapshot. This is an upstream availability incident; the correct system output is UNKNOWN, not synthetic or stale numeric data.
@@ -189,7 +189,7 @@ Draft PR #103 adds:
 - A shared exclusion helper that also reads successful IDs and active backoff from the series-model observation archive, preventing the main selector and series backfill from independently re-fetching the same map.
 - Regression tests for rotation, persistence, duplicate success, backoff expiry and shared series/main-selector state.
 
-The first PR #103 version passed CI runs #915 and #916 (281 tests, compile, Dashboard JavaScript validation and Docker build). The shared-series-state addition subsequently passed CI runs #926 and #927: 282 unit tests, Python compilation, Dashboard JavaScript validation and Docker build. PR remains unmerged; production effect is not yet verified.
+The first PR #103 version passed CI runs #915 and #916 (281 tests, compile, Dashboard JavaScript validation and Docker build). The shared-series-state and HTTP 521 retry additions subsequently passed CI runs #934 and #935: 283 unit tests, Python compilation, Dashboard JavaScript validation and Docker build. PR remains unmerged; production effect is not yet verified.
 
 ### Additional telemetry gap
 
@@ -236,7 +236,7 @@ No PR was merged by this audit.
 | Previous-checkpoint fallback tests | IMPLEMENTED / MERGED | PR #100 |
 | Checkpoint overhead optimization | IMPLEMENTED / MERGED | PR #101 |
 | Cross-runner production restore across multiple consecutive cycles | NOT VERIFIED | Requires production runtime evidence |
-| OpenDota detail deduplication | IMPLEMENTED / CI VERIFIED | PR #103 open; latest head passed runs #926 and #927 (282 tests) |
+| OpenDota detail deduplication | IMPLEMENTED / CI VERIFIED | PR #103 open; latest head passed runs #934 and #935 (283 tests), including cross-selector dedup and HTTP 521 retry-after |
 | Central monthly OpenDota quota manager | NOT IMPLEMENTED | No persistent global usage budget |
 | Top-10 holdout diagnostics | VERIFIED | Snapshot evidence |
 | Ten independent team models | NOT IMPLEMENTED | Shared global map model |
