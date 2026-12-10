@@ -731,6 +731,11 @@ def save_runtime_state() -> Path:
             for item in archive.infolist()
         ]
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    optional_members = {
+        HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
+        SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
+    }
+    missing_optional = optional_members - available
     missing = required_members - available
     if missing:
         raise RuntimeError(
@@ -775,6 +780,13 @@ def save_runtime_state() -> Path:
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),
         "members": sorted(available),
+        "required_members": sorted(required_members),
+        "optional_members_expected": sorted(optional_members),
+        "optional_members_missing": sorted(missing_optional),
+        "backup_completeness": (
+            "COMPLETE" if not missing_optional
+            else "PARTIAL_OPTIONAL_ARTIFACTS_MISSING"
+        ),
         "member_metrics": member_metrics,
         "compression_profile": "sqlite_backup_api_plus_deflate_level_1_with_precompressed_gzip_stored",
         "duration_ms": round((time.perf_counter() - save_started) * 1000, 1),
