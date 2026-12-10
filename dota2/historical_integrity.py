@@ -357,11 +357,11 @@ def _inspect_zip(path: Path, raw: bytes) -> dict:
 
 
 def _classify_file(path: Path, raw: bytes) -> str:
-    if raw.startswith(b"SQLite format 3\\x00"):
+    if raw.startswith(b"SQLite format 3\x00"):
         return "sqlite"
-    if raw.startswith(b"PK\\x03\\x04") or path.suffix.lower() == ".zip":
+    if raw.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip":
         return "zip"
-    if raw.startswith(b"\\x1f\\x8b") or path.suffix.lower() == ".gz":
+    if raw.startswith(b"\x1f\x8b") or path.suffix.lower() == ".gz":
         return "gzip"
     if path.suffix.lower() == ".json":
         return "json"
@@ -497,7 +497,7 @@ def compare_manifests(before: dict, after: dict) -> dict:
 def _write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     temporary.replace(path)
 
 
