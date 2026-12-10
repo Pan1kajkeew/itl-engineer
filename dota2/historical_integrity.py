@@ -224,8 +224,12 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
             "min_utc": None, "max_utc": None, "status": "no_valid_timestamps"
         }
 
-    relative = path.as_posix()
-    confirmed = _CONFIRMED_KEYS.get(relative)
+    relative = path.as_posix().replace("\\", "/")
+    confirmed = next(
+        (value for name, value in _CONFIRMED_KEYS.items()
+         if relative == name or relative.endswith("/" + name)),
+        None,
+    )
     if confirmed and isinstance(records, list) and collection_name == confirmed[0]:
         result["primary_key_definition"] = confirmed[1]
         result["duplicates"] = _duplicate_count(records, confirmed[1])
