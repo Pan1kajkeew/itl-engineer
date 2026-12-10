@@ -138,6 +138,7 @@ Production использует только GitHub Actions; Render, платн�
 - Целевой интервал цикла — 5 минут, но GitHub Actions не является SLA-сервером: задержки/пропуски возможны и отражаются в scheduler freshness.
 - Непрерывный 30-секундный polling в бесплатной архитектуре не обещается. Live-решения формируются только по реально полученным наблюдениям и существующим freshness gates.
 - Не запускай второй экземпляр Telegram long-polling с тем же bot token.
+- Legacy standalone entrypoints (`python -m dota2.telegram_bot`, Docker и systemd) по умолчанию не имеют права вызывать `deleteWebhook` или `getUpdates`. Для отдельной self-hosted установки требуется явно задать `TELEGRAM_UPDATES_MODE=standalone` и предварительно отключить GitHub Actions polling owner. Не задавай этот режим в production одновременно с GitHub Actions.
 
 ## Telegram → ChatGPT inbox
 
