@@ -22,6 +22,11 @@ class Store:
                 CREATE TABLE IF NOT EXISTS sent_events (
                     event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS opendota_match_details (
+                    match_id TEXT PRIMARY KEY,
+                    fetched_at_utc TEXT NOT NULL,
+                    payload_sha256 TEXT
+                );
                 CREATE TABLE IF NOT EXISTS map_forecast_observations (
                     map_id TEXT NOT NULL,
                     captured_at_utc TEXT NOT NULL,
@@ -46,6 +51,28 @@ class Store:
                 "INSERT INTO state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value))
             )
+
+    def successful_opendota_match_detail_ids(self):
+        """Return match IDs whose detail payload was validated and stored successfully."""
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT match_id FROM opendota_match_details"
+            ).fetchall()
+        return {str(row[0]) for row in rows if row and row[0] is not None}
+
+    def mark_opendota_match_detail_fetched(self, match_id, fetched_at_utc, payload_sha256=None):
+        """Persist successful detail ingestion; failed or mismatched responses are never marked."""
+        key = str(match_id or "").strip()
+        stamp = str(fetched_at_utc or "").strip()
+        if not key or not stamp:
+            return False
+        with self.connect() as db:
+            cursor = db.execute(
+                "INSERT OR IGNORE INTO opendota_match_details(match_id,fetched_at_utc,payload_sha256) "
+                "VALUES(?,?,?)",
+                (key, stamp, payload_sha256),
+            )
+        return cursor.rowcount == 1
 
     def event_was_sent(self, event_key):
         with self.connect() as db:
