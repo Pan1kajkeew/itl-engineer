@@ -218,6 +218,63 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
 
 
 
+class RuntimeStateRoundTripTests(unittest.TestCase):
+    def test_backup_encrypt_local_restore_preserves_critical_sqlite_rows(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            db_path = runtime / "dota2.sqlite3"
+            fixtures_path = runtime / "fixtures.json"
+            latest_path = root / "output" / "latest.json"
+            artifact_path = root / "runtime-state.enc"
+            fixtures_path.write_text('{"fixtures":[]}', encoding="utf-8")
+            latest_path.parent.mkdir(parents=True)
+            latest_path.write_text('{"snapshot_id":"round-trip"}', encoding="utf-8")
+            key = Fernet.generate_key()
+
+            with sqlite3.connect(db_path) as db:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.execute("CREATE TABLE snapshots (snapshot_id TEXT PRIMARY KEY, captured_at_utc TEXT NOT NULL, file_path TEXT NOT NULL, payload_json TEXT NOT NULL)")
+                db.execute("CREATE TABLE map_forecast_observations (map_id TEXT NOT NULL, captured_at_utc TEXT NOT NULL, forecast_json TEXT NOT NULL, PRIMARY KEY(map_id, captured_at_utc))")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '812')")
+                db.execute("INSERT INTO state VALUES ('scheduler_heartbeat_utc', '2026-12-10T11:00:00Z')")
+                db.execute("INSERT INTO sent_events VALUES ('event:roshan:match-1', '2026-12-10T11:01:00Z')")
+                db.execute("INSERT INTO snapshots VALUES ('snapshot-1', '2026-12-10T11:02:00Z', 'latest.json', '{\"snapshot_id\":\"snapshot-1\"}')")
+                db.execute("INSERT INTO map_forecast_observations VALUES ('map-1', '2026-12-10T11:02:00Z', '{\"probability\":0.61}')")
+
+            patch_values = {
+                "STATE_KEY": key.decode("ascii"),
+                "STATE_ARTIFACT_PATH": artifact_path,
+                "DB_PATH": db_path,
+                "RUNTIME_DIR": runtime,
+                "FIXTURES_PATH": fixtures_path,
+                "LATEST_PATH": latest_path,
+                "HISTORY_PATH": runtime / "history.json.gz",
+                "CALIBRATION_MODEL_PATH": runtime / "model.json",
+                "CALIBRATION_REPORT_PATH": runtime / "report.json",
+                "SERIES_PLAYER_HISTORY_PATH": runtime / "series-history.json.gz",
+                "SERIES_MODEL_PATH": runtime / "series-model.json",
+                "SERIES_REPORT_PATH": runtime / "series-report.json",
+            }
+            with patch.multiple(github_runner, **patch_values):
+                github_runner.save_runtime_state()
+                self.assertFalse(db_path.exists())
+                github_runner.restore_local_runtime_state_artifact()
+
+            with sqlite3.connect(db_path) as restored:
+                self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(restored.execute("PRAGMA foreign_key_check").fetchall(), [])
+                self.assertEqual(restored.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0], "812")
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0], 1)
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], 1)
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM map_forecast_observations").fetchone()[0], 1)
+
+
 class TelegramPollingIsolationTests(unittest.TestCase):
     class MemoryStore:
         def __init__(self, initial=None):
