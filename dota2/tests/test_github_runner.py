@@ -582,9 +582,11 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 "latest.json": b"new-latest",
             }
             real_replace = github_runner.os.replace
+            failed_once = {"value": False}
 
             def fail_later_member_install(source, target):
-                if Path(target) == destinations["latest.json"]:
+                if Path(target) == destinations["latest.json"] and not failed_once["value"]:
+                    failed_once["value"] = True
                     raise OSError("simulated replacement failure")
                 return real_replace(source, target)
 
