@@ -6,6 +6,7 @@ from math import isfinite
 from .identity import canonical_team, set_dynamic_teams
 from .quality import parse_time
 from .providers.opendota import fetch_teams
+from .providers.quota import record_cache_hit
 
 
 CACHE_KEY = "opendota_active_top_teams_v2"
@@ -127,6 +128,10 @@ def refresh_top_teams(store, now=None, fetcher=None, limit: int = DEFAULT_LIMIT)
     )
 
     if isinstance(cached_teams, list) and cached_teams and cache_age is not None and cache_age < CACHE_TTL_SECONDS:
+        try:
+            record_cache_hit("https://api.opendota.com/api/teams")
+        except Exception as cache_ledger_exc:
+            print("OPENDOTA CACHE HIT LEDGER ERROR:", type(cache_ledger_exc).__name__)
         set_dynamic_teams(cached_teams)
         return {
             "status": "OK",

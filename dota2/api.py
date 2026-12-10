@@ -360,6 +360,7 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
                 snapshot.get("source_health") or {},
                 now=now,
             ),
+            "provider_budgets": snapshot.get("provider_budgets") or {},
             "source_freshness": freshness["sources"],
             "data_quality": snapshot.get("data_quality") or {},
             "scheduler_health": freshness["scheduler"],

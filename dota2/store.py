@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .sqlite_db import connect_sqlite
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def database_path():
@@ -53,6 +53,24 @@ def _create_schema_v1(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _create_schema_v2(db: sqlite3.Connection) -> None:
+    """Add persistent OpenDota match-detail deduplication and retry state."""
+    db.execute(
+        """CREATE TABLE IF NOT EXISTS opendota_match_details (
+            match_id TEXT PRIMARY KEY,
+            fetched_at_utc TEXT NOT NULL,
+            payload_sha256 TEXT,
+            attempts INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'SUCCESS',
+            retry_after_utc TEXT
+        )"""
+    )
+    db.execute(
+        """CREATE INDEX IF NOT EXISTS idx_opendota_match_details_retry
+            ON opendota_match_details(status, retry_after_utc)"""
+    )
+
+
 def migrate_schema(db: sqlite3.Connection) -> int:
     """Apply schema migrations atomically using SQLite's PRAGMA user_version."""
     version = int(db.execute("PRAGMA user_version").fetchone()[0])
@@ -75,6 +93,9 @@ def migrate_schema(db: sqlite3.Connection) -> int:
         if version < 1:
             _create_schema_v1(db)
             db.execute("PRAGMA user_version=1")
+        if version < 2:
+            _create_schema_v2(db)
+            db.execute("PRAGMA user_version=2")
         if nested:
             db.execute(f"RELEASE SAVEPOINT {savepoint}")
         else:
@@ -111,6 +132,54 @@ class Store:
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, json.dumps(value)),
             )
+
+    def opendota_match_detail_excluded_ids(self, now_utc):
+        """Return successful IDs and failed IDs whose persisted backoff has not expired."""
+        now = str(now_utc or "").strip()
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT match_id,status,retry_after_utc FROM opendota_match_details"
+            ).fetchall()
+        return {
+            str(match_id) for match_id, status, retry_after in rows
+            if match_id is not None and (
+                status == "SUCCESS" or (retry_after and str(retry_after) > now)
+            )
+        }
+
+    def mark_opendota_match_detail_fetched(self, match_id, fetched_at_utc, payload_sha256=None):
+        """Persist a validated exact-ID success and clear any prior retry backoff."""
+        key = str(match_id or "").strip()
+        stamp = str(fetched_at_utc or "").strip()
+        if not key or not stamp:
+            return False
+        with self.connect() as db:
+            cursor = db.execute(
+                "INSERT INTO opendota_match_details(match_id,fetched_at_utc,payload_sha256,attempts,status,retry_after_utc) "
+                "VALUES(?,?,?,1,'SUCCESS',NULL) "
+                "ON CONFLICT(match_id) DO UPDATE SET fetched_at_utc=excluded.fetched_at_utc, "
+                "payload_sha256=excluded.payload_sha256, status='SUCCESS', retry_after_utc=NULL "
+                "WHERE opendota_match_details.status != 'SUCCESS'",
+                (key, stamp, payload_sha256),
+            )
+        return cursor.rowcount == 1
+
+    def mark_opendota_match_detail_failed(self, match_id, attempted_at_utc, retry_after_utc):
+        """Persist a failed detail attempt so repeated collector cycles respect backoff."""
+        key = str(match_id or "").strip()
+        attempted = str(attempted_at_utc or "").strip()
+        retry_after = str(retry_after_utc or "").strip()
+        if not key or not attempted or not retry_after:
+            return False
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO opendota_match_details(match_id,fetched_at_utc,attempts,status,retry_after_utc) "
+                "VALUES(?,?,1,'FAILED',?) "
+                "ON CONFLICT(match_id) DO UPDATE SET fetched_at_utc=excluded.fetched_at_utc, "
+                "attempts=opendota_match_details.attempts+1, status='FAILED', retry_after_utc=excluded.retry_after_utc",
+                (key, attempted, retry_after),
+            )
+        return True
 
     def event_was_sent(self, event_key):
         with self.connect() as db:

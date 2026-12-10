@@ -15,6 +15,7 @@ class StaticApiTests(unittest.TestCase):
             "captured_at_utc": "2026-12-09T12:00:00+00:00",
             "scheduler_health": {"status": "FRESH", "reason_code": "TEST"},
             "source_health": {},
+            "provider_budgets": {"OpenDota": {"status": "OK", "requests_month": 12}},
             "target_teams": [{"name": "Team Yandex"}],
             "series_fixtures": [],
             "post_match_details": [],
@@ -35,6 +36,8 @@ class StaticApiTests(unittest.TestCase):
             freshness = json.loads((Path(tmp) / "freshness.json").read_text(encoding="utf-8"))
             self.assertEqual(freshness["scheduler"]["status"], "FRESH")
             self.assertEqual(freshness["runtime_worker"]["status"], "NOT_REQUIRED")
+            quality = json.loads((Path(tmp) / "quality.json").read_text(encoding="utf-8"))
+            self.assertEqual(quality["provider_budgets"]["OpenDota"]["requests_month"], 12)
             self.assertTrue((Path(tmp) / "openapi.json").is_file())
 
     def test_rejects_missing_snapshot_identity(self):
