@@ -72,25 +72,48 @@ after the encrypted checkpoint has been written successfully.
 Restore validation:
 - Validate both the outer GitHub artifact ZIP and the encrypted inner ZIP with
   `ZipFile.testzip()` before using their members.
-- Authenticate/decrypt the Fernet envelope before parsing the inner ZIP.
+- Decrypt the authenticated, versioned AES-GCM v2 envelope before parsing the
+  inner ZIP. Artifacts without the v2 magic header are read through the legacy
+  Fernet fallback; new checkpoints are written as AES-GCM v2.
 - Require the database, fixtures and latest snapshot members.
 - Run SQLite `integrity_check` and `foreign_key_check` on the in-memory
   deserialized database before installation.
-- Stage all restored members and preserve the previous files as same-filesystem
-  hard links (with a copy fallback). Install non-database members first and the
-  database last.
-- Preserve old `-wal`/`-shm` sidecars during installation; remove them only
-  after the new database is installed. Restore old files and sidecars if a
-  synchronous replacement operation fails.
-- Apply the same ZIP, SQLite and rollback-safe restore path to the local
-  post-publication finalization artifact.
+- Route remote artifact restore and local post-publication restore through
+  `dota2.restore_journal.atomic_restore_files`.
+- The restore journal records a transaction ID, generation ID, participant
+  paths, old/new SHA-256 digests and a checksummed journal envelope.
+- Journal states are `PREPARING`, `PREPARED`, `COMMITTING`,
+  `ROLLBACK_REQUIRED` and `COMMITTED`. The journal and staged/backup files
+  are fsynced; parent directories are fsynced where supported.
+- All new files are staged and all old files are durably backed up before
+  `PREPARED`. The old SQLite `-wal`/`-shm` files are transaction
+  participants and are removed before the replacement database is installed.
+  Non-database members are installed first and SQLite is installed last.
+- A restart inspects the durable journal before loading runtime state. An
+  interrupted `COMMITTING` transaction rolls back from verified backups;
+  `PREPARING`/`PREPARED` transactions discard staging without touching live
+  files; `COMMITTED` transactions only finish cleanup. Corrupt journals fail
+  closed and preserve remaining recovery material.
+- The same journaled path is used by remote restore and local finalization.
+- Restore must run while SQLite users are quiesced. The current Actions
+  workflow calls restore before constructing the Store; the filesystem journal
+  does not independently enumerate or terminate external SQLite connections.
 
-The replacement helper provides exception rollback, not a fully atomic
-multi-file transaction against abrupt runner termination or power loss between
-individual filesystem renames. A durable restore journal / crash-recovery
-protocol and process-kill fault-injection test remain acceptance work before
-claiming crash-atomic multi-file restore. The previous good runtime artifact
-remains the recovery source until that work is completed.
+Crash-recovery fault-injection tests cover termination during preparation,
+after a non-database replacement, after SQLite replacement, and after the
+durable commit marker, plus corrupt-journal fail-closed behavior. These are
+unit-level process-interruption simulations, not physical power-loss tests.
+
+## Encryption formats
+
+- New artifacts use the versioned AES-256-GCM v2 envelope.
+- The AES key is derived from the existing Fernet-compatible secret using
+  HKDF-SHA256 with domain separation; the v2 header is authenticated as
+  associated data.
+- The nonce is 96 bits and the GCM authentication tag is verified on decrypt.
+- Legacy Fernet artifacts remain readable. Do not remove the fallback or
+  rotate the production secret until a real v2 restore and rollback path have
+  been verified against production artifacts.
 
 ## Retention and historical archive
 
@@ -104,7 +127,9 @@ only writable source of truth.
 
 CI verifies unit-level connection settings, migration idempotency/rollback,
 existing-row preservation, transaction rollback, parallel readers/writers,
-snapshot atomicity, backup contents, integrity, and foreign-key consistency.
-CI does not prove a production restore, production concurrency profile, or
-multi-cycle equality of live historical row counts. Those require post-merge
-runtime evidence and must be reported separately.
+snapshot atomicity, backup contents, integrity, foreign-key consistency,
+AES-GCM/Fernet compatibility, and journal fault-injection recovery. CI does
+not prove physical power-loss durability on the production filesystem, absence
+of external SQLite connections, a production AES-GCM restore, production
+concurrency profile, or multi-cycle equality of live historical row counts.
+Those require post-merge runtime evidence and must be reported separately.
