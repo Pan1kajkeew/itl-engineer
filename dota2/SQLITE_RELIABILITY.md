@@ -67,8 +67,30 @@ Before an SQLite database is placed in the encrypted runtime artifact:
 6. Only then add the backup file to the runtime ZIP and encrypt the archive.
 
 The live database and its sidecars are removed from the ephemeral runner only
-after the encrypted checkpoint has been written successfully. Restore still
-validates the database before replacing runtime files.
+after the encrypted checkpoint has been written successfully.
+
+Restore validation:
+- Validate both the outer GitHub artifact ZIP and the encrypted inner ZIP with
+  `ZipFile.testzip()` before using their members.
+- Authenticate/decrypt the Fernet envelope before parsing the inner ZIP.
+- Require the database, fixtures and latest snapshot members.
+- Run SQLite `integrity_check` and `foreign_key_check` on the in-memory
+  deserialized database before installation.
+- Stage all restored members and preserve the previous files as same-filesystem
+  hard links (with a copy fallback). Install non-database members first and the
+  database last.
+- Preserve old `-wal`/`-shm` sidecars during installation; remove them only
+  after the new database is installed. Restore old files and sidecars if a
+  synchronous replacement operation fails.
+- Apply the same ZIP, SQLite and rollback-safe restore path to the local
+  post-publication finalization artifact.
+
+The replacement helper provides exception rollback, not a fully atomic
+multi-file transaction against abrupt runner termination or power loss between
+individual filesystem renames. A durable restore journal / crash-recovery
+protocol and process-kill fault-injection test remain acceptance work before
+claiming crash-atomic multi-file restore. The previous good runtime artifact
+remains the recovery source until that work is completed.
 
 ## Retention and historical archive
 
