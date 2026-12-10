@@ -1070,6 +1070,15 @@ def _handle_message(message):
 
 
 def run_bot():
+    # GitHub Actions is the production getUpdates owner. The legacy standalone
+    # service must opt in explicitly, so an accidental Docker/systemd start fails
+    # closed instead of racing the production poller or deleting its webhook.
+    updates_mode = str(os.getenv("TELEGRAM_UPDATES_MODE") or "").strip().lower()
+    if updates_mode != "standalone":
+        raise SystemExit(
+            "Standalone Telegram polling is disabled. Set TELEGRAM_UPDATES_MODE=standalone "
+            "only when this process is the explicitly designated exclusive poller owner."
+        )
     if not BOT_TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
 
