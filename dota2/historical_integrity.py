@@ -226,8 +226,10 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
     relative = path.as_posix()
     confirmed = _CONFIRMED_KEYS.get(relative)
     if confirmed and isinstance(records, list) and collection_name == confirmed[0]:
+        result["primary_key_definition"] = confirmed[1]
         result["duplicates"] = _duplicate_count(records, confirmed[1])
     elif path.name == "latest.json" and isinstance(payload, dict) and payload.get("snapshot_id"):
+        result["primary_key_definition"] = "snapshot_id"
         result["duplicates"] = {"key": "snapshot_id", "duplicate_count": 0, "status": "single_record"}
     return result
 
@@ -276,7 +278,10 @@ def _inspect_sqlite(path: Path) -> dict:
         for table in table_names:
             quoted = '"' + table.replace('"', '""') + '"'
             columns = connection.execute(f"PRAGMA table_info({quoted})").fetchall()
-            foreign_keys = connection.execute(f"PRAGMA foreign_key_list({quoted})").fetchall()
+            foreign_keys = sorted(
+                connection.execute(f"PRAGMA foreign_key_list({quoted})").fetchall(),
+                key=lambda row: (int(row[0]), int(row[1])),
+            )
             pk = sorted(
                 [{"column": row[1], "position": int(row[5])} for row in columns if row[5]],
                 key=lambda item: item["position"],
@@ -287,7 +292,9 @@ def _inspect_sqlite(path: Path) -> dict:
             ]
             count = int(connection.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
             digest = hashlib.sha256()
-            cursor = connection.execute(f"SELECT * FROM {quoted}")
+            order_columns = [item["column"] for item in pk] or [row[1] for row in columns]
+            order_clause = ", ".join('"' + name.replace('"', '""') + '"' for name in order_columns)
+            cursor = connection.execute(f"SELECT * FROM {quoted} ORDER BY {order_clause}")
             while True:
                 batch = cursor.fetchmany(1000)
                 if not batch:
