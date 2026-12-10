@@ -184,9 +184,23 @@ jobs:
           git -C "$temp_dir" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git -C "$temp_dir" push --force --quiet origin HEAD:refs/heads/chatgpt-bridge-inbox
 
+      - name: Validate encrypted runtime-state checkpoint
+        id: validate_runtime_state
+        if: always() && steps.chain_guard.outputs.run_collector == 'true'
+        run: |
+          set -euo pipefail
+          state_file="data/runtime-state.enc"
+          if [ ! -s "$state_file" ]; then
+            echo "::error::Collector did not produce a non-empty encrypted runtime-state checkpoint."
+            exit 1
+          fi
+          size_bytes="$(wc -c < "$state_file" | tr -d '[:space:]')"
+          echo "valid=true" >> "$GITHUB_OUTPUT"
+          echo "RUNTIME STATE CHECKPOINT: ${size_bytes} bytes"
+
       - name: Upload encrypted runtime state for the next five-minute run
         id: upload_runtime_state
-        if: always() && steps.chain_guard.outputs.run_collector == 'true' && hashFiles('data/runtime-state.enc') != ''
+        if: always() && steps.chain_guard.outputs.run_collector == 'true' && steps.validate_runtime_state.outputs.valid == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dota2-runtime-state
