@@ -185,7 +185,11 @@ def recover_pending_restore(journal_path: Path | str) -> str:
     if not path.exists():
         # A crash while writing the atomic journal temp cannot have changed
         # any target because the PREPARING journal is the first transaction step.
-        path.with_name(path.name + ".tmp").unlink(missing_ok=True)
+        # The runtime directory may not exist on a first run.
+        try:
+            path.with_name(path.name + ".tmp").unlink(missing_ok=True)
+        except FileNotFoundError:
+            pass
         return "NO_PENDING_RESTORE"
 
     document = _read_journal(path)
