@@ -79,6 +79,24 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         self.assertEqual(len(entry["decompressed_sha256"]), 64)
         self.assertTrue(path.is_file())
 
+    def test_gzip_compression_metadata_does_not_break_logical_equivalence(self):
+        import io
+        import zipfile
+        payload = b'{"matches":[{"match_id":"1"}]}'
+        path = self.root / "same.json.gz"
+        def compressed(mtime):
+            buffer = io.BytesIO()
+            with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=mtime) as stream:
+                stream.write(payload)
+            return buffer.getvalue()
+        path.write_bytes(compressed(1))
+        before = integrity.build_manifest(self.root)
+        path.write_bytes(compressed(2))
+        after = integrity.build_manifest(self.root)
+        result = integrity.compare_manifests(before, after)
+        self.assertTrue(result["has_changes"])
+        self.assertTrue(result["all_common_files_logically_equivalent"])
+
     def test_gzip_corruption_is_reported(self):
         (self.root / "broken.json.gz").write_bytes(b"\x1f\x8bnot-a-gzip-stream")
         entry = integrity.build_manifest(self.root)["files"][0]
