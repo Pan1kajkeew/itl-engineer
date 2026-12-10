@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import tempfile
@@ -73,8 +74,14 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
         }
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(f"data/backfill/{HISTORY_FILENAME}", b"new-history")
-            archive.writestr(f"data/backfill/{MODEL_FILENAME}", b"new-model")
+            history = json.dumps({"matches": [{"match_id": "m-1", "start_time": 1}]}).encode("utf-8")
+            archive.writestr(
+                f"data/backfill/{HISTORY_FILENAME}", gzip.compress(history)
+            )
+            archive.writestr(
+                f"data/backfill/{MODEL_FILENAME}",
+                json.dumps({"model_version": 1}).encode("utf-8"),
+            )
             archive.writestr(
                 f"data/backfill/{REPORT_FILENAME}",
                 json.dumps(report).encode("utf-8"),
@@ -124,8 +131,12 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
                 restored = github_runner._restore_historical_calibration_artifact()
 
             self.assertTrue(restored)
-            self.assertEqual(history_path.read_bytes(), b"new-history")
-            self.assertEqual(model_path.read_bytes(), b"new-model")
+            restored_history = json.loads(gzip.decompress(history_path.read_bytes()).decode("utf-8"))
+            self.assertEqual(restored_history["matches"][0]["match_id"], "m-1")
+            self.assertEqual(
+                json.loads(model_path.read_text(encoding="utf-8")),
+                {"model_version": 1},
+            )
             updated_report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(updated_report["model_status"], "CALIBRATED")
             self.assertEqual(updated_report["source_artifact_id"], "12345")
@@ -133,6 +144,79 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
                 updated_report["source_artifact_created_at"],
                 "2026-12-06T23:09:17Z",
             )
+
+    def test_corrupt_zip_is_not_installed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            history_path = root / HISTORY_FILENAME
+            model_path = root / MODEL_FILENAME
+            report_path = root / REPORT_FILENAME
+            for path in (history_path, model_path, report_path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            history_path.write_bytes(gzip.compress(b'{"matches":[]}'))
+            model_path.write_text('{"old":true}', encoding="utf-8")
+            report_path.write_text(json.dumps({
+                "trained_at_utc": "2026-12-01T00:00:00+00:00"
+            }), encoding="utf-8")
+            artifact_list = json.dumps({"artifacts": [{
+                "id": 12345, "name": "dota2-historical-calibration",
+                "expired": False, "created_at": "2026-12-10T00:00:00Z"
+            }]}).encode("utf-8")
+            archive_bytes = self._archive("2026-12-10T00:00:00+00:00")
+
+            def github_request(url, accept="application/vnd.github+json"):
+                return artifact_list if "/actions/artifacts?per_page=100" in url else archive_bytes
+
+            with (
+                patch.object(github_runner, "REPOSITORY", "Pan1kajkeew/itl-engineer"),
+                patch.object(github_runner, "GITHUB_TOKEN", "test-token"),
+                patch.object(github_runner, "HISTORY_PATH", history_path),
+                patch.object(github_runner, "CALIBRATION_MODEL_PATH", model_path),
+                patch.object(github_runner, "CALIBRATION_REPORT_PATH", report_path),
+                patch.object(github_runner, "_github_request", side_effect=github_request),
+                patch.object(zipfile.ZipFile, "testzip", return_value="bad-member"),
+            ):
+                github_runner._restore_historical_calibration_artifact()
+
+            self.assertEqual(json.loads(model_path.read_text(encoding="utf-8")), {"old": True})
+
+    def test_invalid_gzip_or_json_payload_is_not_installed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            history_path = root / HISTORY_FILENAME
+            model_path = root / MODEL_FILENAME
+            report_path = root / REPORT_FILENAME
+            for path in (history_path, model_path, report_path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            history_path.write_bytes(gzip.compress(b'{"matches":[]}'))
+            model_path.write_text('{"old":true}', encoding="utf-8")
+            report_path.write_text(json.dumps({
+                "trained_at_utc": "2026-12-01T00:00:00+00:00"
+            }), encoding="utf-8")
+            artifact_list = json.dumps({"artifacts": [{
+                "id": 12345, "name": "dota2-historical-calibration",
+                "expired": False, "created_at": "2026-12-10T00:00:00Z"
+            }]}).encode("utf-8")
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(f"data/{HISTORY_FILENAME}", b"not-gzip")
+                archive.writestr(f"data/{MODEL_FILENAME}", b"not-json")
+                archive.writestr(f"data/{REPORT_FILENAME}", b'{"trained_at_utc":"2026-12-10T00:00:00Z"}')
+
+            def github_request(url, accept="application/vnd.github+json"):
+                return artifact_list if "/actions/artifacts?per_page=100" in url else buffer.getvalue()
+
+            with (
+                patch.object(github_runner, "REPOSITORY", "Pan1kajkeew/itl-engineer"),
+                patch.object(github_runner, "GITHUB_TOKEN", "test-token"),
+                patch.object(github_runner, "HISTORY_PATH", history_path),
+                patch.object(github_runner, "CALIBRATION_MODEL_PATH", model_path),
+                patch.object(github_runner, "CALIBRATION_REPORT_PATH", report_path),
+                patch.object(github_runner, "_github_request", side_effect=github_request),
+            ):
+                github_runner._restore_historical_calibration_artifact()
+
+            self.assertEqual(json.loads(model_path.read_text(encoding="utf-8")), {"old": True})
 
     def test_newer_runtime_refit_is_not_overwritten_by_older_archive(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -177,16 +261,22 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
 class LocalRuntimeStateRestoreTests(unittest.TestCase):
     def test_restores_local_encrypted_state_before_post_publish_finalization(self):
         with tempfile.TemporaryDirectory() as folder:
+            import sqlite3
+
             root = Path(folder)
             runtime = root / "data" / "runtime"
             artifact_path = root / "data" / "runtime-state.enc"
             db_path = runtime / "dota2.sqlite3"
             fixtures_path = runtime / "fixtures.json"
             latest_path = root / "dota2" / "output" / "latest.json"
+            source_db = root / "source.sqlite3"
+            with sqlite3.connect(source_db) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
 
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr("dota2.sqlite3", b"sqlite-state")
+                archive.write(source_db, "dota2.sqlite3")
                 archive.writestr("fixtures.json", b'{"fixtures":[]}')
                 archive.writestr("latest.json", b'{"snapshot_id":"same-cycle"}')
 
@@ -205,10 +295,150 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
             ):
                 self.assertTrue(github_runner.restore_local_runtime_state_artifact())
 
-            self.assertEqual(db_path.read_bytes(), b"sqlite-state")
+            with sqlite3.connect(db_path) as restored_db:
+                self.assertEqual(restored_db.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0], "91")
             self.assertEqual(fixtures_path.read_bytes(), b'{"fixtures":[]}')
             self.assertEqual(latest_path.read_bytes(), b'{"snapshot_id":"same-cycle"}')
 
+
+
+class LatestSnapshotMetricsTests(unittest.TestCase):
+    def test_missing_or_invalid_snapshot_reports_non_success_status(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "missing.json"
+            with patch.object(github_runner, "LATEST_PATH", missing):
+                self.assertEqual(github_runner._latest_snapshot_metrics()["status"], "UNKNOWN")
+            missing.write_text("not-json", encoding="utf-8")
+            with patch.object(github_runner, "LATEST_PATH", missing):
+                self.assertEqual(github_runner._latest_snapshot_metrics()["status"], "INVALID")
+
+    def test_snapshot_metrics_are_counts_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            latest = Path(folder) / "latest.json"
+            latest.write_text(json.dumps({
+                "snapshot_id": "metrics-test",
+                "map_records": [{"player_name": "must-not-be-emitted"}],
+                "post_match_details": [],
+                "series_fixtures": [{}],
+                "data_quality": {"tracked_history_maps": 7},
+                "series_calibration_model": {
+                    "status": "COLLECTING",
+                    "numeric_probabilities_allowed": False,
+                    "sample_counts": {"total": 19},
+                },
+            }), encoding="utf-8")
+            with patch.object(github_runner, "LATEST_PATH", latest):
+                metrics = github_runner._latest_snapshot_metrics()
+            self.assertEqual(metrics["map_records"], 1)
+            self.assertEqual(metrics["series_fixtures"], 1)
+            self.assertEqual(metrics["tracked_history_maps"], 7)
+            self.assertEqual(metrics["series_model_samples"], 19)
+            self.assertNotIn("must-not-be-emitted", json.dumps(metrics))
+
+
+class RuntimeStateRoundTripTests(unittest.TestCase):
+    def test_backup_encrypt_local_restore_preserves_critical_sqlite_rows(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            db_path = runtime / "dota2.sqlite3"
+            fixtures_path = runtime / "fixtures.json"
+            latest_path = root / "output" / "latest.json"
+            artifact_path = root / "runtime-state.enc"
+            fixtures_path.write_text('{"fixtures":[]}', encoding="utf-8")
+            latest_path.parent.mkdir(parents=True)
+            latest_path.write_text(json.dumps({
+                "snapshot_id": "round-trip",
+                "captured_at_utc": "2026-12-10T12:00:00Z",
+                "map_records": [{}, {}],
+                "post_match_details": [{}],
+                "series_fixtures": [{}],
+                "live_games": [],
+                "map_probability_forecasts": [{}],
+                "target_teams": [{}],
+                "top_150_teams": [{}, {}],
+                "historical_top10_teams": [{}],
+                "data_quality": {"tracked_history_maps": 2},
+                "series_calibration_model": {
+                    "status": "COLLECTING",
+                    "numeric_probabilities_allowed": False,
+                    "sample_counts": {"total": 12},
+                },
+            }), encoding="utf-8")
+            key = Fernet.generate_key()
+
+            with sqlite3.connect(db_path) as db:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.execute("CREATE TABLE snapshots (snapshot_id TEXT PRIMARY KEY, captured_at_utc TEXT NOT NULL, file_path TEXT NOT NULL, payload_json TEXT NOT NULL)")
+                db.execute("CREATE TABLE map_forecast_observations (map_id TEXT NOT NULL, captured_at_utc TEXT NOT NULL, forecast_json TEXT NOT NULL, PRIMARY KEY(map_id, captured_at_utc))")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '812')")
+                db.execute("INSERT INTO state VALUES ('scheduler_heartbeat_utc', '2026-12-10T11:00:00Z')")
+                db.execute("INSERT INTO sent_events VALUES ('event:roshan:match-1', '2026-12-10T11:01:00Z')")
+                db.execute("INSERT INTO snapshots VALUES ('snapshot-1', '2026-12-10T11:02:00Z', 'latest.json', '{\"snapshot_id\":\"snapshot-1\"}')")
+                db.execute("INSERT INTO map_forecast_observations VALUES ('map-1', '2026-12-10T11:02:00Z', '{\"probability\":0.61}')")
+
+            patch_values = {
+                "STATE_KEY": key.decode("ascii"),
+                "STATE_ARTIFACT_PATH": artifact_path,
+                "DB_PATH": db_path,
+                "RUNTIME_DIR": runtime,
+                "FIXTURES_PATH": fixtures_path,
+                "LATEST_PATH": latest_path,
+                "HISTORY_PATH": runtime / "history.json.gz",
+                "CALIBRATION_MODEL_PATH": runtime / "model.json",
+                "CALIBRATION_REPORT_PATH": runtime / "report.json",
+                "SERIES_PLAYER_HISTORY_PATH": runtime / "series-history.json.gz",
+                "SERIES_MODEL_PATH": runtime / "series-model.json",
+                "SERIES_REPORT_PATH": runtime / "series-report.json",
+            }
+            with (
+                patch.multiple(github_runner, **patch_values),
+                patch("builtins.print") as print_mock,
+            ):
+                github_runner.save_runtime_state()
+                metrics_line = next(
+                    call.args[1]
+                    for call in print_mock.call_args_list
+                    if call.args and call.args[0] == "RUNTIME STATE SAVE METRICS:"
+                )
+                save_metrics = json.loads(metrics_line)
+                self.assertEqual(save_metrics["sqlite_foreign_key_violations"], 0)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["status"], "OK")
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["snapshot_id"], "round-trip")
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["map_records"], 2)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["post_match_details"], 1)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["series_fixtures"], 1)
+                self.assertEqual(save_metrics["latest_snapshot_metrics"]["series_model_samples"], 12)
+                self.assertEqual(
+                    save_metrics["backup_completeness"],
+                    "PARTIAL_OPTIONAL_ARTIFACTS_MISSING",
+                )
+                self.assertEqual(
+                    set(save_metrics["optional_members_missing"]),
+                    {
+                        HISTORY_FILENAME,
+                        MODEL_FILENAME,
+                        REPORT_FILENAME,
+                        github_runner.SERIES_PLAYER_HISTORY_FILENAME,
+                        github_runner.SERIES_MODEL_FILENAME,
+                        github_runner.SERIES_REPORT_FILENAME,
+                    },
+                )
+                self.assertFalse(db_path.exists())
+                github_runner.restore_local_runtime_state_artifact()
+
+            with sqlite3.connect(db_path) as restored:
+                self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(restored.execute("PRAGMA foreign_key_check").fetchall(), [])
+                self.assertEqual(restored.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0], "812")
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0], 1)
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], 1)
+                self.assertEqual(restored.execute("SELECT COUNT(*) FROM map_forecast_observations").fetchone()[0], 1)
 
 
 class TelegramPollingIsolationTests(unittest.TestCase):
@@ -313,7 +543,9 @@ class RuntimeStateSaveTests(unittest.TestCase):
 
             self.assertEqual(result, artifact_path)
             encrypted = artifact_path.read_bytes()
-            plain = Fernet(key).decrypt(encrypted)
+            self.assertTrue(encrypted.startswith(github_runner.RUNTIME_STATE_MAGIC))
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                plain = github_runner._decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 self.assertEqual(
                     set(archive.namelist()),
@@ -360,7 +592,10 @@ class RuntimeStateSaveTests(unittest.TestCase):
             ):
                 github_runner.save_runtime_state()
 
-            plain = Fernet(key).decrypt(artifact_path.read_bytes())
+            encrypted = artifact_path.read_bytes()
+            self.assertTrue(encrypted.startswith(github_runner.RUNTIME_STATE_MAGIC))
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                plain = github_runner._decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 members = {item.filename: item for item in archive.infolist()}
                 self.assertEqual(members[HISTORY_FILENAME].compress_type, zipfile.ZIP_STORED)
@@ -480,6 +715,85 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 ).fetchone())
             self.assertIn("restored-previous", (runtime / "latest.json").read_text(encoding="utf-8"))
 
+    def test_sqlite_validation_rejects_foreign_key_violations(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "invalid-fk.sqlite3"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+                db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+                db.execute("INSERT INTO child(parent_id) VALUES (404)")
+            with self.assertRaisesRegex(RuntimeError, "foreign_key_check failed"):
+                github_runner._validate_sqlite_database(path.read_bytes(), "invalid FK fixture")
+
+    def test_atomic_restore_rolls_back_when_a_later_member_install_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            destinations = {
+                "dota2.sqlite3": root / "runtime" / "dota2.sqlite3",
+                "fixtures.json": root / "runtime" / "fixtures.json",
+                "latest.json": root / "output" / "latest.json",
+            }
+            for path in destinations.values():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(("old:" + path.name).encode("utf-8"))
+            wal_path = Path(str(destinations["dota2.sqlite3"]) + "-wal")
+            shm_path = Path(str(destinations["dota2.sqlite3"]) + "-shm")
+            wal_path.write_bytes(b"old-wal")
+            shm_path.write_bytes(b"old-shm")
+            restored = {
+                "dota2.sqlite3": b"new-db",
+                "fixtures.json": b"new-fixtures",
+                "latest.json": b"new-latest",
+            }
+            real_replace = github_runner.os.replace
+            failed_once = {"value": False}
+
+            def fail_later_member_install(source, target):
+                if Path(target) == destinations["latest.json"] and not failed_once["value"]:
+                    failed_once["value"] = True
+                    raise OSError("simulated replacement failure")
+                return real_replace(source, target)
+
+            with patch.object(github_runner.os, "replace", side_effect=fail_later_member_install):
+                with self.assertRaisesRegex(OSError, "simulated replacement failure"):
+                    github_runner._atomic_restore_files(restored, destinations)
+
+            for path in destinations.values():
+                self.assertEqual(path.read_bytes(), ("old:" + path.name).encode("utf-8"))
+            self.assertEqual(wal_path.read_bytes(), b"old-wal")
+            self.assertEqual(shm_path.read_bytes(), b"old-shm")
+            self.assertFalse(list(root.rglob("*.restore.tmp")))
+            self.assertFalse(list(root.rglob("*.restore.bak")))
+
+    def test_atomic_restore_removes_stale_sqlite_sidecars_after_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            db_path = root / "runtime" / "dota2.sqlite3"
+            db_path.parent.mkdir(parents=True)
+            db_path.write_bytes(b"old-db")
+            wal_path = Path(str(db_path) + "-wal")
+            shm_path = Path(str(db_path) + "-shm")
+            wal_path.write_bytes(b"stale-wal")
+            shm_path.write_bytes(b"stale-shm")
+            destinations = {
+                "dota2.sqlite3": db_path,
+                "fixtures.json": root / "runtime" / "fixtures.json",
+                "latest.json": root / "output" / "latest.json",
+            }
+            github_runner._atomic_restore_files(
+                {
+                    "dota2.sqlite3": b"new-db",
+                    "fixtures.json": b"new-fixtures",
+                    "latest.json": b"new-latest",
+                },
+                destinations,
+            )
+            self.assertEqual(db_path.read_bytes(), b"new-db")
+            self.assertFalse(wal_path.exists())
+            self.assertFalse(shm_path.exists())
+
     def test_sqlite_integrity_check_rejects_corrupt_payload(self):
         with self.assertRaisesRegex(RuntimeError, "invalid SQLite database"):
             github_runner._validate_sqlite_database(b"not-a-sqlite-database", "test")
@@ -522,3 +836,142 @@ class RuntimeStateSaveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
+    def test_aes_gcm_v2_artifact_restores_sqlite_state_end_to_end(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            output = root / "output"
+            output.mkdir()
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute(
+                "INSERT INTO state VALUES ('telegram_update_offset', '812')"
+            )
+            db.execute(
+                "CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)"
+            )
+            db.execute(
+                "INSERT INTO sent_events VALUES ('already-sent', '2026-12-10T00:00:00Z')"
+            )
+            database_payload = db.serialize()
+            db.close()
+
+            inner = io.BytesIO()
+            with zipfile.ZipFile(inner, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("dota2.sqlite3", database_payload)
+                archive.writestr("fixtures.json", '{"fixtures":[]}')
+                archive.writestr("latest.json", '{"snapshot_id":"aes-v2-restore"}')
+
+            key = Fernet.generate_key()
+            artifact = root / "runtime-state.enc"
+            with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+                encrypted = github_runner._encrypt_runtime_state(inner.getvalue())
+                self.assertTrue(encrypted.startswith(github_runner.RUNTIME_STATE_MAGIC))
+                artifact.write_bytes(encrypted)
+
+                with patch.multiple(
+                    github_runner,
+                    STATE_ARTIFACT_PATH=artifact,
+                    RUNTIME_DIR=runtime,
+                    DB_PATH=runtime / "dota2.sqlite3",
+                    FIXTURES_PATH=runtime / "fixtures.json",
+                    LATEST_PATH=output / "latest.json",
+                    HISTORY_PATH=runtime / "history.json.gz",
+                    CALIBRATION_MODEL_PATH=runtime / "map-model.json",
+                    CALIBRATION_REPORT_PATH=runtime / "map-report.json",
+                    SERIES_PLAYER_HISTORY_PATH=runtime / "series-history.jsonl",
+                    SERIES_MODEL_PATH=runtime / "series-model.json",
+                    SERIES_REPORT_PATH=runtime / "series-report.json",
+                ):
+                    self.assertTrue(github_runner.restore_local_runtime_state_artifact())
+                    # Replaying the same authenticated checkpoint must remain idempotent.
+                    self.assertTrue(github_runner.restore_local_runtime_state_artifact())
+
+                with sqlite3.connect(runtime / "dota2.sqlite3") as restored:
+                    self.assertEqual(
+                        restored.execute(
+                            "SELECT value FROM state WHERE key='telegram_update_offset'"
+                        ).fetchone()[0],
+                        "812",
+                    )
+                    self.assertEqual(
+                        restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0],
+                        1,
+                    )
+                    self.assertEqual(
+                        restored.execute("PRAGMA integrity_check").fetchone()[0],
+                        "ok",
+                    )
+
+    def test_aes_gcm_v2_rejects_nonce_and_tag_tampering_and_legacy_fernet_reads(self):
+        key = Fernet.generate_key()
+        payload = b"runtime-state-authenticated-payload"
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            encrypted = github_runner._encrypt_runtime_state(payload)
+            for offset in (len(github_runner.RUNTIME_STATE_MAGIC), len(encrypted) - 1):
+                tampered = bytearray(encrypted)
+                tampered[offset] ^= 0x01
+                with self.assertRaises(Exception):
+                    github_runner._decrypt_runtime_state(bytes(tampered))
+            legacy = Fernet(key).encrypt(payload)
+            self.assertEqual(github_runner._decrypt_runtime_state(legacy), payload)
+
+    def test_corrupted_or_unknown_version_header_fails_closed(self):
+        key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            encrypted = github_runner._encrypt_runtime_state(b"payload")
+            corrupted_header = bytearray(encrypted)
+            corrupted_header[0] ^= 0x01
+            unknown_version = b"DOTA2TY-RUNTIME-STATE-V3\\x00" + encrypted[len(github_runner.RUNTIME_STATE_MAGIC):]
+            for candidate in (bytes(corrupted_header), unknown_version):
+                with self.assertRaises(Exception):
+                    github_runner._decrypt_runtime_state(candidate)
+
+    def test_aes_gcm_v2_rejects_truncated_header_and_wrong_key(self):
+        key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            with self.assertRaisesRegex(RuntimeError, "truncated"):
+                github_runner._decrypt_runtime_state(
+                    github_runner.RUNTIME_STATE_MAGIC + b"short"
+                )
+            encrypted = github_runner._encrypt_runtime_state(b"payload")
+        other_key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", other_key.decode("ascii")):
+            with self.assertRaises(Exception):
+                github_runner._decrypt_runtime_state(encrypted)
+
+
+class SQLiteCheckpointTableInventoryTests(unittest.TestCase):
+    def test_validation_reports_all_user_table_counts_and_safe_state_key_presence(self):
+        import sqlite3
+
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+        db.execute("CREATE TABLE opendota_match_details (match_id TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE provider_request_ledger (request_id TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+        db.execute("INSERT INTO state VALUES ('scheduler_last_successful_schedule', '2026-12-10T00:00:00Z')")
+        db.execute("INSERT INTO sent_events VALUES ('event-1', '2026-12-10T00:00:00Z')")
+        db.execute("INSERT INTO opendota_match_details VALUES ('123')")
+        db.execute("INSERT INTO provider_request_ledger VALUES ('request-1')")
+        payload = db.serialize()
+        db.close()
+
+        metrics = github_runner._validate_sqlite_database(payload, "table inventory fixture")
+
+        self.assertEqual(metrics["integrity"], "ok")
+        self.assertEqual(metrics["foreign_key_violations"], 0)
+        self.assertEqual(metrics["table_counts"]["state"], 2)
+        self.assertEqual(metrics["table_counts"]["sent_events"], 1)
+        self.assertEqual(metrics["table_counts"]["opendota_match_details"], 1)
+        self.assertEqual(metrics["table_counts"]["provider_request_ledger"], 1)
+        self.assertEqual(metrics["state_key_count"], 2)
+        self.assertTrue(metrics["state_key_presence"]["telegram_update_offset"])
+        self.assertTrue(metrics["state_key_presence"]["scheduler_last_success"])

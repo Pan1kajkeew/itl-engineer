@@ -24,6 +24,7 @@ from dota2.series_model import (
     select_completed_series,
     owner_top10_opendota_ids,
     prioritize_owner_top10_series,
+    opendota_series_detail_excluded_ids,
     _fit_series_model,
 )
 
@@ -33,6 +34,22 @@ def parse_datetime(value):
 
 
 class SeriesModelTests(unittest.TestCase):
+    def test_series_detail_state_is_shared_with_main_collector_selector(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / HISTORY_FILENAME
+            _write_observations(
+                path,
+                [{"match_id": "100", "start_time": 10}],
+                {
+                    "101": {"attempts": 1, "retry_after_utc": "2026-12-10T00:10:00+00:00"},
+                    "102": {"attempts": 1, "retry_after_utc": "2026-12-10T00:00:00+00:00"},
+                },
+            )
+            excluded = opendota_series_detail_excluded_ids(
+                tmp, "2026-12-10T00:05:00+00:00"
+            )
+        self.assertEqual(excluded, {"100", "101"})
+
     def _series_maps(self):
         return [
             {"match_id": "101", "series_id": "77", "series_type": 1, "leagueid": 9,
@@ -424,6 +441,18 @@ class SeriesModelTests(unittest.TestCase):
             "status": "OK",
             "fetched_at_utc": "2026-12-08T12:00:00Z",
         }))
+
+    def test_cloudflare_521_is_retryable_and_honors_retry_after(self):
+        now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        self.assertTrue(_is_retryable_detail_meta({
+            "http_status": 521,
+            "retry_after_seconds": 120,
+        }))
+        retry_at = _retry_after_utc(
+            3, now, response_meta={"http_status": 521, "retry_after_seconds": 120},
+            retryable=True,
+        )
+        self.assertEqual(datetime.fromisoformat(retry_at), now + timedelta(seconds=120))
 
     def test_retry_after_honors_provider_429_and_shortens_transient_5xx_backoff(self):
         now = datetime(2026, 12, 8, tzinfo=timezone.utc)

@@ -64,7 +64,14 @@ async function load(){
     const worker=f.runtime_worker||{};
     $("health").innerHTML=[
       ["Последний snapshot",f.captured_at_utc],["Scheduler reason",f.scheduler?.reason_code],
-      ["Последний cron",f.scheduler?.last_successful_run_at_utc],["Пропущенные интервалы",f.scheduler?.estimated_missed_intervals],
+      ["Последний успешный цикл",f.scheduler?.last_successful_run_at_utc],["Пропущенные интервалы",f.scheduler?.estimated_missed_intervals],
+      ["Native cron",f.scheduler?.native_schedule_status||"UNKNOWN"],
+      ["Последний native cron",String(f.scheduler?.latest_schedule_run_status||"UNKNOWN")+" / "+String(f.scheduler?.latest_schedule_run_conclusion||"—")],
+      ["Последний успешный native cron",f.scheduler?.last_successful_schedule_run_at_utc||"UNKNOWN"],
+      ["Fallback dispatch",f.scheduler?.fallback_dispatch_status||"UNKNOWN"],
+      ["Последний fallback",String(f.scheduler?.latest_fallback_run_status||"UNKNOWN")+" / "+String(f.scheduler?.latest_fallback_run_conclusion||"—")],
+      ["Источник эффективного cadence",f.scheduler?.effective_cadence_source||"UNKNOWN"],
+      ["Источник диагностики",f.scheduler?.scheduler_diagnostics_source||"UNKNOWN"],
       ["Render worker",worker.status||"UNKNOWN"],["Worker heartbeat",worker.heartbeat_at_utc],
       ["Telegram poller owner",worker.telegram_poller_owner||"UNKNOWN"],["Persistence after restart",worker.restart_recovery||"UNKNOWN"]
     ].map(([k,v])=>"<div><span class='muted'>"+esc(k)+": </span>"+esc(v)+"</div>").join("");
@@ -360,6 +367,7 @@ def build_response(path, snapshot, *, now=None, stale_after_seconds=900, load_er
                 snapshot.get("source_health") or {},
                 now=now,
             ),
+            "provider_budgets": snapshot.get("provider_budgets") or {},
             "source_freshness": freshness["sources"],
             "data_quality": snapshot.get("data_quality") or {},
             "scheduler_health": freshness["scheduler"],

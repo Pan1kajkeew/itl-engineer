@@ -25,27 +25,15 @@ def _fetch_list_with_retry(
     source: str,
     params: dict | None = None,
 ) -> tuple[list | None, dict]:
-    """Retry transient OpenDota throttling and upstream failures with bounded backoff."""
-    payload = None
-    meta = {}
-    for attempt in range(6):
-        payload, meta = get_json(_url(path, params))
-        if isinstance(payload, list):
-            return payload, meta
-        status = meta.get("http_status")
-        if status not in {429, 500, 502, 503, 504} or attempt == 5:
-            break
-        if status == 429:
-            retry_after = meta.get("retry_after_seconds")
-            delay = max(2.0, float(retry_after)) if retry_after is not None else min(60.0, 4.0 * (2 ** attempt))
-        else:
-            delay = min(12.0, 1.5 * (2 ** attempt))
-        time.sleep(min(60.0, delay))
-    return None, {
-        **(meta or {}),
-        "source": source,
-        "error": (meta or {}).get("error") or "INVALID_LIST_RESPONSE",
-    }
+    """Fetch one list endpoint; shared HTTP layer owns retries and quota accounting."""
+    payload, meta = get_json(_url(path, params))
+    if not isinstance(payload, list):
+        return None, {
+            **(meta or {}),
+            "source": source,
+            "error": (meta or {}).get("error") or "INVALID_LIST_RESPONSE",
+        }
+    return payload, {**(meta or {}), "source": source}
 
 
 def fetch_pro_matches_page(less_than_match_id=None) -> dict:
@@ -127,7 +115,10 @@ def fetch_match_details(match_id) -> dict:
     return {"source": "OpenDotaMatchDetails", "status": "OK", "match": payload, "meta": meta}
 
 
-def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_teams=None):
+def fetch_recent_target_details(
+    matches, limit=8, pause_seconds=1.1, priority_teams=None,
+    exclude_match_ids=None,
+):
     """Fetch recent detail rows with coverage across the configured tracked teams.
 
     One latest map per tracked team is selected first, then remaining slots are
@@ -142,6 +133,10 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_te
         key=lambda x: x.get("start_time") or 0,
         reverse=True,
     )
+    # Successful detail IDs are persisted by the caller in canonical SQLite state.
+    # Excluding them here makes the rotating selector advance to unseen maps instead
+    # of spending the same provider budget on the newest already-enriched matches.
+    excluded_ids = {str(value).strip() for value in (exclude_match_ids or set()) if str(value).strip()}
     selected = []
     selected_ids = set()
 
@@ -155,7 +150,7 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_te
     for tracked in priority:
         for row in ordered:
             match_id = str(row.get("match_id"))
-            if match_id in selected_ids:
+            if match_id in selected_ids or match_id in excluded_ids:
                 continue
             names = (
                 row.get("radiant_name") or row.get("radiant_team"),
@@ -171,7 +166,7 @@ def fetch_recent_target_details(matches, limit=8, pause_seconds=1.1, priority_te
     if len(selected) < cap:
         for row in ordered:
             match_id = str(row.get("match_id"))
-            if match_id in selected_ids:
+            if match_id in selected_ids or match_id in excluded_ids:
                 continue
             selected.append(row)
             selected_ids.add(match_id)

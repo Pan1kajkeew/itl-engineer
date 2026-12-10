@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import base64
+import gzip
 import io
 import json
 import os
+import shutil
 import time
 import urllib.error
 import urllib.parse
@@ -12,6 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .checkpoints import due_game_checkpoints, pre_match_checkpoint
 from .collector import SnapshotCollector
@@ -21,6 +27,10 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
+from .restore_journal import (
+    atomic_restore_files as _journal_atomic_restore_files,
+    recover_pending_restore,
+)
 from .forecast_audit import audit_map_forecast
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
@@ -46,6 +56,7 @@ REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 STATE_KEY = os.getenv("DOTA2_STATE_KEY", "").strip()
 STATE_ARTIFACT_NAME = "dota2-runtime-state"
+RUNTIME_STATE_MAGIC = b"DOTA2TY-RUNTIME-STATE-V2\x00"
 STATE_ARTIFACT_PATH = Path("data/runtime-state.enc")
 RUNTIME_DIR = Path(os.getenv("DATA_DIR", "data/runtime"))
 DB_PATH = RUNTIME_DIR / "dota2.sqlite3"
@@ -90,6 +101,48 @@ class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
 _GITHUB_OPENER = urllib.request.build_opener(_GitHubRedirectHandler())
 
 
+def _runtime_state_key_bytes() -> bytes:
+    """Derive a domain-separated AES-256-GCM key from the existing Fernet secret."""
+    if not STATE_KEY:
+        raise RuntimeError("DOTA2_STATE_KEY is not configured")
+    encoded = STATE_KEY.encode("ascii")
+    # Validate the existing secret and retain compatibility with legacy artifacts.
+    Fernet(encoded)
+    raw_key = base64.urlsafe_b64decode(encoded)
+    if len(raw_key) != 32:
+        raise RuntimeError("DOTA2_STATE_KEY must decode to exactly 32 bytes")
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=RUNTIME_STATE_MAGIC,
+        info=b"dota2ty-runtime-state-aesgcm-v2",
+    ).derive(raw_key)
+
+
+def _encrypt_runtime_state(payload: bytes) -> bytes:
+    """Create an authenticated, versioned AES-256-GCM runtime-state artifact."""
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(_runtime_state_key_bytes()).encrypt(
+        nonce, payload, RUNTIME_STATE_MAGIC
+    )
+    return RUNTIME_STATE_MAGIC + nonce + ciphertext
+
+
+def _decrypt_runtime_state(token: bytes) -> bytes:
+    """Read AES-GCM v2 artifacts and legacy Fernet artifacts without format guessing."""
+    if token.startswith(RUNTIME_STATE_MAGIC):
+        offset = len(RUNTIME_STATE_MAGIC)
+        if len(token) < offset + 12 + 16:
+            raise RuntimeError("Encrypted runtime-state v2 artifact is truncated")
+        nonce = token[offset:offset + 12]
+        ciphertext = token[offset + 12:]
+        return AESGCM(_runtime_state_key_bytes()).decrypt(
+            nonce, ciphertext, RUNTIME_STATE_MAGIC
+        )
+    # Unknown version headers fail Fernet authentication; do not silently downgrade.
+    return Fernet(STATE_KEY.encode("ascii")).decrypt(token)
+
+
 def _github_request(url: str, accept: str = "application/vnd.github+json"):
     if not GITHUB_TOKEN:
         raise RuntimeError("GITHUB_TOKEN is required to restore Actions state")
@@ -120,7 +173,7 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
 
 
 def _validate_sqlite_database(payload: bytes, context: str) -> dict:
-    """Reject corrupt SQLite snapshots before restoring or publishing them."""
+    """Validate SQLite integrity and collect a non-sensitive table inventory."""
     import sqlite3
 
     if not payload:
@@ -132,42 +185,114 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
         integrity = result[0] if result else "no_result"
         if integrity != "ok":
             raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
-        state_rows = db.execute("SELECT COUNT(*) FROM state").fetchone()[0] if db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'"
-        ).fetchone() else 0
-        sent_event_rows = db.execute(
-            "SELECT COUNT(*) FROM sent_events"
-        ).fetchone()[0] if db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sent_events'"
-        ).fetchone() else 0
-        return {"integrity": integrity, "state_rows": state_rows, "sent_event_rows": sent_event_rows}
+
+        table_names = [
+            str(row[0])
+            for row in db.execute(
+                "SELECT name FROM sqlite_master "
+                "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            ).fetchall()
+        ]
+        table_counts = {}
+        for table_name in table_names:
+            safe_name = table_name.replace('"', '""')
+            table_counts[table_name] = int(
+                db.execute(f'SELECT COUNT(*) FROM "{safe_name}"').fetchone()[0]
+            )
+
+        state_keys = set()
+        if "state" in table_counts:
+            state_keys = {
+                str(row[0]) for row in db.execute("SELECT key FROM state").fetchall()
+            }
+        foreign_key_violations = db.execute("PRAGMA foreign_key_check").fetchall()
+        if foreign_key_violations:
+            raise RuntimeError(
+                f"{context}: SQLite foreign_key_check failed: "
+                f"{len(foreign_key_violations)} violation(s)"
+            )
+        return {
+            "integrity": integrity,
+            "foreign_key_violations": len(foreign_key_violations),
+            "state_rows": table_counts.get("state", 0),
+            "sent_event_rows": table_counts.get("sent_events", 0),
+            "table_counts": table_counts,
+            "state_key_count": len(state_keys),
+            "state_key_presence": {
+                "telegram_update_offset": "telegram_update_offset" in state_keys,
+                "scheduler_last_success": any(
+                    "last_successful" in key and "schedule" in key
+                    for key in state_keys
+                ),
+            },
+        }
     except sqlite3.DatabaseError as exc:
         raise RuntimeError(f"{context}: invalid SQLite database ({type(exc).__name__})") from exc
     finally:
         db.close()
 
-
-def _atomic_write_bytes(target: Path, payload: bytes) -> None:
-    """Replace one restored runtime file only after its full contents are durable."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".restore.tmp")
+def _latest_snapshot_metrics(path: Path | None = None) -> dict:
+    """Summarize snapshot-level counts without logging player or user payloads."""
+    source = path or LATEST_PATH
+    if not source.is_file():
+        return {"status": "UNKNOWN"}
     try:
-        with temporary.open("wb") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, target)
-    except Exception:
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise
+        snapshot = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {"status": "INVALID"}
+    if not isinstance(snapshot, dict):
+        return {"status": "INVALID"}
 
+    def count(name):
+        value = snapshot.get(name)
+        return len(value) if isinstance(value, list) else None
+
+    quality = snapshot.get("data_quality") or {}
+    series_model = snapshot.get("series_calibration_model") or {}
+    series_samples = series_model.get("sample_counts") or {}
+    return {
+        "status": "OK",
+        "snapshot_id": snapshot.get("snapshot_id"),
+        "captured_at_utc": snapshot.get("captured_at_utc"),
+        "map_records": count("map_records"),
+        "post_match_details": count("post_match_details"),
+        "series_fixtures": count("series_fixtures"),
+        "live_games": count("live_games"),
+        "map_probability_forecasts": count("map_probability_forecasts"),
+        "tracked_teams": count("target_teams"),
+        "top150_teams": count("top_150_teams"),
+        "historical_top10_teams": count("historical_top10_teams"),
+        "tracked_history_maps": quality.get("tracked_history_maps"),
+        "series_model_samples": series_samples.get("total"),
+        "series_model_status": series_model.get("status"),
+        "series_numeric_probabilities_allowed": series_model.get("numeric_probabilities_allowed"),
+    }
+
+
+def _restore_journal_path() -> Path:
+    return DB_PATH.with_name(DB_PATH.name + ".restore-journal.json")
+
+
+def _recover_pending_runtime_restore() -> None:
+    journal = _restore_journal_path()
+    if journal.is_file():
+        outcome = recover_pending_restore(journal)
+        print("RUNTIME RESTORE JOURNAL RECOVERY:", outcome)
+
+
+def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
+    """Install a complete file generation using the durable restore journal."""
+    _journal_atomic_restore_files(
+        restored_files,
+        destinations,
+        database_name="dota2.sqlite3",
+        journal_path=_restore_journal_path(),
+    )
 
 def restore_runtime_state() -> bool:
-    """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
+    """Recover any interrupted transaction, then restore the newest valid artifact."""
     restore_started = time.perf_counter()
+    _recover_pending_runtime_restore()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
     if not REPOSITORY:
@@ -214,13 +339,19 @@ def restore_runtime_state() -> bool:
                 accept="application/vnd.github+json",
             )
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
+                bad_member = outer.testzip()
+                if bad_member is not None:
+                    raise RuntimeError(f"Outer runtime artifact ZIP CRC failed: {bad_member}")
                 members = [name for name in outer.namelist() if name.endswith("runtime-state.enc")]
                 if len(members) != 1:
                     raise RuntimeError("Artifact does not contain exactly one encrypted state file")
                 encrypted = outer.read(members[0])
 
-            plain = cipher.decrypt(encrypted)
+            plain = _decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                bad_member = archive.testzip()
+                if bad_member is not None:
+                    raise RuntimeError(f"Inner runtime archive ZIP CRC failed: {bad_member}")
                 available = set(archive.namelist())
                 missing = required_members - available
                 if missing:
@@ -267,8 +398,7 @@ def restore_runtime_state() -> bool:
         SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
-    for name, payload_bytes in restored_files.items():
-        _atomic_write_bytes(destinations[name], payload_bytes)
+    _atomic_restore_files(restored_files, destinations)
 
     _restore_historical_calibration_artifact()
 
@@ -282,6 +412,11 @@ def restore_runtime_state() -> bool:
         "sqlite_integrity": sqlite_metrics["integrity"],
         "sqlite_state_rows": sqlite_metrics["state_rows"],
         "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"],
+        "sqlite_table_counts": sqlite_metrics["table_counts"],
+        "sqlite_state_key_count": sqlite_metrics["state_key_count"],
+        "sqlite_state_key_presence": sqlite_metrics["state_key_presence"],
+        "sqlite_foreign_key_violations": sqlite_metrics["foreign_key_violations"],
+        "latest_snapshot_metrics": _latest_snapshot_metrics(),
         "artifact_id": selected_artifact.get("id"),
         "encrypted_bytes": len(archive_bytes),
         "restored_members": sorted(restored_files),
@@ -294,6 +429,14 @@ def restore_runtime_state() -> bool:
 
 def _restore_historical_calibration_artifact() -> bool:
     """Refresh local calibration data when a newer historical artifact is available."""
+    historical_journal = HISTORY_PATH.with_name(
+        HISTORY_PATH.name + ".restore-journal.json"
+    )
+    if historical_journal.is_file():
+        # Complete or roll back an interrupted calibration generation before
+        # reading its report or comparing it with a remote artifact.
+        recover_pending_restore(historical_journal)
+
     if not REPOSITORY or not GITHUB_TOKEN:
         return False
 
@@ -356,6 +499,11 @@ def _restore_historical_calibration_artifact() -> bool:
                 f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"
             )
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+                bad_member = archive.testzip()
+                if bad_member is not None:
+                    raise RuntimeError(
+                        f"Historical calibration artifact ZIP CRC failed: {bad_member}"
+                    )
                 members = archive.namelist()
                 wanted = {
                     HISTORY_FILENAME: HISTORY_PATH,
@@ -365,19 +513,30 @@ def _restore_historical_calibration_artifact() -> bool:
                 found = {}
                 for relative, target in wanted.items():
                     matches = [name for name in members if name.endswith(relative)]
-                    if len(matches) == 1:
-                        found[relative] = (target, archive.read(matches[0]))
+                    if len(matches) != 1:
+                        found = {}
+                        break
+                    found[relative] = (target, archive.read(matches[0]))
 
             # A complete artifact is atomic: never combine a new history with an
             # older model/report or replace the runtime model with partial files.
             if set(found) != {HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME}:
                 continue
 
-            remote_report_bytes = found[REPORT_FILENAME][1]
+            # Validate every payload before creating a journal or touching live files.
             try:
-                remote_report = json.loads(remote_report_bytes.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError, TypeError):
+                history_document = json.loads(
+                    gzip.decompress(found[HISTORY_FILENAME][1]).decode("utf-8")
+                )
+                model_document = json.loads(found[MODEL_FILENAME][1].decode("utf-8"))
+                remote_report = json.loads(found[REPORT_FILENAME][1].decode("utf-8"))
+                if not isinstance(history_document, (dict, list)):
+                    continue
+                if not isinstance(model_document, dict) or not isinstance(remote_report, dict):
+                    continue
+            except (OSError, EOFError, UnicodeDecodeError, ValueError, TypeError):
                 continue
+            remote_report_bytes = found[REPORT_FILENAME][1]
             remote_trained_at = parse_time(remote_report.get("trained_at_utc"))
             if (
                 local_trained_at is not None
@@ -397,9 +556,20 @@ def _restore_historical_calibration_artifact() -> bool:
                 ).encode("utf-8"),
             )
 
-            for target, content in found.values():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
+            # This calibration-only journal is separate from the SQLite
+            # runtime-state journal and never opens/replaces the live database.
+            historical_payloads = {
+                name: content for name, (_target, content) in found.items()
+            }
+            historical_destinations = {
+                name: target for name, (target, _content) in found.items()
+            }
+            _journal_atomic_restore_files(
+                historical_payloads,
+                historical_destinations,
+                database_name=None,
+                journal_path=historical_journal,
+            )
 
             print(
                 "HISTORICAL CALIBRATION REFRESHED:",
@@ -417,14 +587,15 @@ def _restore_historical_calibration_artifact() -> bool:
 
 
 def restore_local_runtime_state_artifact() -> bool:
-    """Restore the just-created encrypted state artifact for a post-collector workflow step."""
+    """Recover any interrupted transaction before local post-publication restore."""
+    _recover_pending_runtime_restore()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
     if not STATE_ARTIFACT_PATH.is_file():
         raise RuntimeError("Local encrypted runtime-state artifact is missing")
 
     encrypted = STATE_ARTIFACT_PATH.read_bytes()
-    plain = Fernet(STATE_KEY.encode("ascii")).decrypt(encrypted)
+    plain = _decrypt_runtime_state(encrypted)
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
     optional_members = {
         HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
@@ -443,6 +614,9 @@ def restore_local_runtime_state_artifact() -> bool:
     }
 
     with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        bad_member = archive.testzip()
+        if bad_member is not None:
+            raise RuntimeError(f"Local runtime archive ZIP CRC failed: {bad_member}")
         available = set(archive.namelist())
         missing = required_members - available
         if missing:
@@ -456,12 +630,73 @@ def restore_local_runtime_state_artifact() -> bool:
             if name in available
         }
 
+    _validate_sqlite_database(restored_files["dota2.sqlite3"], "local runtime artifact")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    for name, payload in restored_files.items():
-        _atomic_write_bytes(destinations[name], payload)
+    _atomic_restore_files(restored_files, destinations)
 
     print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
     return True
+
+
+def _sqlite_checkpoint_backup(source: Path, destination: Path) -> dict:
+    """Checkpoint and create a transactionally consistent standalone SQLite backup."""
+    import sqlite3
+
+    source_db = sqlite3.connect(source, timeout=30)
+    destination_db = None
+    try:
+        source_db.execute("PRAGMA busy_timeout=30000")
+        checkpoint_row = source_db.execute("PRAGMA wal_checkpoint(FULL)").fetchone()
+        if not checkpoint_row or len(checkpoint_row) != 3:
+            raise RuntimeError("SQLite WAL checkpoint returned no valid status tuple")
+        busy, log_frames, checkpointed_frames = (int(value) for value in checkpoint_row)
+        if busy != 0:
+            raise RuntimeError(
+                f"SQLite WAL checkpoint remained busy (busy={busy}, "
+                f"log={log_frames}, checkpointed={checkpointed_frames})"
+            )
+        if log_frames >= 0 and checkpointed_frames < log_frames:
+            raise RuntimeError(
+                "SQLite WAL checkpoint was incomplete "
+                f"(log={log_frames}, checkpointed={checkpointed_frames})"
+            )
+
+        try:
+            destination.unlink()
+        except FileNotFoundError:
+            pass
+        destination_db = sqlite3.connect(destination, timeout=30)
+        source_db.backup(destination_db, pages=2048, sleep=0.05)
+        # sqlite3_backup copies the source page-1 journal-mode header. Convert
+        # the completed backup to a standalone DELETE-journal file so it can
+        # be validated from bytes without depending on -wal/-shm sidecars.
+        mode_row = destination_db.execute("PRAGMA journal_mode=DELETE").fetchone()
+        if not mode_row or str(mode_row[0]).lower() != "delete":
+            raise RuntimeError("SQLite backup could not be finalized as a standalone database")
+        integrity_row = destination_db.execute("PRAGMA integrity_check").fetchone()
+        integrity = integrity_row[0] if integrity_row else "no_result"
+        if integrity != "ok":
+            raise RuntimeError(f"SQLite backup integrity_check failed: {integrity}")
+        foreign_key_violations = destination_db.execute(
+            "PRAGMA foreign_key_check"
+        ).fetchall()
+        if foreign_key_violations:
+            raise RuntimeError(
+                "SQLite backup contains foreign-key violations: "
+                f"{len(foreign_key_violations)}"
+            )
+        return {
+            "checkpoint_busy": busy,
+            "wal_log_frames": log_frames,
+            "wal_checkpointed_frames": checkpointed_frames,
+            "integrity": integrity,
+            "foreign_key_violations": len(foreign_key_violations),
+            "backup_bytes": destination.stat().st_size,
+        }
+    finally:
+        if destination_db is not None:
+            destination_db.close()
+        source_db.close()
 
 
 def save_runtime_state() -> Path:
@@ -470,23 +705,22 @@ def save_runtime_state() -> Path:
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
 
-    if DB_PATH.exists():
-        # Flush SQLite's WAL before reading the database file.
-        import sqlite3
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("PRAGMA wal_checkpoint(FULL)")
-            db.commit()
-
     sqlite_metrics = None
+    backup_metrics = None
+    backup_path = None
     if DB_PATH.is_file():
-        sqlite_metrics = _validate_sqlite_database(DB_PATH.read_bytes(), "checkpoint save")
+        backup_path = DB_PATH.with_name(DB_PATH.name + ".checkpoint.tmp")
+        backup_metrics = _sqlite_checkpoint_backup(DB_PATH, backup_path)
+        sqlite_metrics = _validate_sqlite_database(
+            backup_path.read_bytes(), "checkpoint backup"
+        )
 
     # Gzip history files are already compressed: deflating them again wastes
-    # CPU without meaningful size savings. Use fast DEFLATE for SQLite/JSON
-    # and ZIP_STORED for .gz members. Keep the encrypted outer artifact opaque.
+    # CPU without meaningful size savings. The SQLite member is a Backup-API
+    # snapshot, never a raw copy of the live database/WAL pair.
     buffer = io.BytesIO()
     member_sources = (
-        (DB_PATH, "dota2.sqlite3"),
+        (backup_path if backup_path is not None else DB_PATH, "dota2.sqlite3"),
         (FIXTURES_PATH, "fixtures.json"),
         (LATEST_PATH, "latest.json"),
         (HISTORY_PATH, HISTORY_FILENAME),
@@ -519,6 +753,12 @@ def save_runtime_state() -> Path:
             )
             available.add(archive_name)
 
+    if backup_path is not None:
+        try:
+            backup_path.unlink()
+        except FileNotFoundError:
+            pass
+
     archive_bytes = buffer.getvalue()
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
         member_metrics = [
@@ -531,6 +771,11 @@ def save_runtime_state() -> Path:
             for item in archive.infolist()
         ]
     required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    optional_members = {
+        HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
+        SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
+    }
+    missing_optional = optional_members - available
     missing = required_members - available
     if missing:
         raise RuntimeError(
@@ -538,7 +783,7 @@ def save_runtime_state() -> Path:
             + ", ".join(sorted(missing))
         )
 
-    encrypted = Fernet(STATE_KEY.encode("ascii")).encrypt(archive_bytes)
+    encrypted = _encrypt_runtime_state(archive_bytes)
     STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = STATE_ARTIFACT_PATH.with_name(STATE_ARTIFACT_PATH.name + ".tmp")
     try:
@@ -554,7 +799,8 @@ def save_runtime_state() -> Path:
             pass
         raise
 
-    # Never leave the plaintext SQLite database in the workspace or artifact.
+    # The runner is stateless between invocations. Remove the plaintext DB and
+    # any sidecars only after the encrypted, validated backup has been written.
     for suffix in ("", "-wal", "-shm"):
         candidate = Path(str(DB_PATH) + suffix)
         try:
@@ -567,15 +813,27 @@ def save_runtime_state() -> Path:
         "sqlite_integrity": sqlite_metrics["integrity"] if sqlite_metrics else "missing",
         "sqlite_state_rows": sqlite_metrics["state_rows"] if sqlite_metrics else 0,
         "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"] if sqlite_metrics else 0,
+        "sqlite_table_counts": sqlite_metrics["table_counts"] if sqlite_metrics else {},
+        "sqlite_state_key_count": sqlite_metrics["state_key_count"] if sqlite_metrics else 0,
+        "sqlite_state_key_presence": sqlite_metrics["state_key_presence"] if sqlite_metrics else {},
+        "sqlite_foreign_key_violations": sqlite_metrics["foreign_key_violations"] if sqlite_metrics else None,
+        "latest_snapshot_metrics": _latest_snapshot_metrics(),
+        "sqlite_checkpoint": backup_metrics,
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),
         "members": sorted(available),
+        "required_members": sorted(required_members),
+        "optional_members_expected": sorted(optional_members),
+        "optional_members_missing": sorted(missing_optional),
+        "backup_completeness": (
+            "COMPLETE" if not missing_optional
+            else "PARTIAL_OPTIONAL_ARTIFACTS_MISSING"
+        ),
         "member_metrics": member_metrics,
-        "compression_profile": "deflate_level_1_with_precompressed_gzip_stored",
+        "compression_profile": "sqlite_backup_api_plus_deflate_level_1_with_precompressed_gzip_stored",
         "duration_ms": round((time.perf_counter() - save_started) * 1000, 1),
     }, ensure_ascii=False))
     return STATE_ARTIFACT_PATH
-
 
 def _recipients():
     try:

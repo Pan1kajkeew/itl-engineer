@@ -1,0 +1,133 @@
+# Dota2ty Historical Data Inventory
+
+Status: source-code inventory for integration staging branch; production contents and counts are NOT VERIFIED.
+Audit date: 2026-12-10
+Branch: integration/dota2ty-mainline-20261210
+Reference head: source inventory refreshed on the integration branch; exact final HEAD is recorded in DOTA2TY_P0_ACCEPTANCE.md
+
+## Scope and evidence boundary
+
+This inventory is derived from the checked-out source paths and writers/readers on the PR #108 branch. It does not claim access to the production runner filesystem or decrypt production runtime artifacts. No production artifact was downloaded or decrypted during this audit. Record counts, byte sizes, hashes, and timestamp ranges for production data remain UNKNOWN until a read-only manifest is run against a quiesced production snapshot.
+
+## Canonical runtime checkpoint members
+
+`dota2/github_runner.py::save_runtime_state` explicitly considers these nine archive members:
+
+| Archive member | Source | Role | Required by restore | Backup inclusion |
+|---|---|---|---|---|
+| `dota2.sqlite3` | SQLite Backup API copy of `DB_PATH` | Canonical relational/runtime state | Yes | Included; checkpoint copy is validated |
+| `fixtures.json` | `FIXTURES_PATH` | Fixture/schedule state | Yes | Included when present; absence blocks save |
+| `latest.json` | `LATEST_PATH` | Latest published snapshot | Yes | Included when present; absence blocks save |
+| `historical/top10_map_history.json.gz` | `historical_calibration.py` | Primary map history / calibration input | No | Optional member |
+| `calibration/model.json` | `historical_calibration.py` | Derived map model | No | Optional member |
+| `calibration/report.json` | `historical_calibration.py` | Derived map calibration report | No | Optional member |
+| `historical/player_series_observations.json.gz` | `series_model.py` | Player/series observations and fetch attempts | No | Optional member |
+| `calibration/series_model.json` | `series_model.py` | Derived series model | No | Optional member |
+| `calibration/series_report.json` | `series_model.py` | Derived series report | No | Optional member |
+
+Optional members are omitted when their source path does not exist, but the integrated checkpoint now reports the full expected optional-member set, omissions, and an explicit `COMPLETE` or `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status. This is diagnostic completeness, not proof that optional history is complete or that a historical manifest is embedded in the checkpoint.
+
+The encrypted member is written as `data/runtime-state.enc`. New writes use the authenticated AES-256-GCM v2 envelope; the reader retains legacy Fernet compatibility. The inner ZIP stores already compressed `.gz` members without another DEFLATE pass. The outer GitHub Actions artifact wraps the encrypted file.
+
+## Historical and model source definitions
+
+### Map history
+
+- Path: `historical/top10_map_history.json.gz`.
+- Writer/reader: `dota2/historical_calibration.py`, including `_write_gzip_json` and `_read_gzip_json`.
+- Source: OpenDota pro-match pagination and team-match enrichment.
+- Normalized map business key: `match_id`.
+- Time field in normalized match rows: `start_time` (Unix timestamp).
+- Deduplication: `deduplicate_matches` selects by `match_id` and rejects contradictory identity/result rows.
+- Backfill starts provider pagination from timestamp zero; actual coverage depends on provider response and completion metadata.
+- Actual record count, first/last timestamp, compression integrity, and duplicate count: NOT VERIFIED against production bytes.
+
+### Player / series observations
+
+- Path: `historical/player_series_observations.json.gz`.
+- Writer/reader: `dota2/series_model.py`, `_read_observation_state`, `_write_observations`.
+- JSON root: object with `schema_version`, `updated_at_utc`, `observations`, and `fetch_attempts`.
+- Declared schema version in current writer: 2.
+- Observation business key: `match_id`; current update path builds a dictionary keyed by this field.
+- Fetch-attempt keys are match IDs; values track attempts, last attempt, retry time, and error metadata.
+- Observation time coverage and actual observation count: NOT VERIFIED against production bytes.
+
+### Calibration and model artifacts
+
+- Map model: `calibration/model.json`.
+- Map report: `calibration/report.json`; report includes `trained_at_utc` and source artifact provenance fields may be added by restore.
+- Series model: `calibration/series_model.json`.
+- Series report: `calibration/series_report.json`.
+- These are derived artifacts, not substitutes for their primary historical inputs.
+- Exact schema/version and training date ranges must be read from each actual file; do not infer them from filenames.
+
+### Separate historical calibration artifact path
+
+`github_runner.py::_restore_historical_calibration_artifact` refreshes map history, model, and report from a separate Actions artifact. In the integration branch the archive receives a full `ZipFile.testzip()` CRC pass, each required member must match exactly once, the history GZIP/JSON and model/report JSON are parsed before staging, and the three files are installed via a dedicated file-only `atomic_restore_files(..., database_name=None)` transaction. Its journal is recovered before local calibration metadata is read. The calibration-only journal does not touch the canonical SQLite database or its WAL/SHM sidecars.
+
+## SQLite inventory (integration staging schema)
+
+Schema version is read from `PRAGMA user_version`; current migration version is 2. Version 1 creates the original five application tables; version 2 adds the OpenDota match-detail retry/deduplication ledger. The source defines these six application tables:
+
+| Table | Primary key | Time fields | Notes |
+|---|---|---|---|
+| `state` | `key` | None | Runtime key/value state; values must never be emitted in a manifest |
+| `snapshots` | `snapshot_id` | `captured_at_utc` | Snapshot JSON payload is stored in `payload_json`; rolling limit defaults to 288 |
+| `sent_events` | `event_key` | `sent_at_utc` | Exactly-once delivery ledger; default retention 90 days |
+| `map_forecast_observations` | `(map_id, captured_at_utc)` | `captured_at_utc` | Forecast JSON is stored in `forecast_json`; default retention 90 days |
+| `telegram_users` | `telegram_user_id` | `created_at_utc`, `updated_at_utc` | User records; not deleted by `prune_history` |
+| `opendota_match_details` | `match_id` | `fetched_at_utc`, `retry_after_utc` | Successful exact-ID detail deduplication and failed-attempt retry/backoff state; not currently pruned |
+
+The schema currently declares no foreign keys for these six tables. A manifest must still execute `PRAGMA foreign_key_check` and report its result. Do not infer the existence of dedicated matches, series, teams, players, rosters, drafts, or predictions tables. Provider request budgeting is exposed by the collector's quota report; the persistent match-detail deduplication/backoff ledger is now included in the integration staging schema, not in the original PR #108 branch.
+
+## Other runtime/output artifacts discovered in source
+
+`collector.py` writes:
+- `dota2/output/snapshot_YYYYMMDD_HHMMSS.json`
+- `dota2/output/latest.json`
+
+It also writes or manages output groups:
+- `dota2/output/live/`
+- `dota2/output/prematch/`
+- `dota2/output/prematch_maps/`
+- `dota2/output/maps/`
+- `dota2/output/bundles/`
+
+The source retention policy keeps up to 288 timestamped snapshot files by default and removes files in the five groups older than 14 days by default (minimum two days). These output paths are not among the nine explicit members in `save_runtime_state`; only `latest.json` is. Their business role, reproducibility, publication destination, and whether they are purely derived caches must be confirmed before deciding whether they are required historical sources or safely regenerable output.
+
+Other runtime files and directories must be discovered from an actual runtime-root filesystem scan. Unknown extensions and unknown files must not be silently excluded.
+
+## Backup/restore coverage and gaps
+
+1. The canonical SQLite checkpoint is made through SQLite Backup API after a FULL WAL checkpoint, finalized in DELETE journal mode, and checked with `integrity_check` and `foreign_key_check`.
+2. The encrypted runtime ZIP includes the nine explicit candidate members above, but only three are mandatory. Optional omissions are not currently surfaced as a completeness failure.
+3. The restore path requires SQLite, fixtures, and latest snapshot; it restores any recognized optional member found in the ZIP.
+4. The primary runtime restore and separate historical calibration refresh both use durable restore journals; the calibration refresh has its own file-only journal and full ZIP CRC/payload validation.
+5. Timestamped output snapshots and the five output groups are not included as separate checkpoint members. SQLite may contain rolling snapshot payloads, but that does not prove parity for all output files.
+6. No Historical Integrity Manifest is currently part of the checkpoint contract.
+7. No production byte-level or logical before/after restore comparison has been established by this source audit.
+8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
+8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
+
+## Confirmed identity and time fields for manifest logic
+
+Use only keys supported by current writers/readers:
+- SQLite primary keys from `PRAGMA table_info` (source of truth at runtime).
+- Map history: `match_id`; `start_time`.
+- Player-series observations: `match_id`; inspect actual observation time fields rather than guessing.
+- Fixtures: `id`; `scheduled_start_utc` (where present).
+- Snapshot JSON: `snapshot_id`; `captured_at_utc`.
+- Calibration report: `trained_at_utc`.
+- Series report: inspect actual writer schema before selecting time fields.
+
+Do not count duplicates using arbitrary field combinations. When the expected key or schema is absent, report duplicate status as `not_verified`.
+
+## Required next actions
+
+1. Add a read-only recursive runtime inventory that includes unknown files by default.
+2. Implement a versioned Historical Integrity Manifest with file hashes, decompressed hashes, ZIP/GZIP validation, SQLite schema and table row digests, record counts, confirmed-key duplicate checks, and UTC ranges.
+3. Add manifest verification and comparison commands; keep manifest output outside the scanned source root or explicitly exclude only the output file.
+4. Include a manifest in future checkpoints only after its generation and restore semantics are tested.
+5. The separate calibration artifact refresh is routed through its own file-only journaled transaction with ZIP CRC and GZIP/JSON validation; regression tests cover interrupted rollback and malformed inputs.
+6. Classify output folders as primary, derived/reproducible, or ephemeral only after inspecting their writers, readers, and consumers.
+7. Run the manifest against an isolated, quiesced production snapshot; do not decrypt or mutate production state as part of this source-only stage.

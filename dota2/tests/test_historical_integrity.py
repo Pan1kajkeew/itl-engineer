@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from dota2 import historical_integrity as integrity
+
+
+class HistoricalIntegrityManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "runtime"
+        self.root.mkdir()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def _write_gzip(self, relative, payload):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path, "wt", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False)
+        return path
+
+    def _create_sqlite(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(path) as db:
+            db.execute("PRAGMA user_version=1")
+            db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY, created_at_utc TEXT)")
+            db.execute("CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent(id), start_time INTEGER)")
+            db.execute("INSERT INTO parent VALUES (1, '2026-01-01T00:00:00Z')")
+            db.execute("INSERT INTO child VALUES (10, 1, 1767225600)")
+        return path
+
+    def test_deterministic_output_and_stable_file_order(self):
+        (self.root / "z.json").write_text('{"value":1}', encoding="utf-8")
+        (self.root / "a.json").write_text('{"value":2}', encoding="utf-8")
+        first = integrity.build_manifest(self.root, created_at_utc="2026-12-10T00:00:00+00:00")
+        second = integrity.build_manifest(self.root, created_at_utc="2026-12-10T00:00:00+00:00")
+        self.assertEqual(first, second)
+        self.assertEqual([x["relative_path"] for x in first["files"]], ["a.json", "z.json"])
+
+    def test_correct_sha256_and_file_size(self):
+        payload = b'{"ok":true}'
+        path = self.root / "sample.json"
+        path.write_bytes(payload)
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertEqual(entry["file_size"], len(payload))
+
+    def test_json_record_count_and_date_range(self):
+        path = self.root / "latest.json"
+        path.write_text(json.dumps({
+            "snapshot_id": "snap-1",
+            "captured_at_utc": "2026-12-10T10:00:00Z",
+            "matches": [{"match_id": "m1"}, {"match_id": "m2"}],
+        }), encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["record_count"], 2)
+        self.assertEqual(entry["timestamp_range"]["min_utc"], "2026-12-10T10:00:00+00:00")
+        self.assertEqual(entry["timestamp_range"]["max_utc"], "2026-12-10T10:00:00+00:00")
+
+    def test_gzip_decompressed_hash_and_crc(self):
+        path = self._write_gzip("historical/top10_map_history.json.gz", {
+            "matches": [
+                {"match_id": "1", "start_time": 1760000000},
+                {"match_id": "2", "start_time": 1761000000},
+            ]
+        })
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["gzip_integrity"], "passed")
+        self.assertEqual(entry["record_count"], 2)
+        self.assertEqual(entry["duplicates"]["duplicate_count"], 0)
+        self.assertEqual(len(entry["decompressed_sha256"]), 64)
+        self.assertTrue(path.is_file())
+
+    def test_gzip_compression_metadata_does_not_break_logical_equivalence(self):
+        import io
+        payload = b'{"matches":[{"match_id":"1"}]}'
+        path = self.root / "same.json.gz"
+        def compressed(mtime):
+            buffer = io.BytesIO()
+            with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=mtime) as stream:
+                stream.write(payload)
+            return buffer.getvalue()
+        path.write_bytes(compressed(1))
+        before = integrity.build_manifest(self.root)
+        path.write_bytes(compressed(2))
+        after = integrity.build_manifest(self.root)
+        result = integrity.compare_manifests(before, after)
+        self.assertTrue(result["has_changes"])
+        self.assertTrue(result["all_common_files_logically_equivalent"])
+
+    def test_gzip_corruption_is_reported(self):
+        (self.root / "broken.json.gz").write_bytes(b"\x1f\x8bnot-a-gzip-stream")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["gzip_integrity"], "failed")
+        self.assertEqual(entry["parsing_status"], "failed")
+
+    def test_invalid_json_is_reported_without_exposing_values(self):
+        (self.root / "broken.json").write_text('{"private":"DO_NOT_EMIT"', encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["parsing_status"], "failed")
+        self.assertNotIn("DO_NOT_EMIT", json.dumps(entry))
+
+    def test_confirmed_business_key_duplicate_detection(self):
+        self._write_gzip("historical/top10_map_history.json.gz", {
+            "matches": [
+                {"match_id": "same", "start_time": 1760000000},
+                {"match_id": "same", "start_time": 1760000001},
+            ],
+            "teams": [],
+        })
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["duplicates"]["duplicate_count"], 1)
+
+    def test_unknown_schema_does_not_guess_duplicate_key(self):
+        self._write_gzip("historical/other.json.gz", {
+            "records": [{"id": "x"}, {"id": "x"}]
+        })
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["duplicates"]["status"], "not_verified")
+
+    def test_empty_dataset(self):
+        self._write_gzip("historical/top10_map_history.json.gz", {"matches": []})
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["record_count"], 0)
+        self.assertEqual(entry["parsing_status"], "passed")
+
+    def test_large_json_dataset(self):
+        path = self.root / "large.json"
+        path.write_text(json.dumps({"records": [{"id": i} for i in range(5000)]}), encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["record_count"], 5000)
+
+    def test_sqlite_schema_row_count_date_range_and_logical_digest(self):
+        self._create_sqlite(self.root / "dota2.sqlite3")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        db = entry["sqlite"]
+        tables = {item["name"]: item for item in db["tables"]}
+        self.assertEqual(db["integrity_check"], "passed")
+        self.assertEqual(db["foreign_key_check"], "passed")
+        self.assertEqual(db["schema_version"], 1)
+        self.assertEqual(tables["child"]["row_count"], 1)
+        self.assertEqual(tables["child"]["primary_key"][0]["column"], "id")
+        self.assertEqual(tables["child"]["date_ranges"]["start_time"]["status"], "verified")
+        self.assertEqual(len(tables["child"]["logical_rows_sha256"]), 64)
+
+    def test_sqlite_logical_row_digest_is_independent_of_insert_order(self):
+        first = self.root / "first.sqlite3"
+        second = self.root / "second.sqlite3"
+        for path, rows in (
+            (first, [(1, "a"), (2, "b"), (3, "c")]),
+            (second, [(3, "c"), (1, "a"), (2, "b")]),
+        ):
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY, value TEXT)")
+                db.executemany("INSERT INTO sample VALUES (?, ?)", rows)
+        a = integrity._inspect_sqlite(first)["tables"][0]["logical_rows_sha256"]
+        b = integrity._inspect_sqlite(second)["tables"][0]["logical_rows_sha256"]
+        self.assertEqual(a, b)
+
+    def test_sqlite_schema_fingerprint_changes_with_schema(self):
+        path = self._create_sqlite(self.root / "dota2.sqlite3")
+        first = integrity._inspect_sqlite(path)["schema_fingerprint"]
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE extra (id INTEGER PRIMARY KEY)")
+        second = integrity._inspect_sqlite(path)["schema_fingerprint"]
+        self.assertNotEqual(first, second)
+
+    def test_sqlite_duplicate_and_null_composite_primary_keys_are_counted(self):
+        path = self.root / "composite.sqlite3"
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE sample (a TEXT, b TEXT, PRIMARY KEY (a, b))")
+            db.executemany("INSERT INTO sample VALUES (?, ?)", [(None, "x"), (None, "x")])
+        table = integrity._inspect_sqlite(path)["tables"][0]
+        self.assertEqual(table["duplicate_count"], 1)
+        self.assertEqual(table["missing_primary_key_count"], 2)
+        self.assertEqual(table["duplicate_status"], "verified")
+
+    def test_sqlite_integrity_failure_is_reported(self):
+        (self.root / "broken.sqlite3").write_bytes(b"not a database")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["file_type"], "sqlite")
+        self.assertEqual(entry["sqlite"]["parsing_status"], "failed")
+
+    def test_sqlite_foreign_key_failure_is_reported(self):
+        path = self.root / "bad.sqlite"
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+            db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.execute("INSERT INTO child VALUES (999)")
+        result = integrity._inspect_sqlite(path)
+        self.assertEqual(result["foreign_key_check"]["status"], "failed")
+        self.assertEqual(result["parsing_status"], "failed")
+
+    def test_read_only_source_guarantee(self):
+        path = self._create_sqlite(self.root / "dota2.sqlite3")
+        before = path.read_bytes()
+        integrity.build_manifest(self.root)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_manifest_comparison_added_deleted_changed(self):
+        (self.root / "a.json").write_text('{"v":1}', encoding="utf-8")
+        before = integrity.build_manifest(self.root)
+        (self.root / "a.json").write_text('{"v":2}', encoding="utf-8")
+        (self.root / "b.json").write_text('{"v":3}', encoding="utf-8")
+        after = integrity.build_manifest(self.root)
+        result = integrity.compare_manifests(before, after)
+        self.assertEqual(result["added"], ["b.json"])
+        self.assertEqual(result["deleted"], [])
+        self.assertEqual(result["changed"][0]["relative_path"], "a.json")
+
+    def test_deleted_file_is_detected(self):
+        (self.root / "a.json").write_text('{"v":1}', encoding="utf-8")
+        before = integrity.build_manifest(self.root)
+        (self.root / "a.json").unlink()
+        after = integrity.build_manifest(self.root)
+        result = integrity.compare_manifests(before, after)
+        self.assertEqual(result["deleted"], ["a.json"])
+
+    def test_zip_crc_validation(self):
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("member.json", '{"ok":true}')
+        entry = integrity._inspect_zip(self.root / "archive.zip", buffer.getvalue())
+        self.assertEqual(entry["zip_integrity"], "passed")
+        self.assertEqual(entry["member_count"], 1)
+
+    def test_manifest_contains_no_database_or_json_values(self):
+        (self.root / "latest.json").write_text(
+            '{"snapshot_id":"snap-secret","token":"NEVER_EMIT_THIS"}', encoding="utf-8"
+        )
+        self._create_sqlite(self.root / "dota2.sqlite3")
+        serialized = json.dumps(integrity.build_manifest(self.root))
+        self.assertNotIn("NEVER_EMIT_THIS", serialized)
+        self.assertNotIn("snap-secret", serialized)
+
+    def test_verify_manifest_rejects_manifest_inside_source_root(self):
+        manifest_path = self.root / "manifest.json"
+        manifest_path.write_text('{"manifest_format_version":1,"files":[]}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            integrity.verify_manifest(self.root, manifest_path)
+
+    def test_manifest_output_must_be_outside_source_root(self):
+        with self.assertRaises(ValueError):
+            integrity._outside_root(self.root, self.root / "manifest.json")
+
+
+if __name__ == "__main__":
+    unittest.main()
