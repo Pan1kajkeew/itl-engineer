@@ -582,15 +582,13 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 "latest.json": b"new-latest",
             }
             real_replace = github_runner.os.replace
-            calls = {"count": 0}
 
-            def fail_second_install(source, target):
-                calls["count"] += 1
-                if calls["count"] == 2:
+            def fail_later_member_install(source, target):
+                if Path(target) == destinations["latest.json"]:
                     raise OSError("simulated replacement failure")
                 return real_replace(source, target)
 
-            with patch.object(github_runner.os, "replace", side_effect=fail_second_install):
+            with patch.object(github_runner.os, "replace", side_effect=fail_later_member_install):
                 with self.assertRaisesRegex(OSError, "simulated replacement failure"):
                     github_runner._atomic_restore_files(restored, destinations)
 
