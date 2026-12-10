@@ -510,6 +510,10 @@ class RuntimeStateSaveTests(unittest.TestCase):
             for path in destinations.values():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(("old:" + path.name).encode("utf-8"))
+            wal_path = Path(str(destinations["dota2.sqlite3"]) + "-wal")
+            shm_path = Path(str(destinations["dota2.sqlite3"]) + "-shm")
+            wal_path.write_bytes(b"old-wal")
+            shm_path.write_bytes(b"old-shm")
             restored = {
                 "dota2.sqlite3": b"new-db",
                 "fixtures.json": b"new-fixtures",
@@ -530,6 +534,8 @@ class RuntimeStateSaveTests(unittest.TestCase):
 
             for path in destinations.values():
                 self.assertEqual(path.read_bytes(), ("old:" + path.name).encode("utf-8"))
+            self.assertEqual(wal_path.read_bytes(), b"old-wal")
+            self.assertEqual(shm_path.read_bytes(), b"old-shm")
             self.assertFalse(list(root.rglob("*.restore.tmp")))
             self.assertFalse(list(root.rglob("*.restore.bak")))
 
