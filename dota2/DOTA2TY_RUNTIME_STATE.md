@@ -2,7 +2,7 @@
 
 **Branch:** `feat/dota2ty-p0-05-runtime-state-audit-metrics-20261210`  
 **Audit timestamp:** 2026-12-10 11:30 UTC  
-**Status:** Three-cycle artifact continuity observed; detailed row-count instrumentation and compact encryption are implemented in this branch and await CI/production validation.
+**Status:** Three-cycle artifact continuity observed; detailed row-count instrumentation and compact encryption are implemented and CI-VERIFIED. Production v2 size/restore acceptance remains pending.
 
 ## Existing production pipeline
 
@@ -96,6 +96,13 @@ This branch writes a versioned AES-256-GCM envelope using the same 32-byte key m
 Expected encrypted size is approximately archive size plus a few dozen bytes (about 145 MB rather than 193 MB). This is an estimate; the actual production artifact size must be measured after merge.
 
 **Backward compatibility:** restore detects the v2 header and decrypts AES-GCM; artifacts without the header continue through the legacy Fernet decrypt path. Existing Fernet artifacts remain restorable. The current secret does not need to be rotated.
+
+## CI evidence
+
+- Run [#48536358741](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48536358741): SUCCESS.
+- 283 Python tests passed.
+- Python compilation, Dashboard JavaScript validation and Docker build passed.
+- Tests cover table inventory, Telegram offset-key presence, foreign-key rejection, compact AES-GCM roundtrip, legacy Fernet compatibility, tamper rejection and encrypted checkpoint restore.
 
 ## Acceptance still required
 
