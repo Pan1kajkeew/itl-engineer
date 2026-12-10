@@ -177,16 +177,22 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
 class LocalRuntimeStateRestoreTests(unittest.TestCase):
     def test_restores_local_encrypted_state_before_post_publish_finalization(self):
         with tempfile.TemporaryDirectory() as folder:
+            import sqlite3
+
             root = Path(folder)
             runtime = root / "data" / "runtime"
             artifact_path = root / "data" / "runtime-state.enc"
             db_path = runtime / "dota2.sqlite3"
             fixtures_path = runtime / "fixtures.json"
             latest_path = root / "dota2" / "output" / "latest.json"
+            source_db = root / "source.sqlite3"
+            with sqlite3.connect(source_db) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
 
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr("dota2.sqlite3", b"sqlite-state")
+                archive.write(source_db, "dota2.sqlite3")
                 archive.writestr("fixtures.json", b'{"fixtures":[]}')
                 archive.writestr("latest.json", b'{"snapshot_id":"same-cycle"}')
 
@@ -205,7 +211,8 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
             ):
                 self.assertTrue(github_runner.restore_local_runtime_state_artifact())
 
-            self.assertEqual(db_path.read_bytes(), b"sqlite-state")
+            with sqlite3.connect(db_path) as restored_db:
+                self.assertEqual(restored_db.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0], "91")
             self.assertEqual(fixtures_path.read_bytes(), b'{"fixtures":[]}')
             self.assertEqual(latest_path.read_bytes(), b'{"snapshot_id":"same-cycle"}')
 
@@ -479,6 +486,18 @@ class RuntimeStateSaveTests(unittest.TestCase):
                     "SELECT 1 FROM sent_events WHERE event_key='event:already-sent'"
                 ).fetchone())
             self.assertIn("restored-previous", (runtime / "latest.json").read_text(encoding="utf-8"))
+
+    def test_sqlite_validation_rejects_foreign_key_violations(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "invalid-fk.sqlite3"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+                db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+                db.execute("INSERT INTO child(parent_id) VALUES (404)")
+            with self.assertRaisesRegex(RuntimeError, "foreign_key_check failed"):
+                github_runner._validate_sqlite_database(path.read_bytes(), "invalid FK fixture")
 
     def test_sqlite_integrity_check_rejects_corrupt_payload(self):
         with self.assertRaisesRegex(RuntimeError, "invalid SQLite database"):
