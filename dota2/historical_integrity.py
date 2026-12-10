@@ -293,9 +293,24 @@ def _inspect_sqlite(path: Path) -> dict:
             ]
             count = int(connection.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
             digest = hashlib.sha256()
-            order_columns = [item["column"] for item in pk] or [row[1] for row in columns]
+            pk_names = [item["column"] for item in pk]
+            all_column_names = [row[1] for row in columns]
+            order_columns = pk_names + [name for name in all_column_names if name not in pk_names]
             order_clause = ", ".join('"' + name.replace('"', '""') + '"' for name in order_columns)
             cursor = connection.execute(f"SELECT * FROM {quoted} ORDER BY {order_clause}")
+            duplicate_count = None
+            missing_key_count = None
+            if pk_names:
+                quoted_pk = [ '"' + name.replace('"', '""') + '"' for name in pk_names ]
+                group_columns = ", ".join(quoted_pk)
+                duplicate_count = int(connection.execute(
+                    f"SELECT COALESCE(SUM(n - 1), 0) FROM "
+                    f"(SELECT COUNT(*) AS n FROM {quoted} GROUP BY {group_columns} HAVING COUNT(*) > 1)"
+                ).fetchone()[0])
+                null_predicate = " OR ".join(f"{column} IS NULL" for column in quoted_pk)
+                missing_key_count = int(connection.execute(
+                    f"SELECT COUNT(*) FROM {quoted} WHERE {null_predicate}"
+                ).fetchone()[0])
             while True:
                 batch = cursor.fetchmany(1000)
                 if not batch:
@@ -335,8 +350,9 @@ def _inspect_sqlite(path: Path) -> dict:
                 "row_count": count,
                 "logical_rows_sha256": digest.hexdigest(),
                 "date_ranges": date_ranges,
-                "duplicate_count": 0 if pk else None,
-                "duplicate_status": "guaranteed_by_primary_key" if pk else "not_verified",
+                "duplicate_count": duplicate_count,
+                "missing_primary_key_count": missing_key_count,
+                "duplicate_status": "verified" if pk else "not_verified",
             })
         result["schema_fingerprint"] = _canonical_hash([
             {
