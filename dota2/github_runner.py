@@ -119,6 +119,34 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
     raise RuntimeError("GitHub request failed after transient retries") from last_error
 
 
+def _validate_sqlite_database(payload: bytes, context: str) -> dict:
+    """Reject corrupt SQLite snapshots before restoring or publishing them."""
+    import sqlite3
+
+    if not payload:
+        raise RuntimeError(f"{context}: SQLite database is empty")
+    db = sqlite3.connect(":memory:")
+    try:
+        db.deserialize(payload)
+        result = db.execute("PRAGMA integrity_check").fetchone()
+        integrity = result[0] if result else "no_result"
+        if integrity != "ok":
+            raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
+        state_rows = db.execute("SELECT COUNT(*) FROM state").fetchone()[0] if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'"
+        ).fetchone() else 0
+        sent_event_rows = db.execute(
+            "SELECT COUNT(*) FROM sent_events"
+        ).fetchone()[0] if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sent_events'"
+        ).fetchone() else 0
+        return {"integrity": integrity, "state_rows": state_rows, "sent_event_rows": sent_event_rows}
+    except sqlite3.DatabaseError as exc:
+        raise RuntimeError(f"{context}: invalid SQLite database ({type(exc).__name__})") from exc
+    finally:
+        db.close()
+
+
 def restore_runtime_state() -> bool:
     """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
     restore_started = time.perf_counter()
@@ -188,6 +216,9 @@ def restore_runtime_state() -> bool:
                     if name in available
                 }
 
+            sqlite_metrics = _validate_sqlite_database(
+                restored_files["dota2.sqlite3"], f"artifact {artifact_id}"
+            )
             selected_artifact = artifact
             break
         except Exception as exc:
@@ -232,6 +263,9 @@ def restore_runtime_state() -> bool:
         selected_artifact.get("created_at"),
     )
     print("RUNTIME STATE RESTORE METRICS:", json.dumps({
+        "sqlite_integrity": sqlite_metrics["integrity"],
+        "sqlite_state_rows": sqlite_metrics["state_rows"],
+        "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"],
         "artifact_id": selected_artifact.get("id"),
         "encrypted_bytes": len(archive_bytes),
         "restored_members": sorted(restored_files),
@@ -441,6 +475,10 @@ def save_runtime_state() -> Path:
             db.execute("PRAGMA wal_checkpoint(FULL)")
             db.commit()
 
+    sqlite_metrics = None
+    if DB_PATH.is_file():
+        sqlite_metrics = _validate_sqlite_database(DB_PATH.read_bytes(), "checkpoint save")
+
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         if DB_PATH.is_file():
@@ -497,6 +535,9 @@ def save_runtime_state() -> Path:
 
     print("RUNTIME STATE ENCRYPTED:", STATE_ARTIFACT_PATH)
     print("RUNTIME STATE SAVE METRICS:", json.dumps({
+        "sqlite_integrity": sqlite_metrics["integrity"] if sqlite_metrics else "missing",
+        "sqlite_state_rows": sqlite_metrics["state_rows"] if sqlite_metrics else 0,
+        "sqlite_sent_event_rows": sqlite_metrics["sent_event_rows"] if sqlite_metrics else 0,
         "archive_bytes": len(archive_bytes),
         "encrypted_bytes": len(encrypted),
         "members": sorted(available),
