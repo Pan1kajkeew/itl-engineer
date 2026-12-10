@@ -290,12 +290,32 @@ class SnapshotCollector:
         if rotating_teams:
             self.store.set_state("top150_detail_cursor", next_rotation_cursor)
         detail_priority_teams = [*fixture_priority, *rotating_teams]
+        already_enriched_match_ids = self.store.successful_opendota_match_detail_ids()
         detail_payloads = (
             fetch_recent_target_details(
-                history, self.detail_limit, priority_teams=detail_priority_teams
+                history,
+                self.detail_limit,
+                priority_teams=detail_priority_teams,
+                exclude_match_ids=already_enriched_match_ids,
             )
             if pro.get("status") == "OK" else []
         )
+        # Persist only exact-ID successful payloads. Errors, empty responses and
+        # provider ID mismatches remain eligible for retry/backoff in the series queue.
+        import hashlib
+        for record in detail_payloads:
+            match = record.get("match") if isinstance(record, dict) else None
+            requested_id = str((record or {}).get("requested_match_id") or "").strip()
+            returned_id = str((match or {}).get("match_id") or "").strip()
+            if record.get("status") != "OK" or not requested_id or returned_id != requested_id:
+                continue
+            fetched_at = ((record.get("meta") or {}).get("fetched_at_utc") or captured)
+            payload_hash = hashlib.sha256(
+                json.dumps(match, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            self.store.mark_opendota_match_detail_fetched(
+                requested_id, fetched_at, payload_hash
+            )
         try:
             series_calibration_report = update_series_model_from_history(
                 os.getenv("DATA_DIR", "data/runtime"),
