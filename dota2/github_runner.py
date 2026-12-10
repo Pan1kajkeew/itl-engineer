@@ -26,6 +26,10 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
+from .restore_journal import (
+    atomic_restore_files as _journal_atomic_restore_files,
+    recover_pending_restore,
+)
 from .forecast_audit import audit_map_forecast
 from .historical_calibration import (
     HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
@@ -224,91 +228,30 @@ def _atomic_write_bytes(target: Path, payload: bytes) -> None:
         raise
 
 
+def _restore_journal_path() -> Path:
+    return DB_PATH.with_name(DB_PATH.name + ".restore-journal.json")
+
+
+def _recover_pending_runtime_restore() -> None:
+    journal = _restore_journal_path()
+    if journal.is_file():
+        outcome = recover_pending_restore(journal)
+        print("RUNTIME RESTORE JOURNAL RECOVERY:", outcome)
+
+
 def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
-    """Stage every restored member and roll back all replacements on failure.
-
-    The SQLite database is installed only after all payloads have been staged.
-    Existing WAL/SHM sidecars are preserved for rollback and removed only after
-    the restored database has been installed successfully.
-    """
-    staged = {}
-    backups = {}
-    sidecar_backups = {}
-    installed = []
-    rollback_failed = False
-    database_target = destinations["dota2.sqlite3"]
-    try:
-        for name, payload in restored_files.items():
-            target = destinations[name]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(target.name + ".restore.tmp")
-            backup = target.with_name(target.name + ".restore.bak")
-            if backup.exists():
-                raise RuntimeError(f"Refusing restore while stale backup exists: {backup.name}")
-            staged[name] = temporary
-            with temporary.open("wb") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            if target.exists():
-                try:
-                    os.link(target, backup)
-                except OSError:
-                    shutil.copy2(target, backup)
-                backups[name] = backup
-
-        # A WAL from the previous database must never be replayed against the
-        # restored database. Keep sidecars recoverable until commit succeeds.
-        for suffix in ("-wal", "-shm"):
-            sidecar = Path(str(database_target) + suffix)
-            if sidecar.exists():
-                backup = sidecar.with_name(sidecar.name + ".restore.bak")
-                if backup.exists():
-                    raise RuntimeError(f"Refusing restore while stale sidecar backup exists: {backup.name}")
-                os.replace(sidecar, backup)
-                sidecar_backups[sidecar] = backup
-
-        # Install non-database members first; database replacement is the
-        # commit point for the restored runtime generation.
-        ordered = [name for name in staged if name != "dota2.sqlite3"]
-        ordered.append("dota2.sqlite3")
-        for name in ordered:
-            os.replace(staged[name], destinations[name])
-            installed.append(name)
-    except Exception:
-        for name in reversed(installed):
-            target = destinations[name]
-            backup = backups.get(name)
-            try:
-                if backup and backup.exists():
-                    os.replace(backup, target)
-                else:
-                    target.unlink(missing_ok=True)
-            except OSError:
-                rollback_failed = True
-        for sidecar, backup in sidecar_backups.items():
-            try:
-                if backup.exists():
-                    os.replace(backup, sidecar)
-            except OSError:
-                rollback_failed = True
-        # If rollback itself failed, retain the remaining backups for manual
-        # recovery instead of deleting the only surviving copy of old state.
-        if not rollback_failed:
-            for backup in list(backups.values()) + list(sidecar_backups.values()):
-                backup.unlink(missing_ok=True)
-        raise
-    finally:
-        for temporary in staged.values():
-            temporary.unlink(missing_ok=True)
-
-    for backup in list(backups.values()) + list(sidecar_backups.values()):
-        backup.unlink(missing_ok=True)
-
+    """Install a complete file generation using the durable restore journal."""
+    _journal_atomic_restore_files(
+        restored_files,
+        destinations,
+        database_name="dota2.sqlite3",
+        journal_path=_restore_journal_path(),
+    )
 
 def restore_runtime_state() -> bool:
-    """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
+    """Recover any interrupted transaction, then restore the newest valid artifact."""
     restore_started = time.perf_counter()
+    _recover_pending_runtime_restore()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
     if not REPOSITORY:
@@ -563,7 +506,8 @@ def _restore_historical_calibration_artifact() -> bool:
 
 
 def restore_local_runtime_state_artifact() -> bool:
-    """Restore the just-created encrypted state artifact for a post-collector workflow step."""
+    """Recover any interrupted transaction before local post-publication restore."""
+    _recover_pending_runtime_restore()
     if not STATE_KEY:
         raise RuntimeError("DOTA2_STATE_KEY is not configured")
     if not STATE_ARTIFACT_PATH.is_file():
