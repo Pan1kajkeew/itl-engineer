@@ -198,11 +198,11 @@ def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
             backup = target.with_name(target.name + ".restore.bak")
             if backup.exists():
                 raise RuntimeError(f"Refusing restore while stale backup exists: {backup.name}")
+            staged[name] = temporary
             with temporary.open("wb") as handle:
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
-            staged[name] = temporary
             if target.exists():
                 try:
                     os.link(target, backup)
