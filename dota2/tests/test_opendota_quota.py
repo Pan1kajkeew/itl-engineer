@@ -13,7 +13,7 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from dota2.providers.quota import authorize_request, finish_request, quota_report
+from dota2.providers.quota import authorize_request, finish_request, quota_report, record_cache_hit
 from dota2.providers.http import get_json
 
 
@@ -53,6 +53,15 @@ class OpenDotaQuotaTests(unittest.TestCase):
         self.assertEqual(details["match_id"], "12345")
         self.assertEqual(details["endpoint"], "/matches/12345")
         self.assertEqual(teams["priority"], "P1")
+
+    def test_cache_hit_is_reported_as_saved_call_not_charged_request(self):
+        record_cache_hit("https://api.opendota.com/api/teams")
+        report = quota_report()
+        self.assertEqual(report["cache_savings"], 1)
+        self.assertEqual(report["requests_month"], 0)
+        teams = next(row for row in report["endpoint_usage"] if row["endpoint"] == "/teams")
+        self.assertEqual(teams["requests"], 0)
+        self.assertEqual(teams["cache_hits"], 1)
 
     def test_ledger_persists_across_reopen_and_report_counts_attempts(self):
         reservation = authorize_request("https://api.opendota.com/api/proMatches")
