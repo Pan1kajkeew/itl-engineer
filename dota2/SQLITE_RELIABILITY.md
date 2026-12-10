@@ -1,6 +1,6 @@
 # Dota2ty SQLite reliability
 
-Status: implementation in PR #108; not yet merged or production-verified.
+Status: integrated staging branch `integration/dota2ty-mainline-20261210`; not merged to protected `main` and not production-verified.
 
 ## Canonical database
 
@@ -56,9 +56,9 @@ for both a fresh database and a copy of the prior schema.
 
 ## Current canonical table inventory
 
-The schema migration currently creates five application tables. The backup
-validator now enumerates every non-internal SQLite table and emits its row
-count plus safe state-key presence flags; it never emits state values.
+The ordered migrations currently create six application tables. The backup
+validator enumerates every non-internal SQLite table and emits its row count
+plus safe state-key presence flags; it never emits state values.
 
 | Table | Primary key | Time fields | Foreign keys | Retention behavior |
 |---|---|---|---|---|
@@ -67,6 +67,7 @@ count plus safe state-key presence flags; it never emits state values.
 | `sent_events` | `event_key` | `sent_at_utc` | None declared | Default 90 days; configured minimum 7 days |
 | `map_forecast_observations` | `(map_id, captured_at_utc)` | `captured_at_utc` | None declared | Default 90 days; configured minimum 7 days |
 | `telegram_users` | `telegram_user_id` | `created_at_utc`, `updated_at_utc` | None declared | Not deleted by `prune_history` |
+| `opendota_match_details` | `match_id` | `fetched_at_utc`, `retry_after_utc` | None declared | Not currently pruned; preserves validated detail deduplication and retry backoff across collector cycles |
 
 The current relational schema does not define dedicated `matches`,
 `series`, `teams`, `players`, `rosters`, `drafts`, or
@@ -77,10 +78,12 @@ snapshot JSON and the separate compressed historical artifacts:
 The calibration models and reports are separate JSON members. These artifacts
 must be inventoried and checksummed independently of SQLite row counts.
 
-The provider request ledger and OpenDota match-detail deduplication are being
-developed in separate PR #103; they are not part of this PR #108 schema until
-that work is deliberately integrated. Do not report those tables as present
-in the current PR #108 database.
+The integrated staging branch now includes PR #103's `opendota_match_details`
+ledger. It records exact-ID successful detail fetches and failed-attempt
+backoff metadata. The PR #108 branch by itself remains schema version 1; the
+integration branch upgrades it to version 2 through a forward migration.
+Do not infer that production has this table until the integration is merged
+and a production restore/cycle verifies it.
 
 ## Runtime checkpoint and archive
 
