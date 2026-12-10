@@ -461,11 +461,19 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 github_runner, "_restore_historical_calibration_artifact", return_value=False
             ):
                 self.assertTrue(github_runner.restore_runtime_state())
+                # Simulate a runner crash immediately after restore, before a new
+                # checkpoint is saved. The next runner must replay the same
+                # checkpoint idempotently without advancing offsets or duplicating events.
+                self.assertTrue(github_runner.restore_runtime_state())
 
             with sqlite3.connect(runtime / "dota2.sqlite3") as restored:
                 self.assertEqual(
                     restored.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0],
                     "123",
+                )
+                self.assertEqual(
+                    restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0],
+                    1,
                 )
                 self.assertIsNotNone(restored.execute(
                     "SELECT 1 FROM sent_events WHERE event_key='event:already-sent'"
