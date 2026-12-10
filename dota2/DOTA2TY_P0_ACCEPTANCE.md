@@ -3,12 +3,12 @@
 Status date: 2026-12-10
 
 Repository: `Pan1kajkeew/itl-engineer`  
-Branch: `fix/dota2ty-p0-06-sqlite-reliability-20261210`  
-Evidence HEAD: `3e2a4d9d539d7814b3dd1e47364507e100d82482`
+Branch: `integration/dota2ty-mainline-20261210`  
+Evidence HEAD: `a9fec8d2e5c1b6e8db7cad90969a5e4695a8add0`
 
 | Area | Code | Tests | CI | Production | Evidence |
 |---|---|---|---|---|---|
-| SQLite | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Canonical policy and schema migrations are implemented in `dota2/sqlite_db.py` and `dota2/store.py`; backup validation is in `dota2/github_runner.py`. Exact-head CI check runs exist, but conclusions/output are not fully retrievable as a result in this audit session. |
+| SQLite | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | Canonical policy and schema migrations are implemented in `dota2/sqlite_db.py` and `dota2/store.py`; schema v2 adds `opendota_match_details` through a forward migration. Backup validation is in `dota2/github_runner.py`. Integration CI is pending. |
 | Restore Journal | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/restore_journal.py` implements PREPARING/PREPARED/COMMITTING/ROLLBACK_REQUIRED/COMMITTED recovery and tests exist in `dota2/tests/test_restore_journal.py`. Physical power loss and production restart are not verified. |
 | Historical restore bypass | PASS (code path) | PARTIAL (regression/fault tests added) | PENDING exact-head CI | NOT VERIFIED | Historical archive now receives full ZIP CRC validation, exact-one-member checks, GZIP/JSON validation, and a separate file-only Durable Restore Journal transaction. The journal is recovered before local calibration state is read. CI must pass on the final head; production restore remains unverified. |
 | Historical Integrity | PARTIAL | PARTIAL | NOT VERIFIED | NOT VERIFIED | `dota2/historical_integrity.py`, `dota2/HISTORICAL_INTEGRITY.md`, and `dota2/tests/test_historical_integrity.py` implement read-only manifests and many integrity checks. Production historical files were not supplied or inspected. |
@@ -65,7 +65,7 @@ Required members missing at save time must fail closed. Optional omissions must 
 - BLOCKED: external production access or owner action is required.
 
 
-## Historical calibration restore remediation — 2026-12-10
+## Integration branch acceptance update — 2026-12-10
 
 - Added file-only mode to `dota2/restore_journal.py`; it journals non-SQLite artifact generations without touching the canonical SQLite database or WAL/SHM sidecars.
 - Routed `_restore_historical_calibration_artifact()` through that journal.
@@ -73,6 +73,17 @@ Required members missing at save time must fail closed. Optional omissions must 
 - Validate the historical artifact ZIP CRC before reading members; require exactly one match for each required member.
 - Validate GZIP decompression and JSON parsing for map history, and JSON object structure for model/report before staging.
 - Added regression coverage for file-only success, interrupted multi-file rollback, corrupted ZIP rejection and malformed GZIP/JSON rejection.
-- Latest code evidence HEAD: `3e2a4d9d539d7814b3dd1e47364507e100d82482`. The earlier exact-head CI run for `a497d09d5250c730e1ab0d888c38f144332233cb` passed 332 tests, compile, dashboard validation and container build; the latest backup-metrics addition still requires its own exact-head CI. Production validation is not claimed.
+- Integration evidence HEAD at this documentation update: `a9fec8d2e5c1b6e8db7cad90969a5e4695a8add0`. Prior PR #108 exact-head CI passed 332 tests, compile, dashboard validation and container build; the integrated branch still requires its own full CI run. Production validation is not claimed.
 
 - Runtime checkpoint save metrics now report all expected optional history/model members, the missing optional-member list, and an explicit `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status. A regression assertion covers this behavior.
+
+
+## Integrated feature scope (staging only)
+
+- PR #103: OpenDota request budget, provider adapter/quota reporting, persistent match-detail deduplication and retry/backoff ledger. `store.py` is upgraded from schema version 1 to version 2 without dropping or rewriting existing rows.
+- PR #106: native cron/fallback cadence diagnostics and related scheduler/API/dashboard changes.
+- PR #104: standalone Telegram polling requires explicit `TELEGRAM_UPDATES_MODE=standalone`; the GitHub Actions collector remains the production polling owner in the documented free architecture.
+- PR #107: snapshot-level checkpoint metrics are being integrated into the existing AES-GCM + durable restore implementation; metrics are counts/status only and do not emit player or user payloads.
+- PR #102/#105: provider adoption comparison and full audit baseline documents are retained as source documents; production readiness remains subject to current evidence, not their historical conclusions.
+
+This branch is not merged or deployed. Exact-head CI and runtime production acceptance are required before merge.
