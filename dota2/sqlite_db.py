@@ -31,10 +31,11 @@ def connect_sqlite(
     WAL is persistent database state. Read the current mode first and only
     request a mode transition when needed; repeatedly setting journal_mode on
     every connection would itself create avoidable lock contention.
-    NORMAL is the durability/performance compromise for the Actions runtime:
-    committed transactions remain consistent, while the encrypted artifact is
-    the cross-run persistence boundary. Use FULL where power-loss durability
-    on a continuously running host is required.
+    synchronous=FULL is selected because the SQLite file is the canonical
+    evidence store and recent committed writes must survive an OS/process
+    failure as strongly as SQLite can guarantee. The encrypted runtime artifact
+    remains the cross-run recovery boundary, not a substitute for durable
+    transaction commits.
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
