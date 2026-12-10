@@ -71,14 +71,14 @@ No old branch has been deleted or force-updated as part of this audit.
 
 ## 6. Integration validation gates
 
-Required on the final exact integration HEAD:
-- Full Python test suite.
-- Python compile.
-- Static dashboard JavaScript validation.
-- Container build.
-- Exact-head GitHub Actions CI success.
-- Review changed-file list and no accidental scope outside Dota2ty/runtime configuration.
-- Confirm the integration PR is based on the unchanged protected `main` SHA.
+Initial exact-head validation passed:
+- PR #109 / run #1140: [GitHub Actions run 48558762881](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48558762881) — SUCCESS on `79debc9f47b95cbb08471ad779dc10b37f6c2682`.
+- Python: 364 tests ran, successful exit.
+- Python compile: SUCCESS.
+- Static dashboard JavaScript validation: SUCCESS.
+- Container build: SUCCESS.
+
+The acceptance/documentation status was updated after that run; GitHub Actions must be checked again on the final documentation HEAD before the integration is considered fully validated. The merge gate remains exact-head CI success, changed-file review, and confirmation that the PR base is the unchanged protected `main` SHA.
 
 Production gates are separate:
 - Verify a quiesced production checkpoint with historical integrity manifest.
@@ -94,4 +94,6 @@ Production gates are separate:
 - No deployment was triggered.
 - No history/branches were deleted.
 - No retention settings were changed.
+- PR #109 is open as Draft against `main`; it is not merged.
+- Run #1140 is the first green full CI run for the integrated code.
 - This is a staging integration intended to produce one reviewed PR to `main`, not a production release.
