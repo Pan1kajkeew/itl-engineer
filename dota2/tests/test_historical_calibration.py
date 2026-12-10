@@ -452,8 +452,49 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(team["calibration_maps"], 4)
         self.assertEqual(team["holdout_maps"], 30)
         self.assertEqual(team["status"], "SHARED_MODEL_DIAGNOSTIC_ONLY")
+        self.assertEqual(team["temporal_coverage_status"], "TRAIN_CALIBRATION_HOLDOUT")
         self.assertFalse(team["individual_calibrator_trained"])
         self.assertAlmostEqual(team["holdout_metrics"]["brier_score"], 0.04, places=6)
+        self.assertAlmostEqual(team["holdout_metrics"]["brier_skill_vs_constant_50"], 0.84, places=6)
+        self.assertGreater(
+            team["holdout_metrics"]["log_loss_improvement_vs_constant_50"], 0
+        )
+        self.assertEqual(
+            team["holdout_metrics"]["accuracy_95_ci_wilson"]["method"],
+            "wilson_score",
+        )
+        self.assertLessEqual(
+            team["holdout_metrics"]["accuracy_95_ci_wilson"]["lower"], 1.0
+        )
+        self.assertEqual(
+            team["holdout_metrics"]["accuracy_95_ci_wilson"]["upper"], 1.0
+        )
+
+        # A team absent from train and calibration must not look equivalent to
+        # a team with full temporal coverage merely because it has test rows.
+        holdout_only_team = {
+            "dota2ty_team_key": "new-team",
+            "canonical_name": "New Team",
+            "source_rank": 2,
+            "cito_team_id": "56703",
+            "opendota_team_id": "9823273",
+            "mapping_status": "MATCH_LINKED",
+        }
+        holdout_only_rows = [{
+            "radiant_team_id": "9823273",
+            "dire_team_id": "20",
+            "label": 1,
+            "radiant_name": "New Team",
+            "dire_name": "Opponent",
+        }]
+        holdout_only = _owner_top10_holdout_coverage(
+            matches, train_rows, calibration_rows, holdout_only_rows, [0.8],
+            start_ts, end_ts, owner_teams=[holdout_only_team],
+        )
+        self.assertEqual(
+            holdout_only["teams"][0]["temporal_coverage_status"],
+            "HOLDOUT_ONLY_NO_TRAIN_OR_CALIBRATION_HISTORY",
+        )
 
         unfit = _owner_top10_holdout_coverage(
             matches, train_rows, calibration_rows, test_rows, [],

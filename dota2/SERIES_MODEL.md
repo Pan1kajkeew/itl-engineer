@@ -118,6 +118,9 @@ This is diagnostic reporting only:
 - the existing global feature schema and weights are not changed by this report;
 - exact current OpenDota IDs do not assert all-time historical organization continuity; transitions must be proven separately.
 
+- each team row exposes `temporal_coverage_status`: a team with no train/calibration appearances is explicitly marked `HOLDOUT_ONLY_NO_TRAIN_OR_CALIBRATION_HISTORY`; it is not treated as temporally representative of the global model;
+- team holdout metrics include Brier skill and log-loss improvement against the constant 50% baseline, plus a Wilson 95% interval for threshold accuracy; these are diagnostics, not separate team calibration gates or betting permissions.
+
 
 ## Refreshing owner diagnostics from persisted map-model weights
 

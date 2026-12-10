@@ -328,6 +328,12 @@ def _send_status(chat_id):
     calibrated_holdout = calibration_metrics.get("calibrated_holdout") or {}
     failed_gates = calibration.get("failed_quality_gates") or []
     team_coverage = calibration.get("team_coverage") or {}
+    owner_top10_coverage = (
+        calibration.get("owner_team_coverage")
+        or data.get("owner_top10_team_coverage")
+        or {}
+    )
+    owner_top10_rows = owner_top10_coverage.get("teams") or []
     calibrated_team_universe = calibration.get("team_universe") or {}
     calibration_selection = calibration.get("calibration_selection") or {}
     map_probability_forecasts = data.get("map_probability_forecasts") or []
@@ -387,6 +393,39 @@ def _send_status(chat_id):
         )
     reasons = decision.get("reason") or blockers
     reason_line = "; ".join(str(x) for x in reasons[:2]) if isinstance(reasons, list) else str(reasons)
+    owner_top10_lines = []
+    for row in owner_top10_rows:
+        metrics = row.get("holdout_metrics") or {}
+        accuracy_ci = metrics.get("accuracy_95_ci_wilson") or {}
+        accuracy_ci_text = (
+            f"{float(accuracy_ci['lower']):.1%}–{float(accuracy_ci['upper']):.1%}"
+            if accuracy_ci.get("lower") is not None and accuracy_ci.get("upper") is not None
+            else "n/a"
+        )
+        metrics_text = (
+            f"Brier {metrics.get('brier_score', 'n/a')} · "
+            f"BSkill {metrics.get('brier_skill_vs_constant_50', 'n/a')} · "
+            f"LogLoss {metrics.get('log_loss', 'n/a')} · "
+            f"ECE-5 {metrics.get('ece_5_bins', 'n/a')} · "
+            f"Acc {float(metrics.get('accuracy_at_50pct')):.1%} "
+            f"(95% CI {accuracy_ci_text})"
+            if metrics.get("accuracy_at_50pct") is not None
+            else "метрики holdout пока недостаточны"
+        )
+        owner_top10_lines.append(
+            f"• {row.get('canonical_name', 'UNKNOWN')} "
+            f"[rank {row.get('source_rank', '?')}] · "
+            f"train/cal/test {row.get('train_maps', 0)}/"
+            f"{row.get('calibration_maps', 0)}/{row.get('holdout_maps', 0)} · "
+            f"{row.get('temporal_coverage_status', row.get('status', 'UNKNOWN'))}\n"
+            f"  {metrics_text}"
+        )
+    owner_top10_text = (
+        "ВЛАДЕЛЬЧЕСКИЙ TOP-10 · один общий map-model, не 10 отдельных моделей:\n"
+        + "\n".join(owner_top10_lines)
+        if owner_top10_lines
+        else "ВЛАДЕЛЬЧЕСКИЙ TOP-10: диагностика отсутствует."
+    )
     text = (
         "🩺 DOTA 2 INTELLIGENCE · STATUS\n"
         f"Telegram worker heartbeat: {telegram_heartbeat or 'UNKNOWN'}\n"
@@ -418,6 +457,11 @@ def _send_status(chat_id):
         f"{team_coverage.get('top_n_requested', 0)} · достаточный holdout "
         f"{team_coverage.get('top_n_with_minimum_holdout_sample', 0)} · active "
         f"{team_coverage.get('top_n_active', 0)}\n"
+        f"Owner Top-10: история {owner_top10_coverage.get('top_n_with_lookback_history', 0)}/"
+        f"{owner_top10_coverage.get('top_n_requested', 0)} · holdout ≥30 "
+        f"{owner_top10_coverage.get('top_n_with_minimum_holdout_sample', 0)}/"
+        f"{owner_top10_coverage.get('top_n_requested', 0)}\n"
+        f"{owner_top10_text}\n"
         f"Live-игр: {q.get('live_games', 0)} · свежих: {q.get('live_fresh', 0)}\n"
         f"Снимок: {data.get('captured_at_utc')}\n"
         f"{series_line}\n"
@@ -428,7 +472,15 @@ def _send_status(chat_id):
         "численные вероятности и реальные BET-сигналы остаются заблокированы до отдельной проверки. "
         "Сравнение BetBoom/PARI — отдельный benchmark и пока не подключено."
     )
-    send_message(chat_id, text)
+    # Keep each Telegram message below the Bot API's 4096-character text limit.
+    message = ""
+    for line in text.split("\n"):
+        if len(message) + len(line) + 1 > 3800:
+            send_message(chat_id, message.rstrip())
+            message = ""
+        message += line + "\n"
+    if message.strip():
+        send_message(chat_id, message.rstrip())
 
 
 def _send_fixtures(chat_id):
