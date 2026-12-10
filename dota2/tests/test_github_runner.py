@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import tempfile
@@ -73,8 +74,14 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
         }
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(f"data/backfill/{HISTORY_FILENAME}", b"new-history")
-            archive.writestr(f"data/backfill/{MODEL_FILENAME}", b"new-model")
+            history = json.dumps({"matches": [{"match_id": "m-1", "start_time": 1}]}).encode("utf-8")
+            archive.writestr(
+                f"data/backfill/{HISTORY_FILENAME}", gzip.compress(history)
+            )
+            archive.writestr(
+                f"data/backfill/{MODEL_FILENAME}",
+                json.dumps({"model_version": 1}).encode("utf-8"),
+            )
             archive.writestr(
                 f"data/backfill/{REPORT_FILENAME}",
                 json.dumps(report).encode("utf-8"),
@@ -124,8 +131,12 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
                 restored = github_runner._restore_historical_calibration_artifact()
 
             self.assertTrue(restored)
-            self.assertEqual(history_path.read_bytes(), b"new-history")
-            self.assertEqual(model_path.read_bytes(), b"new-model")
+            restored_history = json.loads(gzip.decompress(history_path.read_bytes()).decode("utf-8"))
+            self.assertEqual(restored_history["matches"][0]["match_id"], "m-1")
+            self.assertEqual(
+                json.loads(model_path.read_text(encoding="utf-8")),
+                {"model_version": 1},
+            )
             updated_report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(updated_report["model_status"], "CALIBRATED")
             self.assertEqual(updated_report["source_artifact_id"], "12345")
@@ -133,6 +144,79 @@ class HistoricalCalibrationArtifactRefreshTests(unittest.TestCase):
                 updated_report["source_artifact_created_at"],
                 "2026-12-06T23:09:17Z",
             )
+
+    def test_corrupt_zip_is_not_installed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            history_path = root / HISTORY_FILENAME
+            model_path = root / MODEL_FILENAME
+            report_path = root / REPORT_FILENAME
+            for path in (history_path, model_path, report_path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            history_path.write_bytes(gzip.compress(b'{"matches":[]}'))
+            model_path.write_text('{"old":true}', encoding="utf-8")
+            report_path.write_text(json.dumps({
+                "trained_at_utc": "2026-12-01T00:00:00+00:00"
+            }), encoding="utf-8")
+            artifact_list = json.dumps({"artifacts": [{
+                "id": 12345, "name": "dota2-historical-calibration",
+                "expired": False, "created_at": "2026-12-10T00:00:00Z"
+            }]}).encode("utf-8")
+            archive_bytes = self._archive("2026-12-10T00:00:00+00:00")
+
+            def github_request(url, accept="application/vnd.github+json"):
+                return artifact_list if "/actions/artifacts?per_page=100" in url else archive_bytes
+
+            with (
+                patch.object(github_runner, "REPOSITORY", "Pan1kajkeew/itl-engineer"),
+                patch.object(github_runner, "GITHUB_TOKEN", "test-token"),
+                patch.object(github_runner, "HISTORY_PATH", history_path),
+                patch.object(github_runner, "CALIBRATION_MODEL_PATH", model_path),
+                patch.object(github_runner, "CALIBRATION_REPORT_PATH", report_path),
+                patch.object(github_runner, "_github_request", side_effect=github_request),
+                patch.object(zipfile.ZipFile, "testzip", return_value="bad-member"),
+            ):
+                github_runner._restore_historical_calibration_artifact()
+
+            self.assertEqual(json.loads(model_path.read_text(encoding="utf-8")), {"old": True})
+
+    def test_invalid_gzip_or_json_payload_is_not_installed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            history_path = root / HISTORY_FILENAME
+            model_path = root / MODEL_FILENAME
+            report_path = root / REPORT_FILENAME
+            for path in (history_path, model_path, report_path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            history_path.write_bytes(gzip.compress(b'{"matches":[]}'))
+            model_path.write_text('{"old":true}', encoding="utf-8")
+            report_path.write_text(json.dumps({
+                "trained_at_utc": "2026-12-01T00:00:00+00:00"
+            }), encoding="utf-8")
+            artifact_list = json.dumps({"artifacts": [{
+                "id": 12345, "name": "dota2-historical-calibration",
+                "expired": False, "created_at": "2026-12-10T00:00:00Z"
+            }]}).encode("utf-8")
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(f"data/{HISTORY_FILENAME}", b"not-gzip")
+                archive.writestr(f"data/{MODEL_FILENAME}", b"not-json")
+                archive.writestr(f"data/{REPORT_FILENAME}", b'{"trained_at_utc":"2026-12-10T00:00:00Z"}')
+
+            def github_request(url, accept="application/vnd.github+json"):
+                return artifact_list if "/actions/artifacts?per_page=100" in url else buffer.getvalue()
+
+            with (
+                patch.object(github_runner, "REPOSITORY", "Pan1kajkeew/itl-engineer"),
+                patch.object(github_runner, "GITHUB_TOKEN", "test-token"),
+                patch.object(github_runner, "HISTORY_PATH", history_path),
+                patch.object(github_runner, "CALIBRATION_MODEL_PATH", model_path),
+                patch.object(github_runner, "CALIBRATION_REPORT_PATH", report_path),
+                patch.object(github_runner, "_github_request", side_effect=github_request),
+            ):
+                github_runner._restore_historical_calibration_artifact()
+
+            self.assertEqual(json.loads(model_path.read_text(encoding="utf-8")), {"old": True})
 
     def test_newer_runtime_refit_is_not_overwritten_by_older_archive(self):
         with tempfile.TemporaryDirectory() as folder:
