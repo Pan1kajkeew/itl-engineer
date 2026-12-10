@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import sqlite3
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from dota2 import store as store_module
+from dota2.sqlite_db import connect_sqlite
+from dota2.store import Store, migrate_schema
+
+
+class SQLiteConnectionPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "runtime.sqlite3"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_connections_enable_wal_busy_timeout_and_foreign_keys(self):
+        db = connect_sqlite(self.path, busy_timeout_ms=12345)
+        try:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
+            self.assertEqual(db.execute("PRAGMA busy_timeout").fetchone()[0], 12345)
+            self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 1)  # NORMAL
+        finally:
+            db.close()
+
+    def test_foreign_key_constraint_is_enforced(self):
+        with connect_sqlite(self.path) as db:
+            db.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+            db.execute("CREATE TABLE child (parent_id INTEGER REFERENCES parent(id))")
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("INSERT INTO child(parent_id) VALUES(99)")
+
+    def test_migration_preserves_existing_rows_and_is_idempotent(self):
+        with connect_sqlite(self.path) as db:
+            db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("INSERT INTO state VALUES ('telegram_update_offset', '812')")
+            self.assertEqual(migrate_schema(db), 1)
+            self.assertEqual(migrate_schema(db), 1)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(
+                db.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0],
+                "812",
+            )
+            self.assertIsNotNone(
+                db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='telegram_users'").fetchone()
+            )
+
+    def test_failed_migration_rolls_back_schema_and_version(self):
+        with connect_sqlite(self.path) as db:
+            def broken_migration(connection):
+                connection.execute("CREATE TABLE migration_partial (id INTEGER)")
+                raise RuntimeError("simulated migration failure")
+
+            with patch.object(store_module, "_create_schema_v1", side_effect=broken_migration):
+                with self.assertRaisesRegex(RuntimeError, "simulated"):
+                    migrate_schema(db)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 0)
+            self.assertIsNone(
+                db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='migration_partial'").fetchone()
+            )
+
+    def test_newer_schema_is_rejected_without_mutation(self):
+        with connect_sqlite(self.path) as db:
+            db.execute("PRAGMA user_version=999")
+            with self.assertRaisesRegex(RuntimeError, "newer than supported"):
+                migrate_schema(db)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 999)
+
+    def test_snapshot_and_forecasts_commit_or_rollback_together(self):
+        with patch.dict("os.environ", {"DATA_DIR": self.temp.name}):
+            store = Store()
+            snapshot = {
+                "snapshot_id": "snap-1",
+                "captured_at_utc": "2026-12-10T12:00:00+00:00",
+                "map_probability_forecasts": [
+                    {"match_id": "map-1", "radiant_win_probability": 0.6}
+                ],
+            }
+            store.save_snapshot(snapshot, "snapshot.json")
+            with store.connect() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM map_forecast_observations").fetchone()[0], 1)
+
+            original = store._save_map_forecasts
+            def fail_after_snapshot(db, forecasts, captured_at):
+                original(db, forecasts, captured_at)
+                raise RuntimeError("forced transaction failure")
+
+            with patch.object(Store, "_save_map_forecasts", side_effect=fail_after_snapshot):
+                with self.assertRaisesRegex(RuntimeError, "forced"):
+                    store.save_snapshot({
+                        "snapshot_id": "snap-2",
+                        "captured_at_utc": "2026-12-10T12:01:00+00:00",
+                        "map_probability_forecasts": [
+                            {"match_id": "map-2", "radiant_win_probability": 0.7}
+                        ],
+                    }, "snapshot-2.json")
+            with store.connect() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM map_forecast_observations").fetchone()[0], 1)
+
+    def test_parallel_readers_and_writers_preserve_all_rows(self):
+        with patch.dict("os.environ", {"DATA_DIR": self.temp.name}):
+            store = Store()
+        errors = []
+        start = threading.Barrier(5)
+
+        def writer(worker_id):
+            try:
+                start.wait()
+                for index in range(40):
+                    store.set_state(f"writer-{worker_id}-{index}", index)
+            except Exception as exc:  # surfaced in the main test thread
+                errors.append(exc)
+
+        def reader():
+            try:
+                start.wait()
+                for _ in range(80):
+                    store.get_state("writer-0-0")
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=writer, args=(0,)),
+            threading.Thread(target=writer, args=(1,)),
+            threading.Thread(target=writer, args=(2,)),
+            threading.Thread(target=writer, args=(3,)),
+            threading.Thread(target=reader),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        self.assertFalse(any(thread.is_alive() for thread in threads), "SQLite worker timed out")
+        self.assertEqual(errors, [])
+        with store.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM state").fetchone()[0], 160)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_transaction_context_rolls_back_on_exception(self):
+        with connect_sqlite(self.path) as db:
+            db.execute("CREATE TABLE tx (value INTEGER)")
+        with self.assertRaisesRegex(RuntimeError, "abort"):
+            with connect_sqlite(self.path) as db:
+                db.execute("INSERT INTO tx VALUES (1)")
+                raise RuntimeError("abort")
+        with connect_sqlite(self.path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM tx").fetchone()[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
