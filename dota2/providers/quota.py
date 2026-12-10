@@ -195,6 +195,23 @@ def finish_request(request_id: str, http_status: int | None, response_status: st
         db.close()
 
 
+
+def record_cache_hit(url: str, match_id: str | None = None) -> None:
+    """Record a provider response served from Dota2ty cache without charging a call."""
+    endpoint, priority, inferred_match_id = _classify(url)
+    db = _connect()
+    try:
+        db.execute(
+            """INSERT INTO provider_request_ledger
+            (request_id,provider,endpoint,timestamp_utc,http_method,http_status,request_priority,
+             response_status,duration_ms,retry_count,cache_hit,charged,error_category,match_id)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (str(uuid.uuid4()), "opendota", endpoint, _iso(_now()), "GET", None,
+             priority, "CACHE_HIT", 0, 0, 1, 0, None, match_id or inferred_match_id),
+        )
+    finally:
+        db.close()
+
 def quota_report(now: datetime | None = None) -> dict:
     """Return observed ledger usage; never represent absent history as zero."""
     now = now or _now()
@@ -232,7 +249,7 @@ def quota_report(now: datetime | None = None) -> dict:
             (_iso(month_start),),
         ).fetchall()
         by_endpoint = db.execute(
-            "SELECT endpoint,COUNT(*),SUM(charged),SUM(CASE WHEN response_status='ERROR' THEN 1 ELSE 0 END) "
+            "SELECT endpoint,COUNT(*),SUM(charged),SUM(CASE WHEN response_status='ERROR' THEN 1 ELSE 0 END),SUM(cache_hit) "
             "FROM provider_request_ledger WHERE provider='opendota' AND timestamp_utc>=? GROUP BY endpoint ORDER BY endpoint",
             (_iso(month_start),),
         ).fetchall()
@@ -251,7 +268,7 @@ def quota_report(now: datetime | None = None) -> dict:
             "projected_month_end": projected,
             "provider_usage": [{"provider": "opendota", "requests_month": month}],
             "endpoint_usage": [
-                {"endpoint": row[0], "requests": row[1], "charged": row[2] or 0, "errors": row[3] or 0}
+                {"endpoint": row[0], "ledger_events": row[1], "requests": row[2] or 0, "errors": row[3] or 0, "cache_hits": row[4] or 0}
                 for row in by_endpoint
             ],
             "error_categories": [{"category": row[0], "count": row[1]} for row in error_categories],
