@@ -133,6 +133,20 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         self.assertEqual(tables["child"]["date_ranges"]["start_time"]["status"], "verified")
         self.assertEqual(len(tables["child"]["logical_rows_sha256"]), 64)
 
+    def test_sqlite_logical_row_digest_is_independent_of_insert_order(self):
+        first = self.root / "first.sqlite3"
+        second = self.root / "second.sqlite3"
+        for path, rows in (
+            (first, [(1, "a"), (2, "b"), (3, "c")]),
+            (second, [(3, "c"), (1, "a"), (2, "b")]),
+        ):
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY, value TEXT)")
+                db.executemany("INSERT INTO sample VALUES (?, ?)", rows)
+        a = integrity._inspect_sqlite(first)["tables"][0]["logical_rows_sha256"]
+        b = integrity._inspect_sqlite(second)["tables"][0]["logical_rows_sha256"]
+        self.assertEqual(a, b)
+
     def test_sqlite_schema_fingerprint_changes_with_schema(self):
         path = self._create_sqlite(self.root / "dota2.sqlite3")
         first = integrity._inspect_sqlite(path)["schema_fingerprint"]
