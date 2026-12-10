@@ -134,7 +134,7 @@ def _cleanup_entries(entries: list[dict]) -> None:
         _fsync_directory(parent)
 
 
-def _rollback_entries(entries: list[dict]) -> None:
+def _rollback_entries(entries: list[dict], journal_path: Path, document: dict) -> None:
     """Idempotently restore the previous generation using durable backups."""
     # Restore the previous database before reattaching its WAL/SHM sidecars.
     ordered = (
@@ -176,6 +176,9 @@ def _rollback_entries(entries: list[dict]) -> None:
             target.unlink()
             _fsync_directory(target.parent)
 
+        entry["status"] = "ROLLED_BACK"
+        _write_journal(journal_path, document)
+
     _cleanup_entries(entries)
 
 
@@ -201,7 +204,7 @@ def recover_pending_restore(journal_path: Path | str) -> str:
         _cleanup_entries(entries)
         result = "DISCARDED_UNCOMMITTED_RESTORE"
     elif state in {"COMMITTING", "ROLLBACK_REQUIRED"}:
-        _rollback_entries(entries)
+        _rollback_entries(entries, path, document)
         result = "ROLLED_BACK_INTERRUPTED_RESTORE"
     elif state == "COMMITTED":
         # The new generation was verified before COMMITTED was fsynced.
@@ -262,6 +265,7 @@ def atomic_restore_files(
             "existed": existed,
             "old_sha256": _sha256_file(target) if existed else None,
             "new_sha256": _sha256_bytes(payload),
+            "status": "PENDING",
         })
 
     # The old WAL/SHM belong to the previous DB generation and must never be
@@ -282,6 +286,7 @@ def atomic_restore_files(
             "existed": existed,
             "old_sha256": _sha256_file(sidecar) if existed else None,
             "new_sha256": None,
+            "status": "PENDING",
         })
 
     document = {
@@ -306,10 +311,19 @@ def atomic_restore_files(
                     handle.flush()
                     os.fsync(handle.fileno())
                 _fsync_directory(staged.parent)
+                entry["status"] = "STAGED"
+                _write_journal(journal, document)
             if entry["existed"]:
                 if backup is None:
                     raise RuntimeError("Restore journal omitted an expected backup path")
                 _durable_copy(target, backup)
+                entry["status"] = "BACKED_UP"
+                _write_journal(journal, document)
+            else:
+                entry["status"] = "READY"
+                _write_journal(journal, document)
+            entry["status"] = "READY"
+            _write_journal(journal, document)
 
         document["state"] = "PREPARED"
         _write_journal(journal, document)
@@ -327,9 +341,12 @@ def atomic_restore_files(
             target, staged, _backup = _entry_paths(entry)
             if entry["action"] == "remove":
                 target.unlink(missing_ok=True)
+                entry["status"] = "REMOVED"
             else:
                 os.replace(staged, target)
+                entry["status"] = "INSTALLED"
             _fsync_directory(target.parent)
+            _write_journal(journal, document)
 
         for entry in entries:
             target, _staged, _backup = _entry_paths(entry)
