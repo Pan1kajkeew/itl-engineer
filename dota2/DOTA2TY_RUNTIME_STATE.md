@@ -87,7 +87,7 @@ It did not log table-by-table counts, foreign-key violations, Telegram offset-ke
 ### Compact authenticated encryption v2
 The previous Fernet token is base64-encoded, which adds approximately 33% to the compressed archive size. The observed 144.8 MB ZIP therefore became a 193.1 MB encrypted artifact.
 
-This branch writes a versioned AES-256-GCM envelope using the same 32-byte key material already encoded in `DOTA2_STATE_KEY`:
+This branch writes a versioned AES-256-GCM envelope. It validates the existing Fernet-compatible `DOTA2_STATE_KEY`, then derives a domain-separated AES key with HKDF-SHA256 (`info=dota2ty-runtime-state-aesgcm-v2`):
 - random 96-bit nonce;
 - authenticated version header as associated data;
 - 128-bit authentication tag;
