@@ -147,6 +147,24 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
         db.close()
 
 
+def _atomic_write_bytes(target: Path, payload: bytes) -> None:
+    """Replace one restored runtime file only after its full contents are durable."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".restore.tmp")
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
 def restore_runtime_state() -> bool:
     """Restore the newest valid encrypted runtime artifact from a previous Actions run."""
     restore_started = time.perf_counter()
@@ -250,9 +268,7 @@ def restore_runtime_state() -> bool:
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
     for name, payload_bytes in restored_files.items():
-        target = destinations[name]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(payload_bytes)
+        _atomic_write_bytes(destinations[name], payload_bytes)
 
     _restore_historical_calibration_artifact()
 
@@ -442,21 +458,7 @@ def restore_local_runtime_state_artifact() -> bool:
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     for name, payload in restored_files.items():
-        target = destinations[name]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_name(target.name + ".restore.tmp")
-        try:
-            with temporary.open("wb") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, target)
-        except Exception:
-            try:
-                temporary.unlink()
-            except OSError:
-                pass
-            raise
+        _atomic_write_bytes(destinations[name], payload)
 
     print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
     return True
