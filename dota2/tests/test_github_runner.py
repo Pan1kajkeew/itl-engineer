@@ -212,6 +212,27 @@ class LocalRuntimeStateRestoreTests(unittest.TestCase):
 
 
 
+class RuntimeStateEncryptionTests(unittest.TestCase):
+    def test_compact_aes_gcm_v2_roundtrip_and_legacy_fernet_compatibility(self):
+        key = Fernet.generate_key()
+        payload = b"runtime-state-payload" * 50000
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            compact = github_runner._encrypt_runtime_state(payload)
+            legacy = Fernet(key).encrypt(payload)
+            self.assertTrue(compact.startswith(github_runner.RUNTIME_STATE_MAGIC))
+            self.assertEqual(github_runner._decrypt_runtime_state(compact), payload)
+            self.assertEqual(github_runner._decrypt_runtime_state(legacy), payload)
+            self.assertLess(len(compact), len(legacy))
+
+    def test_compact_aes_gcm_v2_rejects_tampering(self):
+        key = Fernet.generate_key()
+        with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
+            encrypted = bytearray(github_runner._encrypt_runtime_state(b"private-state"))
+            encrypted[-1] ^= 1
+            with self.assertRaises(Exception):
+                github_runner._decrypt_runtime_state(bytes(encrypted))
+
+
 class SQLiteCheckpointValidationTests(unittest.TestCase):
     def test_validate_reports_table_counts_and_state_key_presence(self):
         import sqlite3
@@ -363,7 +384,7 @@ class RuntimeStateSaveTests(unittest.TestCase):
             self.assertEqual(metrics["latest_snapshot_metrics"]["snapshot_id"], "snapshot-test")
             self.assertEqual(result, artifact_path)
             encrypted = artifact_path.read_bytes()
-            plain = Fernet(key).decrypt(encrypted)
+            plain = github_runner._decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 self.assertEqual(
                     set(archive.namelist()),
