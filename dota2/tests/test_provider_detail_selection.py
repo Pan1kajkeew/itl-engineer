@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from dota2.providers.opendota import fetch_recent_target_details
