@@ -23,7 +23,7 @@ from .scheduler_remote import fetch_authoritative_scheduler_health
 from .schedule import sync_pandascore_fixtures
 from .team_universe import refresh_top_teams, select_rotating_detail_teams
 from .historical_calibration import update_from_recent_pro_matches
-from .series_model import update_series_model_from_history
+from .series_model import update_series_model_from_history, opendota_series_detail_excluded_ids
 from .map_forecast import build_confirmed_live_map_baselines
 from .source_freshness import enrich_source_health
 
@@ -292,6 +292,11 @@ class SnapshotCollector:
             self.store.set_state("top150_detail_cursor", next_rotation_cursor)
         detail_priority_teams = [*fixture_priority, *rotating_teams]
         already_enriched_match_ids = self.store.opendota_match_detail_excluded_ids(captured)
+        already_enriched_match_ids.update(
+            opendota_series_detail_excluded_ids(
+                os.getenv("DATA_DIR", "data/runtime"), captured
+            )
+        )
         detail_payloads = (
             fetch_recent_target_details(
                 history,
