@@ -322,6 +322,45 @@ class RuntimeStateSaveTests(unittest.TestCase):
                 self.assertIn(b"telegram_update_offset", archive.read("dota2.sqlite3"))
             self.assertFalse(db_path.exists())
 
+    def test_sqlite_integrity_check_and_telegram_state_survive_database_roundtrip(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = Path(folder) / "state.sqlite3"
+            with sqlite3.connect(db_path) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+                db.execute("INSERT INTO state VALUES ('telegram_webhook_cleared', 'true')")
+                db.execute("INSERT INTO sent_events VALUES ('live:match-123:roshan', '2026-12-10T04:00:00Z')")
+                db.execute("INSERT INTO sent_events VALUES ('prematch:series-456', '2026-12-10T04:01:00Z')")
+            payload = db_path.read_bytes()
+            metrics = github_runner._validate_sqlite_database(payload, "test")
+            self.assertEqual(metrics["integrity"], "ok")
+            self.assertEqual(metrics["state_rows"], 2)
+            self.assertEqual(metrics["sent_event_rows"], 2)
+
+            restored = sqlite3.connect(":memory:")
+            try:
+                restored.deserialize(payload)
+                self.assertEqual(
+                    restored.execute("SELECT value FROM state WHERE key='telegram_update_offset'").fetchone()[0],
+                    "91",
+                )
+                self.assertEqual(
+                    restored.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0],
+                    2,
+                )
+                self.assertIsNotNone(restored.execute(
+                    "SELECT 1 FROM sent_events WHERE event_key='live:match-123:roshan'"
+                ).fetchone())
+            finally:
+                restored.close()
+
+    def test_sqlite_integrity_check_rejects_corrupt_payload(self):
+        with self.assertRaisesRegex(RuntimeError, "invalid SQLite database"):
+            github_runner._validate_sqlite_database(b"not-a-sqlite-database", "test")
+
     def test_incomplete_checkpoint_does_not_replace_previous_good_artifact(self):
         import sqlite3
 
