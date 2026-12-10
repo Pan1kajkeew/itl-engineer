@@ -45,9 +45,16 @@ def _fsync_directory(directory: Path) -> None:
     try:
         try:
             os.fsync(descriptor)
-        except OSError:
-            # Some filesystems/platforms do not implement directory fsync.
-            pass
+        except OSError as exc:
+            # Ignore only explicit "not supported" errors; surface I/O failures.
+            import errno
+            unsupported = {
+                errno.EINVAL,
+                getattr(errno, "ENOTSUP", errno.EINVAL),
+                getattr(errno, "EBADF", errno.EBADF),
+            }
+            if exc.errno not in unsupported:
+                raise
     finally:
         os.close(descriptor)
 
@@ -121,7 +128,13 @@ def _cleanup_entries(entries: list[dict]) -> None:
 
 def _rollback_entries(entries: list[dict]) -> None:
     """Idempotently restore the previous generation using durable backups."""
-    for entry in reversed(entries):
+    # Restore the previous database before reattaching its WAL/SHM sidecars.
+    ordered = (
+        [e for e in entries if e["role"] == "database"]
+        + [e for e in entries if e["role"] == "runtime_file"]
+        + [e for e in entries if e["role"] == "sqlite_sidecar"]
+    )
+    for entry in ordered:
         target, staged, backup = _entry_paths(entry)
         existed = bool(entry["existed"])
         old_hash = entry.get("old_sha256")
@@ -326,12 +339,19 @@ def atomic_restore_files(
         _fsync_directory(journal.parent)
         return generation_id
     except Exception:
-        # If this write fails, COMMITTING still instructs the next process to
-        # roll back. Never discard backups while rollback is incomplete.
-        try:
-            document["state"] = "ROLLBACK_REQUIRED"
-            _write_journal(journal, document)
-        except Exception:
-            pass
-        recover_pending_restore(journal)
+        # Before COMMITTING, no live target has changed: discard incomplete
+        # staging/backups. After COMMITTING, preserve backups and roll back.
+        # Once COMMITTED is durable, cleanup is forward-only and must never
+        # turn into rollback even if deleting a backup fails.
+        if document["state"] in {"PREPARING", "PREPARED"}:
+            recover_pending_restore(journal)
+        elif document["state"] == "COMMITTED":
+            raise
+        else:
+            try:
+                document["state"] = "ROLLBACK_REQUIRED"
+                _write_journal(journal, document)
+            except Exception:
+                pass
+            recover_pending_restore(journal)
         raise
