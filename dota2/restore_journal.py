@@ -40,7 +40,15 @@ def _fsync_directory(directory: Path) -> None:
     flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     try:
         descriptor = os.open(str(directory), flags)
-    except OSError:
+    except OSError as exc:
+        import errno
+        unsupported = {
+            errno.EINVAL,
+            getattr(errno, "ENOTSUP", errno.EINVAL),
+            getattr(errno, "EACCES", errno.EACCES) if os.name != "posix" else errno.EINVAL,
+        }
+        if exc.errno not in unsupported:
+            raise
         return
     try:
         try:
