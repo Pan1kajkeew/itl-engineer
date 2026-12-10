@@ -113,7 +113,8 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
             "matches": [
                 {"match_id": "same", "start_time": 1760000000},
                 {"match_id": "same", "start_time": 1760000001},
-            ]
+            ],
+            "teams": [],
         })
         entry = integrity.build_manifest(self.root)["files"][0]
         self.assertEqual(entry["duplicates"]["duplicate_count"], 1)
@@ -242,6 +243,12 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         serialized = json.dumps(integrity.build_manifest(self.root))
         self.assertNotIn("NEVER_EMIT_THIS", serialized)
         self.assertNotIn("snap-secret", serialized)
+
+    def test_verify_manifest_rejects_manifest_inside_source_root(self):
+        manifest_path = self.root / "manifest.json"
+        manifest_path.write_text('{"manifest_format_version":1,"files":[]}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            integrity.verify_manifest(self.root, manifest_path)
 
     def test_manifest_output_must_be_outside_source_root(self):
         with self.assertRaises(ValueError):
