@@ -499,6 +499,40 @@ class RuntimeStateSaveTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "foreign_key_check failed"):
                 github_runner._validate_sqlite_database(path.read_bytes(), "invalid FK fixture")
 
+    def test_atomic_restore_rolls_back_when_a_later_member_install_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            destinations = {
+                "dota2.sqlite3": root / "runtime" / "dota2.sqlite3",
+                "fixtures.json": root / "runtime" / "fixtures.json",
+                "latest.json": root / "output" / "latest.json",
+            }
+            for path in destinations.values():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(("old:" + path.name).encode("utf-8"))
+            restored = {
+                "dota2.sqlite3": b"new-db",
+                "fixtures.json": b"new-fixtures",
+                "latest.json": b"new-latest",
+            }
+            real_replace = github_runner.os.replace
+            calls = {"count": 0}
+
+            def fail_second_install(source, target):
+                calls["count"] += 1
+                if calls["count"] == 2:
+                    raise OSError("simulated replacement failure")
+                return real_replace(source, target)
+
+            with patch.object(github_runner.os, "replace", side_effect=fail_second_install):
+                with self.assertRaisesRegex(OSError, "simulated replacement failure"):
+                    github_runner._atomic_restore_files(restored, destinations)
+
+            for path in destinations.values():
+                self.assertEqual(path.read_bytes(), ("old:" + path.name).encode("utf-8"))
+            self.assertFalse(list(root.rglob("*.restore.tmp")))
+            self.assertFalse(list(root.rglob("*.restore.bak")))
+
     def test_sqlite_integrity_check_rejects_corrupt_payload(self):
         with self.assertRaisesRegex(RuntimeError, "invalid SQLite database"):
             github_runner._validate_sqlite_database(b"not-a-sqlite-database", "test")
