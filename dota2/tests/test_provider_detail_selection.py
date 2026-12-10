@@ -96,7 +96,7 @@ class RecentDetailCoverageTests(unittest.TestCase):
                     "12345", "2026-12-10T00:01:00+00:00", "def"
                 ))
                 second = Store()
-                self.assertEqual(second.successful_opendota_match_detail_ids(), {"12345"})
+                self.assertEqual(second.opendota_match_detail_excluded_ids("2026-12-10T00:02:00+00:00"), {"12345"})
 
 
 if __name__ == "__main__":
