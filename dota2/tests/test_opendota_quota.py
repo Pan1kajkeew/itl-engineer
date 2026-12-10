@@ -3,7 +3,10 @@ from __future__ import annotations
 import io
 from unittest.mock import MagicMock
 import os
+import shutil
 import tempfile
+import sqlite3
+from pathlib import Path
 import threading
 import unittest
 import urllib.error
@@ -144,6 +147,21 @@ class OpenDotaQuotaTests(unittest.TestCase):
         self.assertEqual(quota_report()["requests_month"], 2)
         sleep.assert_called_once()
 
+    def test_503_and_connection_reset_are_retried(self):
+        server_error = urllib.error.HTTPError(
+            "https://api.opendota.com/api/live", 503, "Unavailable",
+            {}, io.BytesIO(b"unavailable"),
+        )
+        connection_error = urllib.error.URLError(ConnectionResetError("reset"))
+        with (
+            patch("urllib.request.urlopen", side_effect=[server_error, connection_error, _response()]) as request,
+            patch("dota2.providers.http.time.sleep"),
+        ):
+            payload, meta = get_json("https://api.opendota.com/api/live")
+        self.assertEqual(payload, [])
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(meta["retry_count"], 2)
+
     def test_timeout_is_retried_with_bounded_attempts(self):
         with (
             patch("urllib.request.urlopen", side_effect=[TimeoutError("timeout"), TimeoutError("timeout"), TimeoutError("timeout")]) as request,
@@ -154,6 +172,33 @@ class OpenDotaQuotaTests(unittest.TestCase):
         self.assertEqual(request.call_count, 3)
         self.assertEqual(meta["error_category"], "TIMEOUT")
         self.assertEqual(quota_report()["requests_month"], 3)
+
+    def test_sqlite_checkpoint_copy_preserves_request_ledger(self):
+        reservation = authorize_request("https://api.opendota.com/api/live")
+        finish_request(reservation["request_id"], 200, "OK", 10)
+        source = Path(self.temp.name) / "dota2.sqlite3"
+        restored_dir = tempfile.mkdtemp()
+        try:
+            shutil.copy2(source, Path(restored_dir) / "dota2.sqlite3")
+            with patch.dict(os.environ, {"DATA_DIR": restored_dir}):
+                report = quota_report()
+            self.assertEqual(report["requests_month"], 1)
+        finally:
+            shutil.rmtree(restored_dir)
+
+    def test_corrupt_status_value_does_not_break_usage_report(self):
+        db_path = Path(self.temp.name) / "dota2.sqlite3"
+        db = sqlite3.connect(db_path)
+        db.execute(
+            """INSERT INTO provider_request_ledger
+            (request_id,provider,endpoint,timestamp_utc,http_method,http_status,request_priority,
+             response_status,retry_count,cache_hit,charged,error_category,match_id)
+            VALUES('corrupt-row','opendota','/live','not-a-timestamp','GET',NULL,'P0',
+                   'UNRECOGNIZED_STATUS',0,0,1,'TEST_CORRUPTION',NULL)"""
+        )
+        db.commit()
+        db.close()
+        self.assertEqual(quota_report()["status"], "OK")
 
     def test_budget_exhausted_does_not_call_provider(self):
         with patch.dict(os.environ, {"OPENDOTA_MONTHLY_BUDGET": "1", "OPENDOTA_CRITICAL_RESERVE": "0"}):
