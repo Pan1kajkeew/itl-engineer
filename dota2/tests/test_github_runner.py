@@ -363,9 +363,9 @@ class RuntimeStateSaveTests(unittest.TestCase):
             plain = Fernet(key).decrypt(artifact_path.read_bytes())
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 members = {item.filename: item for item in archive.infolist()}
-                self.assertEqual(members["history.json.gz"].compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(members[HISTORY_FILENAME].compress_type, zipfile.ZIP_STORED)
                 self.assertEqual(members["dota2.sqlite3"].compress_type, zipfile.ZIP_DEFLATED)
-                self.assertEqual(archive.read("history.json.gz"), history_path.read_bytes())
+                self.assertEqual(archive.read(HISTORY_FILENAME), history_path.read_bytes())
 
     def test_sqlite_integrity_check_and_telegram_state_survive_database_roundtrip(self):
         import sqlite3
