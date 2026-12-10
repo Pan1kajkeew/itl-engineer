@@ -171,13 +171,19 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
             result["gzip_integrity"] = "passed"
         else:
             decompressed = raw
-        result["decompressed_sha256"] = hashlib.sha256(decompressed).hexdigest()
-        payload = json.loads(decompressed.decode("utf-8"))
-    except (OSError, EOFError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+    except (OSError, EOFError, ValueError) as exc:
         result["readability_status"] = "failed"
         result["parsing_status"] = "failed"
         if compressed:
             result["gzip_integrity"] = "failed"
+        result["error_type"] = type(exc).__name__
+        return result
+
+    result["decompressed_sha256"] = hashlib.sha256(decompressed).hexdigest()
+    try:
+        payload = json.loads(decompressed.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        result["parsing_status"] = "failed"
         result["error_type"] = type(exc).__name__
         return result
 
@@ -187,7 +193,13 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
         else "array" if isinstance(payload, list)
         else type(payload).__name__
     )
+    result["schema_version"] = payload.get("schema_version", "not_declared") if isinstance(payload, dict) else "not_applicable"
     result["schema_fingerprint"] = _canonical_hash(_shape(payload))
+    result["record_counts"] = {
+        key: len(payload[key])
+        for key in _ARRAY_KEYS
+        if isinstance(payload, dict) and isinstance(payload.get(key), list)
+    }
     collection_name, records = _record_collection(payload)
     if records is not None:
         result["record_count"] = len(records)
@@ -228,6 +240,8 @@ def _sqlite_readonly(path: Path) -> sqlite3.Connection:
 
 
 def _inspect_sqlite(path: Path) -> dict:
+    wal_present = Path(str(path) + "-wal").exists()
+    shm_present = Path(str(path) + "-shm").exists()
     result = {
         "readability_status": "readable",
         "parsing_status": "passed",
@@ -235,8 +249,10 @@ def _inspect_sqlite(path: Path) -> dict:
         "schema_version": None,
         "integrity_check": "not_verified",
         "foreign_key_check": "not_verified",
-        "wal_present": Path(str(path) + "-wal").exists(),
-        "shm_present": Path(str(path) + "-shm").exists(),
+        "wal_present": wal_present,
+        "shm_present": shm_present,
+        "wal_state": "present_not_interpreted" if wal_present else "absent",
+        "shm_state": "present_not_interpreted" if shm_present else "absent",
         "tables": [],
         "schema_fingerprint": None,
     }
@@ -365,7 +381,11 @@ def _classify_file(path: Path, raw: bytes) -> str:
         return "gzip"
     if path.suffix.lower() == ".json":
         return "json"
-    if path.suffix.lower() in {".csv", ".parquet", ".db", ".sqlite"}:
+    if path.name.endswith("-wal"):
+        return "sqlite_wal"
+    if path.name.endswith("-shm"):
+        return "sqlite_shm"
+    if path.suffix.lower() in {".csv", ".parquet", ".db", ".sqlite", ".sqlite3"}:
         return path.suffix.lower().lstrip(".")
     return "unknown"
 
@@ -468,7 +488,7 @@ def compare_manifests(before: dict, after: dict) -> dict:
     for name in sorted(set(left) & set(right)):
         a, b = left[name], right[name]
         differences = []
-        for field in ("sha256", "file_size", "file_type", "schema_fingerprint", "record_count", "timestamp_range"):
+        for field in ("sha256", "decompressed_sha256", "file_size", "file_type", "schema_fingerprint", "schema_version", "record_count", "record_counts", "timestamp_range"):
             if a.get(field) != b.get(field):
                 differences.append(field)
         if a.get("sqlite") and b.get("sqlite"):
