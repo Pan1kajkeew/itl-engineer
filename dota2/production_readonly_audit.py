@@ -521,6 +521,16 @@ def _audit_runtime_artifact(
     aesgcm_plaintext = _stage("aesgcm_decrypt_actual_runtime_payload", lambda: github_runner._decrypt_runtime_state(aesgcm_roundtrip))
     if hashlib.sha256(aesgcm_plaintext).digest() != hashlib.sha256(plaintext).digest():
         raise ValueError("AES-GCM round-trip changed the production payload")
+    tampered_aesgcm = bytearray(aesgcm_roundtrip)
+    tampered_aesgcm[-1] ^= 1
+    try:
+        github_runner._decrypt_runtime_state(bytes(tampered_aesgcm))
+    except Exception:
+        aesgcm_tamper_rejected = True
+    else:
+        aesgcm_tamper_rejected = False
+    if not aesgcm_tamper_rejected:
+        raise ValueError("AES-GCM accepted a tampered authentication tag")
 
     restore_root.mkdir(parents=True, exist_ok=True)
     destinations = {name: restore_root / name for name in restored_files}
@@ -578,6 +588,7 @@ def _audit_runtime_artifact(
         "legacy_fernet_decrypt": "PASS" if source_format == "FERNET_LEGACY" else "NOT_APPLICABLE",
         "actual_aesgcm_artifact_found": source_format == "AES_256_GCM_V2",
         "aesgcm_rewrap_roundtrip_of_actual_payload": "PASS",
+        "aesgcm_tamper_rejected": "PASS",
         "decrypted_archive": {
             "crc": "PASS",
             "member_count": extraction["member_count"],
