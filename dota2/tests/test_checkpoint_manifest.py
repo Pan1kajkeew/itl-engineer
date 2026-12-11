@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import sqlite3
 import unittest
@@ -125,9 +126,42 @@ class CheckpointManifestTests(unittest.TestCase):
                 {MANIFEST_MEMBER: b"x"}, generation_id="g",
                 required_members=set(), optional_members=set(),
             )
+        unsafe_paths = (
+            "../escape", "/absolute", "history//matches.json",
+            "history/./matches.json", "history/../matches.json",
+            "history\\\\matches.json", "history/", "", "history/\\x00bad",
+        )
+        for unsafe in unsafe_paths:
+            with self.subTest(path=unsafe):
+                with self.assertRaisesRegex(ValueError, "Unsafe"):
+                    build_checkpoint_manifest(
+                        {unsafe: b"x"}, generation_id="g",
+                        required_members=set(), optional_members=set(),
+                    )
+
+    def test_manifest_validation_rejects_noncanonical_path_with_valid_fingerprints(self):
+        manifest = json.loads(build_checkpoint_manifest(
+            self.members, generation_id="generation-path-validation",
+            required_members=self.required, optional_members=self.optional,
+        ))
+        entry = manifest["files"][0]
+        original_name = entry["relative_path"]
+        unsafe_name = "history//matches.json"
+        entry["relative_path"] = unsafe_name
+        members = {unsafe_name if name == original_name else name: payload
+                   for name, payload in self.members.items()}
+        canonical = lambda value: json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        manifest["data_fingerprint"] = hashlib.sha256(canonical(manifest["files"])).hexdigest()
+        stable = {
+            key: value for key, value in manifest.items()
+            if key not in {"manifest_fingerprint", "created_at_utc"}
+        }
+        manifest["manifest_fingerprint"] = hashlib.sha256(canonical(stable)).hexdigest()
         with self.assertRaisesRegex(ValueError, "Unsafe"):
-            build_checkpoint_manifest(
-                {"../escape": b"x"}, generation_id="g",
+            validate_checkpoint_manifest(
+                canonical(manifest), members,
                 required_members=set(), optional_members=set(),
             )
 
