@@ -637,6 +637,36 @@ class RuntimeStateSaveTests(unittest.TestCase):
             finally:
                 restored.close()
 
+    def test_sqlite_integrity_validator_accepts_checkpointed_wal_payload(self):
+        import hashlib
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = Path(folder) / "wal-state.sqlite3"
+            db = sqlite3.connect(db_path)
+            try:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.execute("INSERT INTO state VALUES ('telegram_update_offset', '123')")
+                db.execute("INSERT INTO sent_events VALUES ('event:wal-checkpoint', '2026-12-11T00:00:00Z')")
+                self.assertEqual(str(db.execute("PRAGMA journal_mode=WAL").fetchone()[0]).lower(), "wal")
+                db.commit()
+                checkpoint = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                self.assertEqual(checkpoint[0], 0)
+                self.assertGreaterEqual(checkpoint[2], checkpoint[1])
+            finally:
+                db.close()
+
+            payload = db_path.read_bytes()
+            original_hash = hashlib.sha256(payload).hexdigest()
+            metrics = github_runner._validate_sqlite_database(payload, "checkpointed WAL test")
+            self.assertEqual(metrics["integrity"], "ok")
+            self.assertEqual(metrics["foreign_key_violations"], 0)
+            self.assertEqual(metrics["state_rows"], 1)
+            self.assertEqual(metrics["sent_event_rows"], 1)
+            self.assertTrue(metrics["state_key_presence"]["telegram_update_offset"])
+            self.assertEqual(hashlib.sha256(payload).hexdigest(), original_hash)
+
     def test_restore_skips_corrupt_newest_artifact_and_recovers_previous_checkpoint(self):
         import sqlite3
 
