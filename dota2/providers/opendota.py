@@ -5,6 +5,7 @@ import time
 import urllib.parse
 
 from .http import get_json
+from ..collector_deadline import current_deadline, emit_collector_event
 from ..identity import canonical_team, tracked_team_names
 
 
@@ -175,8 +176,20 @@ def fetch_recent_target_details(
 
     results = []
     for index, row in enumerate(selected):
+        deadline = current_deadline()
+        if deadline is not None and deadline.exhausted:
+            emit_collector_event("deadline_exhausted", provider="opendota_details", completed=len(results))
+            break
         if index:
-            time.sleep(max(0.0, pause_seconds))
+            pause = max(0.0, pause_seconds)
+            if deadline is not None:
+                pause = min(pause, deadline.remaining)
+            if pause > 0:
+                time.sleep(pause)
+            deadline = current_deadline()
+            if deadline is not None and deadline.exhausted:
+                emit_collector_event("deadline_exhausted", provider="opendota_details", completed=len(results))
+                break
         detail = fetch_match_details(row["match_id"])
         if isinstance(detail, dict):
             # Preserve the exact requested map ID even when the provider fails
