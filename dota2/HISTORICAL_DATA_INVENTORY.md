@@ -137,11 +137,11 @@ Do not count duplicates using arbitrary field combinations. When the expected ke
 
 The new encrypted checkpoint format embeds `dota2ty-checkpoint-manifest.json` (format v2). Its inventory describes the exact archive member bytes and includes SHA-256 values, JSON/GZIP validation and SQLite integrity/schema/table-count/logical-row fingerprints. Optional omissions are explicit; missing required members block save.
 
-This checkpoint manifest is distinct from the full recursive runtime historical inventory described above. It does not silently promote unknown formats to verified. Parquet is only semantically inspected when PyArrow is available.
+This checkpoint manifest is distinct from the full recursive runtime historical inventory described above. It does not silently promote unknown formats to verified. Parquet is semantically inspected when PyArrow is available; V9 CI verified FULL_VALIDATION on generated fixtures with PyArrow 26.0.1 and HASH_ONLY behavior without PyArrow.
 
 Production inventory and restore remain NOT VERIFIED until a quiesced production snapshot is inspected and a full isolated end-to-end recovery is executed.
 
 
 ## V9 verification boundary
 
-The V9 isolated recovery E2E test creates its own synthetic historical fixtures in a temporary directory. It does not scan, copy, modify, or claim verification of production historical artifacts. Existing inventory records remain preserved. A fresh production/runtime inventory, real historical Fernet/AES-GCM artifact validation, and Parquet validation with PyArrow installed remain NOT VERIFIED until performed against permitted source artifacts in an isolated read-only workflow. No retention policy was changed and no historical artifact was deleted.
+The V9 isolated recovery E2E test creates its own synthetic historical fixtures in a temporary directory. It does not scan, copy, modify, or claim verification of production historical artifacts. Existing inventory records remain preserved. A fresh production/runtime inventory and real historical Fernet/AES-GCM artifact validation remain NOT VERIFIED until performed against permitted source artifacts in an isolated read-only workflow. V9 CI validated generated Parquet fixtures with PyArrow installed; this does not assert that production history contains Parquet or certify any production Parquet artifact. No retention policy was changed and no historical artifact was deleted.
