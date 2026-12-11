@@ -130,8 +130,6 @@ jobs:
           DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
         run: |
           python -m dota2.production_readonly_audit \
-            --runtime-artifact-id 16505779055 \
-            --calibration-artifact-id 16338389715 \
             --output "$RUNNER_TEMP/dota2ty-production-readonly-audit.json"
 
       - name: Upload sanitized audit report only
