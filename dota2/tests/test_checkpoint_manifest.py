@@ -19,7 +19,7 @@ class CheckpointManifestTests(unittest.TestCase):
             "dota2.sqlite3": b"SQLite format 3\x00database",
             "fixtures.json": b'{"fixtures":[]}',
             "latest.json": b'{"snapshot_id":"s1"}',
-            "historical/map.json.gz": b"\x1f\x8bcompressed",
+            "historical/map.json.gz": gzip.compress(bytes([123, 34, 120, 34, 58, 49, 125])),
         }
 
     def test_round_trip_manifest_and_generation(self):

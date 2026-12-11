@@ -549,7 +549,7 @@ class RuntimeStateSaveTests(unittest.TestCase):
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
                 self.assertEqual(
                     set(archive.namelist()),
-                    {"dota2.sqlite3", "fixtures.json", "latest.json"},
+                    {"dota2.sqlite3", "fixtures.json", "latest.json", github_runner.MANIFEST_MEMBER},
                 )
                 self.assertIn(b"telegram_update_offset", archive.read("dota2.sqlite3"))
             self.assertFalse(db_path.exists())
@@ -572,7 +572,7 @@ class RuntimeStateSaveTests(unittest.TestCase):
             latest_path.parent.mkdir(parents=True)
             latest_path.write_text('{"snapshot_id":"snapshot-test"}', encoding="utf-8")
             history_path = runtime / "history.json.gz"
-            history_path.write_bytes(gzip.compress(b'{"series":[]}' * 100))
+            history_path.write_bytes(gzip.compress(b'{"series":[]}'))
             artifact_path = root / "runtime-state.enc"
             key = Fernet.generate_key()
 

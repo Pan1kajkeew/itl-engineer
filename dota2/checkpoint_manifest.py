@@ -87,6 +87,10 @@ def build_checkpoint_manifest(
         raise ValueError("Checkpoint generation_id is required")
     if MANIFEST_MEMBER in members:
         raise ValueError("Manifest cannot include itself")
+    available = set(members)
+    missing_required = sorted(required - available)
+    if missing_required:
+        raise ValueError("Required checkpoint members missing: " + ", ".join(missing_required))
     entries = []
     for name in sorted(members):
         _validate_member_name(name)
@@ -106,11 +110,7 @@ def build_checkpoint_manifest(
             ),
             "verification_status": _validate_payload(name, payload),
         })
-    available = set(members)
-    missing_required = sorted(required - available)
     missing_optional = sorted(optional - available)
-    if missing_required:
-        raise ValueError("Required checkpoint members missing: " + ", ".join(missing_required))
     document = {
         "manifest_format_version": MANIFEST_FORMAT_VERSION,
         "archive_format_version": 2,
