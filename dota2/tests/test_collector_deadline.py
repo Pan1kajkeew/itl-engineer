@@ -152,3 +152,5 @@ if __name__ == "__main__":
 # Exact-head CI trigger: all deadline tests above are part of the V9 acceptance suite.
 
 # CI evidence is recorded in V9_ACCEPTANCE_REPORT.md.
+
+# Exact final-head CI verification marker.
