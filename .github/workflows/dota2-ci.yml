@@ -67,7 +67,7 @@ jobs:
           from pathlib import Path
           import re
           html = Path("site/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.IGNORECASE | re.DOTALL)
+          scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, flags=re.IGNORECASE | re.DOTALL)
           if len(scripts) != 1:
               raise SystemExit(f"Expected one inline dashboard script, got {len(scripts)}")
           Path("/tmp/dota2ty-dashboard.js").write_text(scripts[0], encoding="utf-8")
