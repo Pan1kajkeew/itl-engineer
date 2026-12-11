@@ -31,6 +31,7 @@ ARTIFACT_IDS = [
     for value in os.environ["DOTA2_RUNTIME_ARTIFACT_IDS"].split(",")
     if value.strip()
 ]
+CALIBRATION_ARTIFACT_ID = os.environ["DOTA2_CALIBRATION_ARTIFACT_ID"].strip()
 REQUIRED = {"dota2.sqlite3", "fixtures.json", "latest.json"}
 OPTIONAL = {
     github_runner.HISTORY_FILENAME,
@@ -247,6 +248,88 @@ def process_artifact(artifact_id: str) -> dict:
         }
 
 
+
+def process_calibration_history_artifact(artifact_id: str) -> dict:
+    """Read-only inventory and logical-identity validation of a real history artifact."""
+    with tempfile.TemporaryDirectory(prefix="dota2ty-history-inventory-") as temp_name:
+        outer_path = pathlib.Path(temp_name) / "calibration-artifact.zip"
+        download_artifact(artifact_id, outer_path)
+        with zipfile.ZipFile(outer_path) as outer:
+            if outer.testzip():
+                raise RuntimeError("historical calibration artifact ZIP CRC failed")
+            names = outer.namelist()
+            expected = {
+                "calibration/model.json",
+                "calibration/report.json",
+                "historical/top10_map_history.json.gz",
+            }
+            if set(names) != expected:
+                raise RuntimeError("historical calibration artifact member inventory changed")
+            history_bytes = outer.read("historical/top10_map_history.json.gz")
+            model_bytes = outer.read("calibration/model.json")
+            report_bytes = outer.read("calibration/report.json")
+        history = json.loads(gzip.decompress(history_bytes).decode("utf-8"))
+        if not isinstance(history, dict) or not isinstance(history.get("matches"), list):
+            raise RuntimeError("historical calibration artifact has invalid history structure")
+        rows = history["matches"]
+        match_ids = [
+            str(row["match_id"])
+            for row in rows
+            if isinstance(row, dict) and row.get("match_id") is not None
+        ]
+        if len(match_ids) != len(rows):
+            raise RuntimeError("historical history contains missing match_id values")
+        if len(match_ids) != len(set(match_ids)):
+            raise RuntimeError("historical history contains duplicate match_id values")
+        timestamps = [
+            int(row["start_time"])
+            for row in rows
+            if isinstance(row, dict) and row.get("start_time") is not None
+        ]
+        if len(timestamps) != len(rows):
+            raise RuntimeError("historical history contains missing start_time values")
+        model = json.loads(model_bytes.decode("utf-8"))
+        report = json.loads(report_bytes.decode("utf-8"))
+        if history.get("schema_version") != 2 or history.get("history_complete") is not True:
+            raise RuntimeError("historical history is not schema-v2 complete")
+        return {
+            "artifact_id": artifact_id,
+            "outer_zip_crc": "PASS",
+            "members": {
+                "historical/top10_map_history.json.gz": {
+                    "bytes": len(history_bytes),
+                    "sha256": hashlib.sha256(history_bytes).hexdigest(),
+                    "gzip_json": "PASS",
+                    "schema_version": history.get("schema_version"),
+                    "history_complete": history.get("history_complete"),
+                    "record_count": len(rows),
+                    "unique_match_ids": len(set(match_ids)),
+                    "duplicate_match_ids": 0,
+                    "missing_match_ids": 0,
+                    "missing_start_times": 0,
+                    "min_start_time": min(timestamps) if timestamps else None,
+                    "max_start_time": max(timestamps) if timestamps else None,
+                    "top_team_count": history.get("top_team_count"),
+                },
+                "calibration/model.json": {
+                    "bytes": len(model_bytes),
+                    "sha256": hashlib.sha256(model_bytes).hexdigest(),
+                    "json": "PASS",
+                    "train_match_ids": model.get("train_match_ids"),
+                    "calibration_match_ids": model.get("calibration_match_ids"),
+                    "test_match_ids": model.get("test_match_ids"),
+                },
+                "calibration/report.json": {
+                    "bytes": len(report_bytes),
+                    "sha256": hashlib.sha256(report_bytes).hexdigest(),
+                    "json": "PASS",
+                    "top_level_type": type(report).__name__,
+                },
+            },
+            "production_data_modified": False,
+        }
+
+
 def main() -> None:
     if not TOKEN or not STATE_KEY:
         raise RuntimeError("GITHUB_TOKEN and DOTA2_STATE_KEY are required; values are never logged")
@@ -256,6 +339,7 @@ def main() -> None:
     if not ARTIFACT_IDS:
         raise RuntimeError("DOTA2_RUNTIME_ARTIFACT_IDS is empty")
     results = [process_artifact(artifact_id) for artifact_id in ARTIFACT_IDS]
+    history_inventory = process_calibration_history_artifact(CALIBRATION_ARTIFACT_ID)
     formats = {item["encryption_format"] for item in results}
     summary = {
         "status": "PASS",
@@ -265,6 +349,7 @@ def main() -> None:
         "real_aes_gcm_artifacts_decrypted": sum(item["encryption_format"] == "AES-256-GCM-v2" for item in results),
         "synthetic_aes_gcm_writer_reader_and_tamper_test": "PASS",
         "artifacts": results,
+        "historical_calibration_inventory": history_inventory,
         "production_data_modified": False,
         "restore_target": "isolated TemporaryDirectory only",
     }
