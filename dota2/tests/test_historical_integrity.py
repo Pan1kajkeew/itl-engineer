@@ -91,11 +91,45 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         entry = integrity.build_manifest(self.root)["files"][0]
         self.assertEqual(entry["parsing_status"], "failed")
 
-    def test_parquet_without_optional_dependency_is_not_verified(self):
+    def test_parquet_without_optional_dependency_is_hash_only(self):
         (self.root / "sample.parquet").write_bytes(b"PAR1not-a-real-parquet-file")
         with patch.dict("sys.modules", {"pyarrow": None, "pyarrow.parquet": None}):
             entry = integrity.build_manifest(self.root)["files"][0]
         self.assertEqual(entry["parsing_status"], "not_verified")
+        self.assertEqual(entry["verification_level"], "HASH_ONLY")
+        self.assertEqual(entry["row_validation"]["status"], "not_verified")
+
+    def test_parquet_with_pyarrow_decodes_rows_and_validates_metadata(self):
+        try:
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+        except ImportError:
+            self.skipTest("PyArrow is not installed")
+
+        import io
+
+        table = pa.table({"id": [1, 2], "name": ["alpha", "beta"]})
+        buffer = io.BytesIO()
+        pq.write_table(table, buffer, row_group_size=1)
+        (self.root / "sample.parquet").write_bytes(buffer.getvalue())
+
+        entries = integrity.build_manifest(self.root)["files"]
+        entry = next(item for item in entries if item["relative_path"] == "sample.parquet")
+        self.assertEqual(entry["parsing_status"], "passed")
+        self.assertEqual(entry["verification_level"], "FULL_VALIDATION")
+        self.assertEqual(entry["record_count"], 2)
+        self.assertEqual(entry["row_group_count"], 2)
+        self.assertEqual(entry["row_validation"]["status"], "passed")
+        self.assertEqual(entry["row_validation"]["decoded_rows"], 2)
+        self.assertEqual(entry["row_validation"]["metadata_rows"], 2)
+        self.assertEqual(len(entry["schema_fingerprint"]), 64)
+
+        (self.root / "corrupt.parquet").write_bytes(b"PAR1not-a-real-parquet-file")
+        entries = integrity.build_manifest(self.root)["files"]
+        corrupt = next(item for item in entries if item["relative_path"] == "corrupt.parquet")
+        self.assertEqual(corrupt["parsing_status"], "failed")
+        self.assertEqual(corrupt["verification_level"], "FAILED")
+        self.assertEqual(corrupt["row_validation"]["status"], "failed")
 
     def test_correct_sha256_and_file_size(self):
         payload = b'{"ok":true}'
