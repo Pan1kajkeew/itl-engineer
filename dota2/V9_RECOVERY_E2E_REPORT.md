@@ -35,3 +35,8 @@ The new test `dota2/tests/test_recovery_e2e.py::IsolatedRecoveryEndToEndTests.te
 - The test runs isolated from production directories and credentials.
 
 Exact-head CI must pass before this report can be considered CI-verified.
+
+
+## CI result
+
+The E2E test passed in GitHub Actions run `48755637938` at source SHA `4df4400495e256b37239a7856a67ecf3abf08de4`. The full suite reported 403 tests passed; the container-build, compile, and dashboard JavaScript jobs also passed. Run: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48755637938.
