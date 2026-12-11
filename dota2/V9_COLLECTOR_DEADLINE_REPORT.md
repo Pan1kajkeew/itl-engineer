@@ -49,14 +49,14 @@ The deadline controls Collector-owned synchronous network operations and their e
 ## Exact-head CI evidence
 
 - Workflow: Dota 2 Intelligence CI
-- Run ID: `48756625957`
-- Exact tested source SHA: `a14a95b68443e0cfd587657e25d4ef0a947bc161`
-- Result: SUCCESS
-- Python tests: **403 passed**
+- Run ID: `48757672263`
+- Exact tested source SHA: `3f06fe60d12dba8ff12036a354d47d2b26a47e11`
+- Standard Python job: SUCCESS; **404 tests passed**
+- PyArrow-enabled job: SUCCESS; PyArrow `26.0.1`; **404 tests passed**
 - Compile package: PASS
 - Dashboard JavaScript validation: PASS
 - Container build: PASS
-- CI job timeout: 20 minutes for each job
-- Run URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48756625957
+- All jobs have a 20-minute timeout
+- Run URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48757672263
 
-This exact-head run includes the collector deadline propagation, deterministic deadline tests, isolated recovery E2E, and expanded crash-injection tests present at the tested SHA.
+This exact-head run includes collector deadline propagation, deterministic deadline tests, isolated recovery E2E, expanded crash injection, and both Parquet verification modes.
