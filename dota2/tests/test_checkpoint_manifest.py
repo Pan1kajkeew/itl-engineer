@@ -19,6 +19,7 @@ class CheckpointManifestTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+        db.commit()
         self.sqlite_payload = db.serialize()
         db.close()
         self.members = {
