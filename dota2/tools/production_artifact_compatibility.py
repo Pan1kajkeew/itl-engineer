@@ -15,6 +15,7 @@ import os
 import pathlib
 import tempfile
 import urllib.request
+import urllib.parse
 import zipfile
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -44,6 +45,22 @@ OPTIONAL = {
 ALLOWED = REQUIRED | OPTIONAL
 
 
+class _GitHubArtifactRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward GitHub bearer credentials to the signed blob-storage URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            host = urllib.parse.urlsplit(newurl).hostname or ""
+            if host.lower() != "api.github.com":
+                redirected.remove_header("Authorization")
+                redirected.remove_header("authorization")
+        return redirected
+
+
+_ARTIFACT_OPENER = urllib.request.build_opener(_GitHubArtifactRedirectHandler())
+
+
 def download_artifact(artifact_id: str, target: pathlib.Path) -> None:
     url = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"
     request = urllib.request.Request(
@@ -55,7 +72,7 @@ def download_artifact(artifact_id: str, target: pathlib.Path) -> None:
             "User-Agent": "DOTA2TY-production-compatibility-check",
         },
     )
-    with urllib.request.urlopen(request, timeout=180) as response, target.open("wb") as out:
+    with _ARTIFACT_OPENER.open(request, timeout=180) as response, target.open("wb") as out:
         while True:
             chunk = response.read(1024 * 1024)
             if not chunk:
