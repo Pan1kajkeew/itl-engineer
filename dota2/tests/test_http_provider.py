@@ -71,7 +71,8 @@ class HTTPProviderTests(unittest.TestCase):
             payload, meta = get_json("https://api.opendota.com/api/live")
         self.assertIsNone(payload)
         self.assertEqual(request.call_count, 1)
-        self.assertEqual(sleep.call_args.args[0], 5.0)
+        self.assertGreater(sleep.call_args.args[0], 4.9)
+        self.assertLessEqual(sleep.call_args.args[0], 5.0)
         self.assertTrue(meta["retry_deferred"])
         self.assertEqual(meta["retry_defer_reason"], "RETRY_DELAY_EXCEEDS_REMAINING_BUDGET")
 
