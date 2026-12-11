@@ -27,6 +27,8 @@ from typing import Any
 
 from . import github_runner, historical_integrity, restore_journal
 from .checkpoint_manifest import MANIFEST_MEMBER, validate_checkpoint_manifest
+from .sqlite_db import checkpoint_sqlite, connect_sqlite
+from .store import SCHEMA_VERSION, migrate_schema
 
 
 API_ROOT = "https://api.github.com"
@@ -345,6 +347,81 @@ def _json_members_validate(root: Path, member_names: set[str]) -> None:
                 raise ValueError("Runtime JSON member has an unsupported root type")
 
 
+
+def _audit_isolated_schema_migration(database_path: Path, source_table_counts: dict) -> dict:
+    """Apply V9 schema migrations only to the disposable restored database copy."""
+    before_counts = {}
+    with connect_sqlite(database_path) as db:
+        policy = {
+            "journal_mode": str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower(),
+            "busy_timeout_ms": int(db.execute("PRAGMA busy_timeout").fetchone()[0]),
+            "foreign_keys": int(db.execute("PRAGMA foreign_keys").fetchone()[0]),
+            "synchronous": int(db.execute("PRAGMA synchronous").fetchone()[0]),
+        }
+        version_before = int(db.execute("PRAGMA user_version").fetchone()[0])
+        tables = [
+            str(row[0]) for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            )
+        ]
+        for table in tables:
+            quoted = '"' + table.replace('"', '""') + '"'
+            before_counts[table] = int(db.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
+        if before_counts != source_table_counts:
+            raise ValueError("Isolated pre-migration table counts differ from the restored source")
+
+        migrated_version = migrate_schema(db)
+        repeated_version = migrate_schema(db)
+        after_tables = [
+            str(row[0]) for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            )
+        ]
+        after_counts = {}
+        for table in after_tables:
+            quoted = '"' + table.replace('"', '""') + '"'
+            after_counts[table] = int(db.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
+        integrity = db.execute("PRAGMA integrity_check").fetchone()
+        fk_rows = db.execute("PRAGMA foreign_key_check").fetchall()
+
+    preserved = all(after_counts.get(name) == count for name, count in before_counts.items())
+    if not preserved:
+        raise ValueError("Schema migration changed pre-existing table row counts")
+    if migrated_version != SCHEMA_VERSION or repeated_version != SCHEMA_VERSION:
+        raise ValueError("Schema migration did not converge idempotently")
+    if after_counts.get("opendota_match_details") != 0:
+        raise ValueError("New OpenDota ledger table has unexpected rows")
+    if integrity != ("ok",) or fk_rows:
+        raise ValueError("SQLite integrity or foreign-key validation failed after migration")
+
+    checkpoint = checkpoint_sqlite(database_path, mode="TRUNCATE")
+    post_checkpoint = github_runner._validate_sqlite_database(
+        database_path.read_bytes(), "post-migration isolated checkpoint"
+    )
+    if post_checkpoint["integrity"] != "ok" or post_checkpoint["foreign_key_violations"] != 0:
+        raise ValueError("Post-migration checkpoint failed SQLite integrity validation")
+
+    return {
+        "status": "PASS",
+        "scope": "isolated temporary restore copy only",
+        "user_version_before": version_before,
+        "user_version_after": migrated_version,
+        "supported_schema_version": SCHEMA_VERSION,
+        "migration_idempotency": "PASS",
+        "preexisting_table_row_counts_preserved": True,
+        "preexisting_table_count": len(before_counts),
+        "new_opendota_match_details_rows": after_counts.get("opendota_match_details", 0),
+        "sqlite_connection_policy": policy,
+        "wal_checkpoint_truncate": {
+            "busy": checkpoint[0],
+            "log_frames": checkpoint[1],
+            "checkpointed_frames": checkpoint[2],
+            "status": "PASS",
+        },
+        "post_checkpoint_integrity": post_checkpoint["integrity"],
+        "post_checkpoint_foreign_key_violations": post_checkpoint["foreign_key_violations"],
+    }
+
 def _audit_runtime_artifact(
     artifact_path: Path, artifact_meta: dict, root: Path, restore_root: Path
 ) -> dict:
@@ -460,6 +537,12 @@ def _audit_runtime_artifact(
     recovery_noop = restore_journal.recover_pending_restore(journal)
     if recovery_noop != "NO_PENDING_RESTORE":
         raise ValueError("Post-restore journal recovery was not an idempotent no-op")
+    schema_migration = _stage(
+        "isolated_v9_schema_migration_and_wal_checkpoint",
+        lambda: _audit_isolated_schema_migration(
+            destinations["dota2.sqlite3"], db_metrics["table_counts"]
+        ),
+    )
 
     return {
         "status": "PASS",
@@ -493,6 +576,7 @@ def _audit_runtime_artifact(
             "journal_cleanup": "PASS",
             "repeated_recovery": recovery_noop,
         },
+        "isolated_schema_compatibility": schema_migration,
     }
 
 
