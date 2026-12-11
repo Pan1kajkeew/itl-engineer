@@ -11,17 +11,17 @@ V9 is not Production Ready and has not been production-verified.
 | Workstream | Current status | Evidence / limitation |
 |---|---|---|
 | Live GitHub baseline | Implemented | `V9_INITIAL_AUDIT.md`; exact refs and PR states recorded |
-| Collector-wide monotonic deadline | Implemented; exact-head CI PASS | `collector_deadline.py`; run `48756625957` at `a14a95b68443e0cfd587657e25d4ef0a947bc161` |
-| Isolated recovery E2E | Implemented; exact-head CI PASS | Synthetic temporary SQLite/JSON/GZIP/CSV + Manifest v2 + AES-GCM + restore; run `48756625957` |
-| Crash injection | Expanded; exact-head CI PASS | `RESTORE_FAULT_INJECTION_MATRIX.md`; run `48756625957` |
+| Collector-wide monotonic deadline | Implemented; exact-head CI PASS | `collector_deadline.py`; run `48757672263` at `3f06fe60d12dba8ff12036a354d47d2b26a47e11` |
+| Isolated recovery E2E | Implemented; exact-head CI PASS | Synthetic temporary SQLite/JSON/GZIP/CSV + Manifest v2 + AES-GCM + restore; run `48757672263` |
+| Crash injection | Expanded; exact-head CI PASS | `RESTORE_FAULT_INJECTION_MATRIX.md`; run `48757672263` |
 | Fernet legacy real-fixture compatibility | PARTIAL / NOT VERIFIED | Synthetic/unit fixtures are not real historical artifacts |
 | AES-GCM real historical fixture compatibility | PARTIAL / NOT VERIFIED | Production AES-GCM code path tested with generated key; no real historical artifact supplied |
-| Parquet with PyArrow installed | NOT VERIFIED | Must be tested in an environment with PyArrow |
-| Parquet without PyArrow | PARTIAL | Existing test verifies no-dependency status is not falsely marked verified |
+| Parquet with PyArrow installed | PASS — synthetic fixture | PyArrow 26.0.1; full row-batch decode, metadata row-count reconciliation, schema fingerprint, valid/corrupt fixtures; run `48757672263` job `parquet-pyarrow` |
+| Parquet without PyArrow | PASS — HASH_ONLY behavior | `test_parquet_without_optional_dependency_is_hash_only`; run `48757672263` standard job and PyArrow job's mocked no-dependency test |
 | Historical production inventory | NOT VERIFIED in V9 | Existing V8 inventory retained; no production data accessed |
 | Restore safety | PARTIAL | Journal mechanics tested in temporary directories; no production restore |
 | Observability | Implemented for deadline events; other metrics partial | No secrets or URLs in new deadline diagnostics |
-| Full CI exact final HEAD | PASS | Run `48756625957`, SHA `a14a95b68443e0cfd587657e25d4ef0a947bc161`; 403 tests, compile, dashboard validation, and container build passed |
+| Full CI exact final HEAD | PASS | Run `48757672263`, SHA `3f06fe60d12dba8ff12036a354d47d2b26a47e11`; all 3 jobs passed, 404 tests in both Python environments |
 | Production acceptance | NOT PERFORMED | Explicitly out of scope |
 
 ## Git safety
@@ -37,7 +37,7 @@ V9 is not Production Ready and has not been production-verified.
 
 1. Full CI passes on the exact final V9 HEAD.
 2. Verify all crash injection tests and isolated recovery E2E pass in CI.
-3. Run Parquet validation with PyArrow installed and absent, reporting FULL_VALIDATION versus HASH_ONLY.
+3. Keep production Parquet inventory explicitly separate from fixture validation; scan permitted historical artifacts before claiming production-format coverage.
 4. Supply permitted real historical Fernet and AES-GCM fixtures or retain explicit PARTIAL compatibility status.
 5. Update inventory/acceptance documentation with verified artifact-level findings.
 6. Reconcile V9 PR base dependency after PR #110 is accepted; do not merge automatically.
@@ -46,14 +46,20 @@ V9 is not Production Ready and has not been production-verified.
 ## Latest exact-head CI evidence
 
 - Workflow: Dota 2 Intelligence CI
-- Run ID: `48756625957`
-- Tested source SHA: `a14a95b68443e0cfd587657e25d4ef0a947bc161`
-- Python unit/integration suite: **403 passed**
-- Python compileall: PASS
-- Dashboard JavaScript syntax/contract check: PASS
-- Docker/container build: PASS
-- CI job execution limits: 20 minutes for each job
-- Result: SUCCESS
-- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48756625957
+- Run ID: `48757672263`
+- Tested source SHA: `3f06fe60d12dba8ff12036a354d47d2b26a47e11`
+- `python-tests`: SUCCESS; **404 tests passed**
+- `parquet-pyarrow`: SUCCESS; PyArrow `26.0.1`; **404 tests passed**
+- The PyArrow job log explicitly records:
+  - `test_parquet_with_pyarrow_decodes_rows_and_validates_metadata ... ok`
+  - `test_parquet_without_optional_dependency_is_hash_only ... ok`
+  - corrupt Parquet fixture detected as `FAILED` as expected by its test
+- `container-build`: SUCCESS
+- Compileall and dashboard JavaScript validation: PASS
+- All three job timeouts: 20 minutes
+- Overall workflow result: SUCCESS
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48757672263
 
-The exact V9 HEAD passed CI. The overall V9 status remains PARTIAL because real historical encrypted fixtures, PyArrow-installed Parquet verification, and production acceptance are still not established.
+Parquet FULL_VALIDATION is verified for generated fixtures with PyArrow installed. HASH_ONLY behavior is verified when PyArrow is absent. This does not establish that production historical archives contain Parquet or that unknown production Parquet bytes are valid.
+
+The overall V9 status remains PARTIAL because real historical encrypted fixtures, production artifact inventory, and production acceptance are still not established.
