@@ -30,6 +30,25 @@ class CollectorDeadlineTests(unittest.TestCase):
         self.addCleanup(reset_current_deadline, token)
         return deadline
 
+    def test_snapshot_collector_creates_and_clears_one_shared_deadline(self):
+        from dota2.collector import SnapshotCollector
+        collector = SnapshotCollector.__new__(SnapshotCollector)
+        observed = []
+
+        def fake_build():
+            from dota2.collector_deadline import current_deadline
+            observed.append(current_deadline())
+            return {"snapshot": True}, "isolated-test-path"
+
+        collector._build_with_deadline = fake_build
+        with patch.dict("os.environ", {"DOTA2_COLLECTOR_EXECUTION_DEADLINE_SECONDS": "7"}):
+            result = collector.build()
+        self.assertEqual(result[0], {"snapshot": True})
+        self.assertIsNotNone(observed[0])
+        self.assertAlmostEqual(observed[0].deadline_at - observed[0].started_at, 7.0)
+        from dota2.collector_deadline import current_deadline
+        self.assertIsNone(current_deadline())
+
     def test_remaining_budget_is_monotonic_and_never_negative(self):
         clock = [100.0]
         deadline = self._activate(clock, 5)
