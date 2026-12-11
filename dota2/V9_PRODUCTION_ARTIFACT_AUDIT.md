@@ -120,3 +120,6 @@ Workflow links:
 5. Production deployment/restore acceptance remains a separately authorized operation; it was not attempted here.
 
 V9 remains **PARTIAL**, not Production Ready.
+
+
+Producer run `48888344377` for artifact `16574269035` has now completed successfully. The artifact is now eligible for the canonical read-only selector; this commit triggers a fresh audit against the latest completed main-branch backup.
