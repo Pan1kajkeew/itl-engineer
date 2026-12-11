@@ -12,7 +12,7 @@ import os
 import shutil
 import uuid
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
 JOURNAL_VERSION = 1
 VALID_STATES = {
@@ -225,6 +225,7 @@ def atomic_restore_files(
     *,
     database_name: str = "dota2.sqlite3",
     journal_path: Path | str | None = None,
+    post_install_validator: Callable[[], None] | None = None,
 ) -> str:
     """Install files as one crash-recoverable generation.
 
@@ -376,6 +377,11 @@ def atomic_restore_files(
                 raise RuntimeError(
                     f"SQLite sidecar remained after restore: {target.name}"
                 )
+
+        # The caller's semantic verification runs while durable backups still
+        # exist and before COMMITTED becomes irreversible.
+        if post_install_validator is not None:
+            post_install_validator()
 
         document["state"] = "COMMITTED"
         _write_journal(journal, document)

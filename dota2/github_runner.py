@@ -284,17 +284,31 @@ def _recover_pending_runtime_restore() -> None:
         print("RUNTIME RESTORE JOURNAL RECOVERY:", outcome)
 
 
-def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
-    """Install a complete file generation using the durable restore journal."""
+def _atomic_restore_files(
+    restored_files: dict,
+    destinations: dict,
+    *,
+    post_install_validator=None,
+) -> None:
+    """Install and semantically verify a generation before journal COMMITTED."""
     _journal_atomic_restore_files(
         restored_files,
         destinations,
         database_name="dota2.sqlite3",
         journal_path=_restore_journal_path(),
+        post_install_validator=post_install_validator,
     )
 
-def _verify_installed_checkpoint_files(restored_files: dict, destinations: dict) -> None:
-    """Verify bytes on disk after journaled installation, not only in staging."""
+def _verify_installed_checkpoint_files(
+    restored_files: dict,
+    destinations: dict,
+    *,
+    manifest_bytes: bytes | None = None,
+    required_members: set[str] | None = None,
+    optional_members: set[str] | None = None,
+) -> None:
+    """Verify installed bytes and semantics before the journal may commit."""
+    installed = {}
     for name, expected in restored_files.items():
         target = Path(destinations[name])
         try:
@@ -303,6 +317,15 @@ def _verify_installed_checkpoint_files(restored_files: dict, destinations: dict)
             raise RuntimeError(f"Post-restore member is unreadable: {name}") from exc
         if actual != expected:
             raise RuntimeError(f"Post-restore member differs from verified checkpoint: {name}")
+        installed[name] = actual
+    _validate_sqlite_database(installed["dota2.sqlite3"], "post-restore installed database")
+    if manifest_bytes is not None:
+        validate_checkpoint_manifest(
+            manifest_bytes,
+            installed,
+            required_members=set(required_members or ()),
+            optional_members=set(optional_members or ()),
+        )
 
 
 def restore_runtime_state() -> bool:
@@ -337,6 +360,7 @@ def restore_runtime_state() -> bool:
     }
     selected_artifact = None
     restored_files = None
+    selected_manifest_bytes = None
     last_error = None
 
     # A prior failed run may have uploaded an empty encrypted archive. Skip
@@ -349,6 +373,7 @@ def restore_runtime_state() -> bool:
         artifact_id = artifact.get("id")
         if not artifact_id:
             continue
+        candidate_manifest_bytes = None
         try:
             archive_bytes = _github_request(
                 f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip",
@@ -372,12 +397,13 @@ def restore_runtime_state() -> bool:
                 if len(archive_names) != len(set(archive_names)):
                     raise RuntimeError("Encrypted runtime archive contains duplicate member paths")
                 if MANIFEST_MEMBER in archive_names:
+                    candidate_manifest_bytes = archive.read(MANIFEST_MEMBER)
                     archive_members = {
                         name: archive.read(name)
                         for name in archive_names if name != MANIFEST_MEMBER
                     }
                     manifest_metrics = validate_checkpoint_manifest(
-                        archive.read(MANIFEST_MEMBER),
+                        candidate_manifest_bytes,
                         archive_members,
                         required_members=required_members,
                         optional_members=optional_members,
@@ -410,6 +436,7 @@ def restore_runtime_state() -> bool:
                 restored_files["dota2.sqlite3"], f"artifact {artifact_id}"
             )
             selected_artifact = artifact
+            selected_manifest_bytes = candidate_manifest_bytes
             break
         except Exception as exc:
             last_error = exc
@@ -439,8 +466,17 @@ def restore_runtime_state() -> bool:
         SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
-    _atomic_restore_files(restored_files, destinations)
-    _verify_installed_checkpoint_files(restored_files, destinations)
+    _atomic_restore_files(
+        restored_files,
+        destinations,
+        post_install_validator=lambda: _verify_installed_checkpoint_files(
+            restored_files,
+            destinations,
+            manifest_bytes=selected_manifest_bytes,
+            required_members=required_members,
+            optional_members=optional_members,
+        ),
+    )
 
     _restore_historical_calibration_artifact()
 
@@ -655,6 +691,7 @@ def restore_local_runtime_state_artifact() -> bool:
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
 
+    manifest_bytes = None
     with zipfile.ZipFile(io.BytesIO(plain)) as archive:
         bad_member = archive.testzip()
         if bad_member is not None:
@@ -663,12 +700,13 @@ def restore_local_runtime_state_artifact() -> bool:
         if len(archive_names) != len(set(archive_names)):
             raise RuntimeError("Local runtime archive contains duplicate member paths")
         if MANIFEST_MEMBER in archive_names:
+            manifest_bytes = archive.read(MANIFEST_MEMBER)
             archive_members = {
                 name: archive.read(name)
                 for name in archive_names if name != MANIFEST_MEMBER
             }
             manifest_metrics = validate_checkpoint_manifest(
-                archive.read(MANIFEST_MEMBER),
+                manifest_bytes,
                 archive_members,
                 required_members=required_members,
                 optional_members=optional_members,
@@ -697,8 +735,17 @@ def restore_local_runtime_state_artifact() -> bool:
 
     _validate_sqlite_database(restored_files["dota2.sqlite3"], "local runtime artifact")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    _atomic_restore_files(restored_files, destinations)
-    _verify_installed_checkpoint_files(restored_files, destinations)
+    _atomic_restore_files(
+        restored_files,
+        destinations,
+        post_install_validator=lambda: _verify_installed_checkpoint_files(
+            restored_files,
+            destinations,
+            manifest_bytes=manifest_bytes,
+            required_members=required_members,
+            optional_members=optional_members,
+        ),
+    )
 
     print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
     return True
