@@ -86,34 +86,48 @@ def _api_json(url: str, token: str) -> dict:
     return payload
 
 
-def _download_artifact(repository: str, artifact_id: int, token: str, destination: Path) -> dict:
+def _download_artifact(
+    repository: str,
+    artifact_id: int | None,
+    expected_name: str,
+    token: str,
+    destination: Path,
+) -> dict:
     listing = _api_json(f"{API_ROOT}/repos/{repository}/actions/artifacts?per_page=100", token)
-    artifact = next(
-        (item for item in listing.get("artifacts", []) if int(item.get("id", -1)) == artifact_id),
-        None,
-    )
-    if artifact is None:
-        raise ValueError("Pinned Actions artifact was not found in the repository listing")
-    if artifact.get("expired") or artifact.get("name") not in {
-        "dota2-runtime-state", "dota2-historical-calibration"
-    }:
-        raise ValueError("Pinned Actions artifact is expired or has an unexpected name")
-    workflow_run = artifact.get("workflow_run") or {}
-    run_id = int(workflow_run.get("id") or 0)
-    if not run_id or workflow_run.get("head_branch") != "main":
-        raise ValueError("Artifact is not attached to the expected main-branch workflow")
-    run = _api_json(f"{API_ROOT}/repos/{repository}/actions/runs/{run_id}", token)
-    if (
-        run.get("head_branch") != "main"
-        or run.get("conclusion") != "success"
-        or run.get("head_sha") != workflow_run.get("head_sha")
-    ):
-        raise ValueError("Artifact source workflow is not a successful, matching main run")
-    size = int(artifact.get("size_in_bytes") or 0)
+    candidates = [
+        item for item in listing.get("artifacts", [])
+        if item.get("name") == expected_name and not item.get("expired")
+    ]
+    if artifact_id is not None:
+        candidates = [item for item in candidates if int(item.get("id", -1)) == artifact_id]
+    else:
+        candidates.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+
+    selected = None
+    selected_run = None
+    for candidate in candidates:
+        workflow_run = candidate.get("workflow_run") or {}
+        run_id = int(workflow_run.get("id") or 0)
+        if not run_id or workflow_run.get("head_branch") != "main":
+            continue
+        run = _api_json(f"{API_ROOT}/repos/{repository}/actions/runs/{run_id}", token)
+        if (
+            run.get("head_branch") == "main"
+            and run.get("conclusion") == "success"
+            and run.get("status") == "completed"
+            and run.get("head_sha") == workflow_run.get("head_sha")
+        ):
+            selected, selected_run = candidate, run
+            break
+    if selected is None or selected_run is None:
+        raise ValueError("No matching non-expired successful main-branch artifact is available")
+
+    size = int(selected.get("size_in_bytes") or 0)
     if size <= 0 or size > MAX_ARTIFACT_BYTES:
         raise ValueError("Artifact size is outside the configured safety limit")
 
-    url = f"{API_ROOT}/repos/{repository}/actions/artifacts/{artifact_id}/zip"
+    selected_id = int(selected["id"])
+    url = f"{API_ROOT}/repos/{repository}/actions/artifacts/{selected_id}/zip"
     request = urllib.request.Request(
         url,
         headers={
@@ -139,16 +153,15 @@ def _download_artifact(repository: str, artifact_id: int, token: str, destinatio
     if total != size:
         raise ValueError("Downloaded artifact size differs from GitHub metadata")
     return {
-        "artifact_id": artifact_id,
-        "name": artifact["name"],
+        "artifact_id": selected_id,
+        "name": selected["name"],
         "size_bytes": total,
         "sha256": digest.hexdigest(),
-        "created_at": artifact.get("created_at"),
-        "workflow_run_id": run_id,
-        "workflow_head_sha": run.get("head_sha"),
-        "workflow_conclusion": run.get("conclusion"),
+        "created_at": selected.get("created_at"),
+        "workflow_run_id": int((selected.get("workflow_run") or {}).get("id") or 0),
+        "workflow_head_sha": selected_run.get("head_sha"),
+        "workflow_conclusion": selected_run.get("conclusion"),
     }
-
 
 def _safe_member_path(name: str) -> PurePosixPath:
     if not isinstance(name, str) or not name or "\\" in name:
@@ -594,7 +607,7 @@ def _audit_runtime_artifact(
     }
 
 
-def run_audit(repository: str, runtime_artifact_id: int, calibration_artifact_id: int) -> dict:
+def run_audit(repository: str, runtime_artifact_id: int | None, calibration_artifact_id: int | None) -> dict:
     token = os.getenv("GITHUB_TOKEN", "").strip()
     if not token:
         raise RuntimeError("GITHUB_TOKEN is required")
@@ -606,8 +619,12 @@ def run_audit(repository: str, runtime_artifact_id: int, calibration_artifact_id
         runtime_zip = root / "runtime-artifact.zip"
         calibration_zip = root / "calibration-artifact.zip"
 
-        runtime_meta = _stage("runtime_artifact_metadata_and_download", lambda: _download_artifact(repository, runtime_artifact_id, token, runtime_zip))
-        calibration_meta = _stage("calibration_artifact_metadata_and_download", lambda: _download_artifact(repository, calibration_artifact_id, token, calibration_zip))
+        runtime_meta = _stage("runtime_artifact_metadata_and_download", lambda: _download_artifact(
+            repository, runtime_artifact_id, "dota2-runtime-state", token, runtime_zip
+        ))
+        calibration_meta = _stage("calibration_artifact_metadata_and_download", lambda: _download_artifact(
+            repository, calibration_artifact_id, "dota2-historical-calibration", token, calibration_zip
+        ))
 
         calibration_result = _stage("calibration_artifact_semantic_audit", lambda: _audit_calibration_artifact(
             calibration_zip, calibration_meta, root / "calibration"
@@ -634,8 +651,8 @@ def run_audit(repository: str, runtime_artifact_id: int, calibration_artifact_id
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", ""))
-    parser.add_argument("--runtime-artifact-id", type=int, required=True)
-    parser.add_argument("--calibration-artifact-id", type=int, required=True)
+    parser.add_argument("--runtime-artifact-id", type=int, default=None)
+    parser.add_argument("--calibration-artifact-id", type=int, default=None)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     try:
