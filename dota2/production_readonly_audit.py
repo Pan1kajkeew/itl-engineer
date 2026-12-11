@@ -395,9 +395,21 @@ def _audit_isolated_schema_migration(database_path: Path, source_table_counts: d
         raise ValueError("SQLite integrity or foreign-key validation failed after migration")
 
     checkpoint = _stage("isolated_wal_checkpoint_truncate", lambda: checkpoint_sqlite(database_path, mode="TRUNCATE"))
-    post_checkpoint = _stage("isolated_post_checkpoint_integrity", lambda: github_runner._validate_sqlite_database(
-        database_path.read_bytes(), "post-migration isolated checkpoint"
-    ))
+    try:
+        post_checkpoint = _stage("isolated_post_checkpoint_integrity", lambda: github_runner._validate_sqlite_database(
+            database_path.read_bytes(), "post-migration isolated checkpoint"
+        ))
+    except RuntimeError as exc:
+        message = str(exc).lower()
+        if "integrity_check failed" in message:
+            code = "IntegrityCheckFailed"
+        elif "foreign_key_check failed" in message:
+            code = "ForeignKeyCheckFailed"
+        elif "invalid sqlite database" in message:
+            code = "DeserializeDatabaseError"
+        else:
+            code = "SQLiteRuntimeValidationError"
+        raise AuditFailure("isolated_post_checkpoint_integrity", code) from exc
     if post_checkpoint["integrity"] != "ok" or post_checkpoint["foreign_key_violations"] != 0:
         raise ValueError("Post-migration checkpoint failed SQLite integrity validation")
 
