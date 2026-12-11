@@ -109,3 +109,16 @@ This branch is not merged or deployed. Exact-head CI and runtime production acce
 - CI run #1142 is green on code HEAD `79b7da52eee7edb4ab3676f283ccc6a887b430f7`: 364 tests, compile, dashboard JS and container build all succeeded.
 - Consolidated PR: #109 (Draft, open, not merged).
 - Merge/deployment status: not performed.
+
+
+## P0-10 V8 checkpoint manifest integration — implementation status
+
+- Added `checkpoint_manifest.py` with manifest format v2, deterministic canonical JSON, generation ID, member SHA-256, data fingerprint, and a manifest fingerprint that deliberately excludes volatile `created_at_utc`.
+- The encrypted checkpoint save path reads the selected source members into memory once, builds the manifest from those exact bytes, and writes the manifest as a separate ZIP member. Required members remain SQLite, fixtures and latest snapshot; missing required members block artifact replacement. Optional omissions are recorded as `PARTIAL_OPTIONAL_ARTIFACTS_MISSING`.
+- Manifest validation checks archive/member set equality, duplicate and unsafe paths, SHA-256, JSON/GZIP parsing, SQLite `integrity_check`, `foreign_key_check`, schema fingerprint, table row counts and a deterministic logical row digest.
+- Restore retains the legacy no-manifest path and labels it `LEGACY_UNVERIFIED`; Fernet and AES-GCM decryption paths are unchanged.
+- Durable restore now accepts a post-install semantic validator. The runtime restore callback re-reads installed files, compares their bytes, rechecks SQLite and revalidates the manifest before the journal can write `COMMITTED`. Validator failure is handled by the journal rollback path while old backups still exist.
+- Directory symlink inventory now checks `is_symlink()` before `is_dir()`; CSV structure checks and optional PyArrow Parquet inspection are included in the historical manifest.
+- Retry sleep is capped by a per-request cumulative budget (default 30 seconds, configurable up to 120 seconds). This is not yet a collector-wide remaining-time deadline; do not treat F-01 as fully closed until that integration is implemented and tested.
+- This is source/CI evidence only. No production restore or deployment was performed. External SQLite connections still must be quiesced by the caller.
+
