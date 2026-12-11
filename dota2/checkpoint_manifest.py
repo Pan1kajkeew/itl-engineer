@@ -148,16 +148,18 @@ def validate_checkpoint_manifest(
         raise ValueError("Checkpoint manifest is not valid UTF-8 JSON") from exc
     if not isinstance(document, dict) or document.get("manifest_format_version") != MANIFEST_FORMAT_VERSION:
         raise ValueError("Unsupported checkpoint manifest version")
-    fingerprint = document.get("manifest_fingerprint")
-    unsigned = {key: value for key, value in document.items() if key != "manifest_fingerprint"}
-    if not isinstance(fingerprint, str) or fingerprint != _sha256(_canonical(unsigned)):
-        raise ValueError("Checkpoint manifest fingerprint mismatch")
     entries = document.get("files")
     if not isinstance(entries, list):
         raise ValueError("Checkpoint manifest files must be an array")
     names = [entry.get("relative_path") for entry in entries if isinstance(entry, dict)]
-    if len(names) != len(entries) or any(not isinstance(name, str) for name in names) or len(names) != len(set(names)):
-        raise ValueError("Checkpoint manifest contains invalid or duplicate paths")
+    if len(names) != len(entries) or any(not isinstance(name, str) for name in names):
+        raise ValueError("Checkpoint manifest contains invalid paths")
+    if len(names) != len(set(names)):
+        raise ValueError("Checkpoint manifest contains duplicate paths")
+    fingerprint = document.get("manifest_fingerprint")
+    unsigned = {key: value for key, value in document.items() if key != "manifest_fingerprint"}
+    if not isinstance(fingerprint, str) or fingerprint != _sha256(_canonical(unsigned)):
+        raise ValueError("Checkpoint manifest fingerprint mismatch")
     if document.get("data_fingerprint") != _sha256(_canonical(entries)):
         raise ValueError("Checkpoint manifest data fingerprint mismatch")
     if not isinstance(document.get("generation_id"), str) or not document["generation_id"]:

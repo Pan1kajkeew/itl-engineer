@@ -76,14 +76,14 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
             integrity._load_manifest(path)
 
     def test_csv_structural_validation_and_record_count(self):
-        (self.root / "sample.csv").write_text("id,name\\n1,alpha\\n2,beta\\n", encoding="utf-8")
+        (self.root / "sample.csv").write_text("id,name\n1,alpha\n2,beta\n", encoding="utf-8")
         entry = integrity.build_manifest(self.root)["files"][0]
         self.assertEqual(entry["parsing_status"], "passed")
         self.assertEqual(entry["record_count"], 2)
         self.assertEqual(entry["header_columns"], 2)
 
     def test_invalid_csv_structure_is_reported(self):
-        (self.root / "sample.csv").write_text("id,name\\n1,alpha\\n2\\n", encoding="utf-8")
+        (self.root / "sample.csv").write_text("id,name\n1,alpha\n2\n", encoding="utf-8")
         entry = integrity.build_manifest(self.root)["files"][0]
         self.assertEqual(entry["parsing_status"], "failed")
 
