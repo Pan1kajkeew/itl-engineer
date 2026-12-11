@@ -12,6 +12,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 from .quota import authorize_request, finish_request
+from ..collector_deadline import current_deadline, emit_collector_event
 
 
 def utc_now() -> str:
@@ -65,8 +66,20 @@ def _retry_sleep_budget_seconds() -> float:
     return min(120.0, max(0.0, value))
 
 
+def _deadline_failure(retry_count: int, reason: str) -> tuple[None, dict]:
+    emit_collector_event("deadline_exhausted", retry_count=retry_count, reason=reason)
+    return None, {
+        "status": "DEADLINE_EXHAUSTED",
+        "error_category": "COLLECTOR_DEADLINE_EXHAUSTED",
+        "retry_count": retry_count,
+        "retry_deferred": True,
+        "retry_defer_reason": reason,
+        "fetched_at_utc": utc_now(),
+    }
+
+
 def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[object | None, dict]:
-    """Fetch JSON; OpenDota retries share a bounded cumulative sleep budget."""
+    """Fetch JSON with legacy behavior or the active collector-wide monotonic deadline."""
     is_opendota = urlsplit(url).hostname == "api.opendota.com"
     max_retries = 0
     if is_opendota:
@@ -76,19 +89,32 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
             max_retries = 3
 
     last_meta: dict = {}
-    retry_deadline = time.monotonic() + _retry_sleep_budget_seconds()
+    started_retry_budget = time.monotonic()
+    retry_deadline = started_retry_budget + _retry_sleep_budget_seconds()
+    deadline = current_deadline()
+    if deadline is not None:
+        retry_deadline = min(retry_deadline, deadline.deadline_at)
+
     for retry_count in range(max_retries + 1):
+        remaining = deadline.remaining if deadline is not None else None
+        if deadline is not None and remaining <= 0:
+            return _deadline_failure(retry_count, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED")
         if retry_count and time.monotonic() >= retry_deadline:
-            last_meta.update({
-                "retry_deferred": True,
-                "retry_defer_reason": "CUMULATIVE_RETRY_SLEEP_BUDGET_EXHAUSTED",
-            })
+            reason = (
+                "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED"
+                if deadline is not None and deadline.exhausted
+                else "CUMULATIVE_RETRY_SLEEP_BUDGET_EXHAUSTED"
+            )
+            if deadline is not None and deadline.exhausted:
+                return _deadline_failure(retry_count, reason)
+            last_meta.update({"retry_deferred": True, "retry_defer_reason": reason})
             break
+
         reservation = None
         if is_opendota:
             try:
                 reservation = authorize_request(url, retry_count=retry_count)
-            except Exception as exc:
+            except Exception:
                 return None, {
                     "status": "ERROR", "error": "OpenDota quota ledger unavailable",
                     "error_category": "QUOTA_MANAGER_UNAVAILABLE",
@@ -108,6 +134,14 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
                     },
                 }
 
+        if deadline is not None:
+            remaining = deadline.remaining
+            if remaining <= 0:
+                return _deadline_failure(retry_count, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED")
+            effective_timeout = min(max(0.001, float(timeout)), remaining)
+        else:
+            effective_timeout = timeout
+
         request = urllib.request.Request(
             url,
             headers={
@@ -122,8 +156,13 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
         meta = {}
         http_status = None
         error_category = None
+        emit_collector_event(
+            "request_started", retry_count=retry_count,
+            timeout_seconds=round(effective_timeout, 3),
+            deadline_remaining_seconds=round(deadline.remaining, 3) if deadline else None,
+        )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=effective_timeout) as response:
                 http_status = response.status
                 payload = json.loads(response.read().decode("utf-8"))
                 meta = {
@@ -171,8 +210,6 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
                     retry_count=retry_count, error_category=error_category,
                 )
             except Exception:
-                # The HTTP result is real, but the ledger failure is surfaced so
-                # operators can detect incomplete accounting in the snapshot logs.
                 meta["ledger_update_error"] = True
 
         if meta.get("status") == "OK":
@@ -186,17 +223,34 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
         )
         if not is_opendota or not retryable or retry_count >= max_retries:
             break
+
+        if deadline is not None and deadline.exhausted:
+            return _deadline_failure(retry_count + 1, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED")
+
         delay = _retry_delay(http_status, meta.get("retry_after_seconds"), retry_count)
-        remaining_sleep = max(0.0, retry_deadline - time.monotonic())
-        if remaining_sleep <= 0:
+        remaining_retry_budget = max(0.0, retry_deadline - time.monotonic())
+        remaining_execution = deadline.remaining if deadline is not None else remaining_retry_budget
+        allowed_sleep = min(remaining_retry_budget, remaining_execution)
+        if allowed_sleep <= 0:
+            if deadline is not None and deadline.exhausted:
+                return _deadline_failure(retry_count + 1, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED")
             last_meta.update({
                 "retry_deferred": True,
                 "retry_defer_reason": "CUMULATIVE_RETRY_SLEEP_BUDGET_EXHAUSTED",
             })
             break
-        sleep_for = min(delay, remaining_sleep)
+
+        sleep_for = min(delay, allowed_sleep)
+        emit_collector_event(
+            "retry_scheduled", retry_count=retry_count + 1,
+            delay_seconds=round(sleep_for, 3),
+            deadline_remaining_seconds=round(deadline.remaining, 3) if deadline else None,
+        )
         time.sleep(sleep_for)
         if sleep_for < delay:
+            if deadline is not None and deadline.exhausted:
+                emit_collector_event("retry_skipped_deadline", retry_count=retry_count + 1)
+                return _deadline_failure(retry_count + 1, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED")
             last_meta.update({
                 "retry_deferred": True,
                 "retry_defer_reason": "RETRY_DELAY_EXCEEDS_REMAINING_BUDGET",
