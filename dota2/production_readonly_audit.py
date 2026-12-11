@@ -1,0 +1,539 @@
+"""Read-only audit of pinned production Actions artifacts.
+
+The audit downloads immutable GitHub Actions artifacts, decrypts runtime state only
+inside an ephemeral runner, inventories the extracted payload, and exercises the
+restore journal against a temporary target. It never writes to production paths,
+updates or deletes Actions artifacts, or emits decrypted payload contents.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import datetime as dt
+import gzip
+import hashlib
+import io
+import json
+import os
+import shutil
+import stat
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from . import github_runner, historical_integrity, restore_journal
+from .checkpoint_manifest import MANIFEST_MEMBER, validate_checkpoint_manifest
+
+
+API_ROOT = "https://api.github.com"
+MAX_ARTIFACT_BYTES = 1024 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
+CHUNK_SIZE = 8 * 1024 * 1024
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            old_host = urllib.parse.urlsplit(req.full_url).netloc.lower()
+            new_host = urllib.parse.urlsplit(newurl).netloc.lower()
+            if old_host != new_host:
+                for header in ("Authorization", "Proxy-Authorization", "X-GitHub-Api-Version"):
+                    redirected.remove_header(header)
+        return redirected
+
+
+def _opener():
+    return urllib.request.build_opener(_SafeRedirectHandler())
+
+
+def _api_json(url: str, token: str) -> dict:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "Dota2ty-ReadOnly-Audit",
+        },
+    )
+    with _opener().open(request, timeout=60) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("GitHub API response is not an object")
+    return payload
+
+
+def _download_artifact(repository: str, artifact_id: int, token: str, destination: Path) -> dict:
+    listing = _api_json(f"{API_ROOT}/repos/{repository}/actions/artifacts?per_page=100", token)
+    artifact = next(
+        (item for item in listing.get("artifacts", []) if int(item.get("id", -1)) == artifact_id),
+        None,
+    )
+    if artifact is None:
+        raise ValueError("Pinned Actions artifact was not found in the repository listing")
+    if artifact.get("expired") or artifact.get("name") not in {
+        "dota2-runtime-state", "dota2-historical-calibration"
+    }:
+        raise ValueError("Pinned Actions artifact is expired or has an unexpected name")
+    workflow_run = artifact.get("workflow_run") or {}
+    run_id = int(workflow_run.get("id") or 0)
+    if not run_id or workflow_run.get("head_branch") != "main":
+        raise ValueError("Artifact is not attached to the expected main-branch workflow")
+    run = _api_json(f"{API_ROOT}/repos/{repository}/actions/runs/{run_id}", token)
+    if (
+        run.get("head_branch") != "main"
+        or run.get("conclusion") != "success"
+        or run.get("head_sha") != workflow_run.get("head_sha")
+    ):
+        raise ValueError("Artifact source workflow is not a successful, matching main run")
+    size = int(artifact.get("size_in_bytes") or 0)
+    if size <= 0 or size > MAX_ARTIFACT_BYTES:
+        raise ValueError("Artifact size is outside the configured safety limit")
+
+    url = f"{API_ROOT}/repos/{repository}/actions/artifacts/{artifact_id}/zip"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "Dota2ty-ReadOnly-Audit",
+        },
+    )
+    digest = hashlib.sha256()
+    total = 0
+    with _opener().open(request, timeout=120) as response, destination.open("wb") as output:
+        while True:
+            chunk = response.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_ARTIFACT_BYTES:
+                raise ValueError("Downloaded artifact exceeds the configured safety limit")
+            digest.update(chunk)
+            output.write(chunk)
+        output.flush()
+        os.fsync(output.fileno())
+    if total != size:
+        raise ValueError("Downloaded artifact size differs from GitHub metadata")
+    return {
+        "artifact_id": artifact_id,
+        "name": artifact["name"],
+        "size_bytes": total,
+        "sha256": digest.hexdigest(),
+        "created_at": artifact.get("created_at"),
+        "workflow_run_id": run_id,
+        "workflow_head_sha": run.get("head_sha"),
+        "workflow_conclusion": run.get("conclusion"),
+    }
+
+
+def _safe_member_path(name: str) -> PurePosixPath:
+    if not isinstance(name, str) or not name or "\\" in name:
+        raise ValueError("Archive contains an invalid member path")
+    path = PurePosixPath(name)
+    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        raise ValueError("Archive contains an unsafe member path")
+    return path
+
+
+def _extract_zip_bytes(payload: bytes, destination: Path) -> dict:
+    destination.mkdir(parents=True, exist_ok=True)
+    total = 0
+    names: list[str] = []
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        bad_member = archive.testzip()
+        if bad_member is not None:
+            raise ValueError("ZIP CRC validation failed")
+        infos = archive.infolist()
+        names = [item.filename for item in infos if not item.is_dir()]
+        duplicates = [name for name, count in collections.Counter(names).items() if count > 1]
+        if duplicates:
+            raise ValueError("Archive contains duplicate member paths")
+        extracted = []
+        for info in infos:
+            if info.is_dir():
+                continue
+            relative = _safe_member_path(info.filename)
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise ValueError("Archive contains a symbolic link")
+            total += int(info.file_size)
+            if total > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("Archive exceeds the configured uncompressed size limit")
+            target = destination.joinpath(*relative.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            written = 0
+            with archive.open(info, "r") as source, target.open("xb") as output:
+                while True:
+                    chunk = source.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > info.file_size:
+                        raise ValueError("Archive member exceeds its declared size")
+                    output.write(chunk)
+            if written != info.file_size:
+                raise ValueError("Archive member size does not match its directory entry")
+            extracted.append({
+                "name": relative.as_posix(),
+                "size_bytes": written,
+                "sha256": _sha256_file(target),
+            })
+    return {
+        "member_count": len(extracted),
+        "uncompressed_bytes": total,
+        "members": extracted,
+    }
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while True:
+            chunk = stream.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _manifest_summary(root: Path) -> dict:
+    manifest = historical_integrity.build_manifest(root)
+    summary = manifest["inventory_summary"]
+    if summary["unreadable_count"] or summary["parse_failure_count"]:
+        raise ValueError("Read-only historical inventory reported unreadable or malformed files")
+    return manifest
+
+
+def _validate_calibration_payload(history: dict, model: dict, report: dict) -> dict:
+    matches = history.get("matches") if isinstance(history, dict) else None
+    if not isinstance(matches, list):
+        raise ValueError("Historical calibration archive has no matches array")
+    ids = []
+    missing_ids = 0
+    timestamps = []
+    for row in matches:
+        if not isinstance(row, dict) or row.get("match_id") in (None, ""):
+            missing_ids += 1
+        else:
+            ids.append(str(row["match_id"]))
+        value = row.get("start_time") if isinstance(row, dict) else None
+        if isinstance(value, (int, float)):
+            timestamps.append(float(value))
+    duplicate_count = len(ids) - len(set(ids))
+    dataset = report.get("dataset") or {}
+    samples = report.get("sample_counts") or {}
+    if history.get("history_complete") is not True or report.get("history_complete") is not True:
+        raise ValueError("Historical calibration report does not mark history complete")
+    if report.get("model_status") != "CALIBRATED":
+        raise ValueError("Historical calibration report does not mark the model calibrated")
+    if report.get("blockers") or report.get("failed_quality_gates"):
+        raise ValueError("Historical calibration report contains blockers or failed gates")
+    if missing_ids or duplicate_count:
+        raise ValueError("Historical map history has missing or duplicate match IDs")
+    if int(dataset.get("unique_map_count", -1)) != len(matches):
+        raise ValueError("Historical map count does not reconcile with the calibration report")
+    if int(dataset.get("conflicting_match_ids_dropped", -1)) != 0:
+        raise ValueError("Calibration report records conflicting match IDs")
+    if int(samples.get("total", -1)) != sum(
+        int(samples.get(key, -1)) for key in ("train", "calibration", "test")
+    ):
+        raise ValueError("Calibration split counts do not reconcile")
+    for key in ("train", "calibration", "test"):
+        if int(model.get(f"{key}_match_ids", -1)) != int(samples.get(key, -2)):
+            raise ValueError("Calibration model split counts do not match the report")
+    if model.get("feature_names") != report.get("features"):
+        raise ValueError("Calibration model features do not match the report")
+    checks = report.get("quality_check_results") or {}
+    if not checks or any(not isinstance(item, dict) or item.get("passed") is not True for item in checks.values()):
+        raise ValueError("One or more historical calibration quality checks did not pass")
+    return {
+        "history_record_count": len(matches),
+        "unique_match_id_count": len(set(ids)),
+        "missing_match_id_count": missing_ids,
+        "duplicate_match_id_count": duplicate_count,
+        "earliest_match_utc": (
+            dt.datetime.fromtimestamp(min(timestamps), dt.timezone.utc).isoformat()
+            if timestamps else None
+        ),
+        "latest_match_utc": (
+            dt.datetime.fromtimestamp(max(timestamps), dt.timezone.utc).isoformat()
+            if timestamps else None
+        ),
+        "history_complete": True,
+        "model_status": report["model_status"],
+        "sample_counts": {
+            key: int(samples[key]) for key in ("total", "train", "calibration", "test")
+        },
+        "quality_checks_passed": len(checks),
+        "failed_quality_gates": [],
+    }
+
+
+def _audit_calibration_artifact(artifact_path: Path, artifact_meta: dict, root: Path) -> dict:
+    extraction = _extract_zip_bytes(artifact_path.read_bytes(), root)
+    expected = {
+        "historical/top10_map_history.json.gz",
+        "calibration/model.json",
+        "calibration/report.json",
+    }
+    names = {item["name"] for item in extraction["members"]}
+    if names != expected:
+        raise ValueError("Historical calibration artifact members differ from the expected contract")
+    history = json.loads(gzip.decompress((root / "historical/top10_map_history.json.gz").read_bytes()))
+    model = json.loads((root / "calibration/model.json").read_text(encoding="utf-8"))
+    report = json.loads((root / "calibration/report.json").read_text(encoding="utf-8"))
+    if not all(isinstance(item, dict) for item in (history, model, report)):
+        raise ValueError("Historical calibration members must contain JSON objects")
+    semantic = _validate_calibration_payload(history, model, report)
+    manifest = _manifest_summary(root)
+    return {
+        "status": "PASS",
+        "artifact": artifact_meta,
+        "archive": {
+            "crc": "PASS",
+            "duplicate_members": 0,
+            "member_count": extraction["member_count"],
+            "uncompressed_bytes": extraction["uncompressed_bytes"],
+            "files": extraction["members"],
+        },
+        "inventory": manifest["inventory_summary"],
+        "semantic": semantic,
+        "calibration_report": {
+            "schema_version": report.get("schema_version"),
+            "trained_at_utc": report.get("trained_at_utc"),
+            "training_period": report.get("training_period"),
+            "metrics": {
+                key: {
+                    metric: value
+                    for metric, value in (report.get("metrics", {}).get(key) or {}).items()
+                    if metric in {"count", "brier_score", "log_loss", "ece_10_bins", "accuracy_at_50pct"}
+                }
+                for key in ("uncalibrated_holdout", "calibrated_holdout")
+            },
+        },
+    }
+
+
+def _json_members_validate(root: Path, member_names: set[str]) -> None:
+    for name in sorted(member_names):
+        if name.endswith(".json"):
+            payload = json.loads((root / name).read_text(encoding="utf-8"))
+            if not isinstance(payload, (dict, list)):
+                raise ValueError("Runtime JSON member has an unsupported root type")
+
+
+def _audit_runtime_artifact(
+    artifact_path: Path, artifact_meta: dict, root: Path, restore_root: Path
+) -> dict:
+    with zipfile.ZipFile(artifact_path) as outer:
+        bad_member = outer.testzip()
+        if bad_member is not None:
+            raise ValueError("Outer runtime artifact ZIP CRC validation failed")
+        names = [item.filename for item in outer.infolist() if not item.is_dir()]
+        if names != ["runtime-state.enc"]:
+            raise ValueError("Runtime artifact does not contain exactly runtime-state.enc")
+        encrypted = outer.read("runtime-state.enc")
+
+    if encrypted.startswith(github_runner.RUNTIME_STATE_MAGIC):
+        source_format = "AES_256_GCM_V2"
+    elif encrypted.startswith(b"gAAAA"):
+        source_format = "FERNET_LEGACY"
+    else:
+        raise ValueError("Runtime artifact has an unknown encryption envelope")
+
+    plaintext = github_runner._decrypt_runtime_state(encrypted)
+    if not plaintext:
+        raise ValueError("Decrypted runtime archive is empty")
+    extraction = _extract_zip_bytes(plaintext, root)
+    all_names = {item["name"] for item in extraction["members"]}
+    required = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    optional = {
+        github_runner.HISTORY_FILENAME,
+        github_runner.MODEL_FILENAME,
+        github_runner.REPORT_FILENAME,
+        github_runner.SERIES_PLAYER_HISTORY_FILENAME,
+        github_runner.SERIES_MODEL_FILENAME,
+        github_runner.SERIES_REPORT_FILENAME,
+    }
+    missing = required - all_names
+    if missing:
+        raise ValueError("Runtime archive is missing required members")
+
+    manifest_path = root / MANIFEST_MEMBER
+    manifest_bytes = manifest_path.read_bytes() if manifest_path.is_file() else None
+    member_names = all_names - ({MANIFEST_MEMBER} if manifest_bytes is not None else set())
+    unknown = member_names - (required | optional)
+    selected_names = member_names if manifest_bytes is not None else member_names & (required | optional)
+    restored_files = {name: (root / name).read_bytes() for name in sorted(selected_names)}
+
+    manifest_status = "LEGACY_UNVERIFIED"
+    if manifest_bytes is not None:
+        validate_checkpoint_manifest(
+            manifest_bytes,
+            restored_files,
+            required_members=required,
+            optional_members=optional,
+        )
+        if unknown:
+            raise ValueError("Manifest checkpoint contains unsupported runtime members")
+        manifest_status = "VERIFIED"
+
+    db_metrics = github_runner._validate_sqlite_database(
+        restored_files["dota2.sqlite3"], "read-only production artifact"
+    )
+    _json_members_validate(root, selected_names)
+    source_inventory = _manifest_summary(root)
+
+    # Re-encrypt the actual decrypted production payload using the V9 AES-GCM
+    # writer, then authenticate/decrypt it again. No key or plaintext is logged.
+    aesgcm_roundtrip = github_runner._encrypt_runtime_state(plaintext)
+    if not aesgcm_roundtrip.startswith(github_runner.RUNTIME_STATE_MAGIC):
+        raise ValueError("AES-GCM writer did not emit the v2 envelope")
+    aesgcm_plaintext = github_runner._decrypt_runtime_state(aesgcm_roundtrip)
+    if hashlib.sha256(aesgcm_plaintext).digest() != hashlib.sha256(plaintext).digest():
+        raise ValueError("AES-GCM round-trip changed the production payload")
+
+    restore_root.mkdir(parents=True, exist_ok=True)
+    destinations = {name: restore_root / name for name in restored_files}
+    journal = restore_root / ".production-readonly-audit.restore-journal.json"
+    selected_source_root = restore_root.parent / "selected-source"
+    selected_source_root.mkdir(parents=True, exist_ok=True)
+    for name, payload in restored_files.items():
+        target = selected_source_root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+    source_selected_manifest = _manifest_summary(selected_source_root)
+
+    def validate_installed_generation():
+        for name, expected_bytes in restored_files.items():
+            actual = destinations[name].read_bytes()
+            if hashlib.sha256(actual).digest() != hashlib.sha256(expected_bytes).digest():
+                raise ValueError("Isolated restore byte verification failed")
+        github_runner._validate_sqlite_database(
+            destinations["dota2.sqlite3"].read_bytes(), "isolated production-like restore"
+        )
+        _json_members_validate(restore_root, selected_names)
+        if manifest_bytes is not None:
+            validate_checkpoint_manifest(
+                manifest_bytes,
+                {name: destinations[name].read_bytes() for name in restored_files},
+                required_members=required,
+                optional_members=optional,
+            )
+        installed_manifest = _manifest_summary(restore_root)
+        if installed_manifest["data_fingerprint"] != source_selected_manifest["data_fingerprint"]:
+            raise ValueError("Isolated restore logical inventory fingerprint mismatch")
+
+    generation_id = restore_journal.atomic_restore_files(
+        restored_files,
+        destinations,
+        journal_path=journal,
+        post_install_validator=validate_installed_generation,
+    )
+    if journal.exists():
+        raise ValueError("Restore journal remained after successful isolated restore")
+    recovery_noop = restore_journal.recover_pending_restore(journal)
+    if recovery_noop != "NO_PENDING_RESTORE":
+        raise ValueError("Post-restore journal recovery was not an idempotent no-op")
+
+    return {
+        "status": "PASS",
+        "artifact": artifact_meta,
+        "source_encryption_format": source_format,
+        "legacy_fernet_decrypt": "PASS" if source_format == "FERNET_LEGACY" else "NOT_APPLICABLE",
+        "actual_aesgcm_artifact_found": source_format == "AES_256_GCM_V2",
+        "aesgcm_rewrap_roundtrip_of_actual_payload": "PASS",
+        "decrypted_archive": {
+            "crc": "PASS",
+            "member_count": extraction["member_count"],
+            "uncompressed_bytes": extraction["uncompressed_bytes"],
+            "checkpoint_manifest": manifest_status,
+            "required_members": sorted(required),
+            "optional_members_present": sorted(member_names & optional),
+            "unknown_legacy_members_ignored_by_current_restore_contract": sorted(unknown) if manifest_bytes is None else [],
+            "files": source_inventory["files"],
+            "inventory": source_inventory["inventory_summary"],
+        },
+        "sqlite": {
+            "integrity": db_metrics["integrity"],
+            "foreign_key_violations": db_metrics["foreign_key_violations"],
+            "table_counts": db_metrics["table_counts"],
+        },
+        "isolated_restore": {
+            "status": "PASS",
+            "generation_id": generation_id,
+            "restored_file_count": len(restored_files),
+            "byte_and_logical_fingerprint": "PASS",
+            "post_install_sqlite_validation": "PASS",
+            "journal_cleanup": "PASS",
+            "repeated_recovery": recovery_noop,
+        },
+    }
+
+
+def run_audit(repository: str, runtime_artifact_id: int, calibration_artifact_id: int) -> dict:
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("GITHUB_TOKEN is required")
+    if not os.getenv("DOTA2_STATE_KEY", "").strip():
+        raise RuntimeError("DOTA2_STATE_KEY is not configured")
+
+    with tempfile.TemporaryDirectory(prefix="dota2ty-readonly-production-audit-") as temporary:
+        root = Path(temporary)
+        runtime_zip = root / "runtime-artifact.zip"
+        calibration_zip = root / "calibration-artifact.zip"
+
+        runtime_meta = _download_artifact(repository, runtime_artifact_id, token, runtime_zip)
+        calibration_meta = _download_artifact(repository, calibration_artifact_id, token, calibration_zip)
+
+        calibration_result = _audit_calibration_artifact(
+            calibration_zip, calibration_meta, root / "calibration"
+        )
+        runtime_result = _audit_runtime_artifact(
+            runtime_zip,
+            runtime_meta,
+            root / "runtime-source",
+            root / "isolated-restore",
+        )
+        return {
+            "status": "PASS",
+            "audit_mode": "READ_ONLY_PRODUCTION_ARTIFACTS_PLUS_ISOLATED_RESTORE",
+            "repository": repository,
+            "audited_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "production_paths_modified": False,
+            "actions_artifacts_modified_or_deleted": False,
+            "decrypted_payload_or_secret_emitted": False,
+            "runtime": runtime_result,
+            "historical_calibration": calibration_result,
+        }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository", default=os.getenv("GITHUB_REPOSITORY", ""))
+    parser.add_argument("--runtime-artifact-id", type=int, required=True)
+    parser.add_argument("--calibration-artifact-id", type=int, required=True)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    try:
+        report = run_audit(args.repository, args.runtime_artifact_id, args.calibration_artifact_id)
+        output = Path(args.output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, sort_keys=True, indent=2))
+        return 0
+    except Exception as exc:
+        # Never emit exception messages from crypto, archive, or API operations.
+        failure = {"status": "FAILED", "error_type": type(exc).__name__}
+        print(json.dumps(failure, sort_keys=True))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
