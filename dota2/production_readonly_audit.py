@@ -508,18 +508,18 @@ def run_audit(repository: str, runtime_artifact_id: int, calibration_artifact_id
         runtime_zip = root / "runtime-artifact.zip"
         calibration_zip = root / "calibration-artifact.zip"
 
-        runtime_meta = _download_artifact(repository, runtime_artifact_id, token, runtime_zip)
-        calibration_meta = _download_artifact(repository, calibration_artifact_id, token, calibration_zip)
+        runtime_meta = _stage("runtime_artifact_metadata_and_download", lambda: _download_artifact(repository, runtime_artifact_id, token, runtime_zip))
+        calibration_meta = _stage("calibration_artifact_metadata_and_download", lambda: _download_artifact(repository, calibration_artifact_id, token, calibration_zip))
 
-        calibration_result = _audit_calibration_artifact(
+        calibration_result = _stage("calibration_artifact_semantic_audit", lambda: _audit_calibration_artifact(
             calibration_zip, calibration_meta, root / "calibration"
-        )
-        runtime_result = _audit_runtime_artifact(
+        ))
+        runtime_result = _stage("runtime_artifact_decrypt_inventory_and_restore", lambda: _audit_runtime_artifact(
             runtime_zip,
             runtime_meta,
             root / "runtime-source",
             root / "isolated-restore",
-        )
+        ))
         return {
             "status": "PASS",
             "audit_mode": "READ_ONLY_PRODUCTION_ARTIFACTS_PLUS_ISOLATED_RESTORE",
