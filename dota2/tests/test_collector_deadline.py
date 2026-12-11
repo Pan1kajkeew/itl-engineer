@@ -148,3 +148,5 @@ class CollectorDeadlineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# Exact-head CI trigger: all deadline tests above are part of the V9 acceptance suite.
