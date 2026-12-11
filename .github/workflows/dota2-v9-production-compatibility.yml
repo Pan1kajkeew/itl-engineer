@@ -35,9 +35,9 @@ jobs:
 
       - name: Decrypt real historical backups and restore into isolated temporary directories
         env:
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          GITHUB_TOKEN: \${{ github.token }}
-          DOTA2_STATE_KEY: \${{ secrets.DOTA2_STATE_KEY }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
           DOTA2_RUNTIME_ARTIFACT_IDS: "16575030192,16574553219,16574491069"
           DOTA2_CALIBRATION_ARTIFACT_ID: "16338389715"
         run: python -m dota2.tools.production_artifact_compatibility
