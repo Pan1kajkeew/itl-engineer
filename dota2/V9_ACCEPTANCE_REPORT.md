@@ -11,9 +11,9 @@ V9 is not Production Ready and has not been production-verified.
 | Workstream | Current status | Evidence / limitation |
 |---|---|---|
 | Live GitHub baseline | Implemented | `V9_INITIAL_AUDIT.md`; exact refs and PR states recorded |
-| Collector-wide monotonic deadline | Implemented; CI pending latest HEAD | `collector_deadline.py`, HTTP/provider propagation, deterministic tests |
-| Isolated recovery E2E | Implemented; CI pending latest HEAD | Synthetic temporary SQLite/JSON/GZIP/CSV + Manifest v2 + AES-GCM + restore |
-| Crash injection | Expanded; CI pending latest HEAD | `RESTORE_FAULT_INJECTION_MATRIX.md` and named tests |
+| Collector-wide monotonic deadline | Implemented; exact-head CI PASS | `collector_deadline.py`; run `48756625957` at `a14a95b68443e0cfd587657e25d4ef0a947bc161` |
+| Isolated recovery E2E | Implemented; exact-head CI PASS | Synthetic temporary SQLite/JSON/GZIP/CSV + Manifest v2 + AES-GCM + restore; run `48756625957` |
+| Crash injection | Expanded; exact-head CI PASS | `RESTORE_FAULT_INJECTION_MATRIX.md`; run `48756625957` |
 | Fernet legacy real-fixture compatibility | PARTIAL / NOT VERIFIED | Synthetic/unit fixtures are not real historical artifacts |
 | AES-GCM real historical fixture compatibility | PARTIAL / NOT VERIFIED | Production AES-GCM code path tested with generated key; no real historical artifact supplied |
 | Parquet with PyArrow installed | NOT VERIFIED | Must be tested in an environment with PyArrow |
@@ -21,7 +21,7 @@ V9 is not Production Ready and has not been production-verified.
 | Historical production inventory | NOT VERIFIED in V9 | Existing V8 inventory retained; no production data accessed |
 | Restore safety | PARTIAL | Journal mechanics tested in temporary directories; no production restore |
 | Observability | Implemented for deadline events; other metrics partial | No secrets or URLs in new deadline diagnostics |
-| Full CI exact final HEAD | PENDING | Do not use prior SHA run as final evidence |
+| Full CI exact final HEAD | PASS | Run `48756625957`, SHA `a14a95b68443e0cfd587657e25d4ef0a947bc161`; 403 tests, compile, dashboard validation, and container build passed |
 | Production acceptance | NOT PERFORMED | Explicitly out of scope |
 
 ## Git safety
@@ -43,16 +43,17 @@ V9 is not Production Ready and has not been production-verified.
 6. Reconcile V9 PR base dependency after PR #110 is accepted; do not merge automatically.
 
 
-## Latest completed CI evidence
+## Latest exact-head CI evidence
 
 - Workflow: Dota 2 Intelligence CI
-- Run ID: `48755637938`
-- Tested source SHA: `4df4400495e256b37239a7856a67ecf3abf08de4`
+- Run ID: `48756625957`
+- Tested source SHA: `a14a95b68443e0cfd587657e25d4ef0a947bc161`
 - Python unit/integration suite: **403 passed**
 - Python compileall: PASS
 - Dashboard JavaScript syntax/contract check: PASS
 - Docker/container build: PASS
+- CI job execution limits: 20 minutes for each job
 - Result: SUCCESS
-- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48755637938
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48756625957
 
-This is the completed CI evidence for the implementation at the tested SHA. The overall V9 status remains PARTIAL because real historical encrypted fixtures, PyArrow-installed Parquet verification, and production acceptance are still not established.
+The exact V9 HEAD passed CI. The overall V9 status remains PARTIAL because real historical encrypted fixtures, PyArrow-installed Parquet verification, and production acceptance are still not established.
