@@ -135,8 +135,9 @@ def _download_artifact(repository: str, artifact_id: int, token: str, destinatio
 def _safe_member_path(name: str) -> PurePosixPath:
     if not isinstance(name, str) or not name or "\\" in name:
         raise ValueError("Archive contains an invalid member path")
+    raw_parts = name.split("/")
     path = PurePosixPath(name)
-    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+    if name.startswith("/") or any(part in {"", ".", ".."} for part in raw_parts):
         raise ValueError("Archive contains an unsafe member path")
     return path
 
