@@ -52,7 +52,8 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
             self.assertEqual(latest.read_bytes(), b"old-latest-generation")
             self.assertFalse(journal.exists())
-            self.assertFalse(Path(str(database) + "-wal").exists() is False and False)
+            self.assertEqual(Path(str(database) + "-wal").read_bytes(), b"old-wal")
+            self.assertEqual(Path(str(database) + "-shm").read_bytes(), b"old-shm")
 
     def test_successful_restore_commits_one_generation_and_removes_sidecars(self):
         with tempfile.TemporaryDirectory() as folder:
