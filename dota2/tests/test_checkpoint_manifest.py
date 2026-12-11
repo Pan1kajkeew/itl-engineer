@@ -15,10 +15,10 @@ class CheckpointManifestTests(unittest.TestCase):
         self.required = {"dota2.sqlite3", "fixtures.json", "latest.json"}
         self.optional = {"historical/map.json.gz"}
         self.members = {
-            "dota2.sqlite3": b"SQLite format 3\\x00database",
+            "dota2.sqlite3": b"SQLite format 3\x00database",
             "fixtures.json": b'{"fixtures":[]}',
             "latest.json": b'{"snapshot_id":"s1"}',
-            "historical/map.json.gz": b"\\x1f\\x8bcompressed",
+            "historical/map.json.gz": b"\x1f\x8bcompressed",
         }
 
     def test_round_trip_manifest_and_generation(self):
