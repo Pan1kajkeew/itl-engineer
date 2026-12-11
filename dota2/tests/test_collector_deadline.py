@@ -11,6 +11,7 @@ from dota2.collector_deadline import (
 )
 from dota2.providers.http import get_json
 from dota2.providers.pandascore import fetch_upcoming_matches
+from dota2.scheduler_remote import _fetch_workflow_runs
 
 
 def _response(payload=b"[]"):
@@ -120,6 +121,18 @@ class CollectorDeadlineTests(unittest.TestCase):
             result = fetch_upcoming_matches()
         self.assertEqual(result["status"], "OK")
         self.assertEqual(request.call_args.kwargs["timeout"], 2.5)
+
+    def test_scheduler_health_http_timeout_is_capped_by_collector_deadline(self):
+        clock = [100.0]
+        self._activate(clock, 1.75)
+        response = MagicMock()
+        response.read.return_value = b'{"workflow_runs":[]}'
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        opener = MagicMock(return_value=response)
+        rows = _fetch_workflow_runs("owner/repo", "123", {}, opener)
+        self.assertEqual(rows, [])
+        self.assertEqual(opener.call_args.kwargs["timeout"], 1.75)
 
     def test_cancellation_does_not_schedule_retry(self):
         clock = [100.0]
