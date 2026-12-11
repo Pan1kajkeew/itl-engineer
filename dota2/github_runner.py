@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import tempfile
 import time
 import uuid
 import urllib.error
@@ -177,63 +178,71 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
 
 
 def _validate_sqlite_database(payload: bytes, context: str) -> dict:
-    """Validate SQLite integrity and collect a non-sensitive table inventory."""
+    """Validate SQLite bytes via a temporary file so checkpointed WAL databases work."""
     import sqlite3
 
     if not payload:
         raise RuntimeError(f"{context}: SQLite database is empty")
-    db = sqlite3.connect(":memory:")
+    db = None
     try:
-        db.deserialize(payload)
-        result = db.execute("PRAGMA integrity_check").fetchone()
-        integrity = result[0] if result else "no_result"
-        if integrity != "ok":
-            raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
+        # sqlite3.Connection.deserialize() cannot reliably open a database
+        # whose header records journal_mode=WAL. A temporary file lets SQLite
+        # apply its normal WAL-aware open semantics. The source payload remains
+        # immutable; the temporary directory is removed on every exit path.
+        with tempfile.TemporaryDirectory(prefix="dota2ty-sqlite-validate-") as folder:
+            db_path = Path(folder) / "validation.sqlite3"
+            db_path.write_bytes(payload)
+            db = sqlite3.connect(db_path)
+            result = db.execute("PRAGMA integrity_check").fetchone()
+            integrity = result[0] if result else "no_result"
+            if integrity != "ok":
+                raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
 
-        table_names = [
-            str(row[0])
-            for row in db.execute(
-                "SELECT name FROM sqlite_master "
-                "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-            ).fetchall()
-        ]
-        table_counts = {}
-        for table_name in table_names:
-            safe_name = table_name.replace('"', '""')
-            table_counts[table_name] = int(
-                db.execute(f'SELECT COUNT(*) FROM "{safe_name}"').fetchone()[0]
-            )
+            table_names = [
+                str(row[0])
+                for row in db.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                ).fetchall()
+            ]
+            table_counts = {}
+            for table_name in table_names:
+                safe_name = table_name.replace('"', '""')
+                table_counts[table_name] = int(
+                    db.execute(f'SELECT COUNT(*) FROM "{safe_name}"').fetchone()[0]
+                )
 
-        state_keys = set()
-        if "state" in table_counts:
-            state_keys = {
-                str(row[0]) for row in db.execute("SELECT key FROM state").fetchall()
+            state_keys = set()
+            if "state" in table_counts:
+                state_keys = {
+                    str(row[0]) for row in db.execute("SELECT key FROM state").fetchall()
+                }
+            foreign_key_violations = db.execute("PRAGMA foreign_key_check").fetchall()
+            if foreign_key_violations:
+                raise RuntimeError(
+                    f"{context}: SQLite foreign_key_check failed: "
+                    f"{len(foreign_key_violations)} violation(s)"
+                )
+            return {
+                "integrity": integrity,
+                "foreign_key_violations": len(foreign_key_violations),
+                "state_rows": table_counts.get("state", 0),
+                "sent_event_rows": table_counts.get("sent_events", 0),
+                "table_counts": table_counts,
+                "state_key_count": len(state_keys),
+                "state_key_presence": {
+                    "telegram_update_offset": "telegram_update_offset" in state_keys,
+                    "scheduler_last_success": any(
+                        "last_successful" in key and "schedule" in key
+                        for key in state_keys
+                    ),
+                },
             }
-        foreign_key_violations = db.execute("PRAGMA foreign_key_check").fetchall()
-        if foreign_key_violations:
-            raise RuntimeError(
-                f"{context}: SQLite foreign_key_check failed: "
-                f"{len(foreign_key_violations)} violation(s)"
-            )
-        return {
-            "integrity": integrity,
-            "foreign_key_violations": len(foreign_key_violations),
-            "state_rows": table_counts.get("state", 0),
-            "sent_event_rows": table_counts.get("sent_events", 0),
-            "table_counts": table_counts,
-            "state_key_count": len(state_keys),
-            "state_key_presence": {
-                "telegram_update_offset": "telegram_update_offset" in state_keys,
-                "scheduler_last_success": any(
-                    "last_successful" in key and "schedule" in key
-                    for key in state_keys
-                ),
-            },
-        }
     except sqlite3.DatabaseError as exc:
         raise RuntimeError(f"{context}: invalid SQLite database ({type(exc).__name__})") from exc
     finally:
-        db.close()
+        if db is not None:
+            db.close()
 
 def _latest_snapshot_metrics(path: Path | None = None) -> dict:
     """Summarize snapshot-level counts without logging player or user payloads."""
