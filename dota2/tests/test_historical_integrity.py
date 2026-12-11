@@ -6,6 +6,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from dota2 import historical_integrity as integrity
@@ -44,6 +45,53 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         second = integrity.build_manifest(self.root, created_at_utc="2026-12-10T00:00:00+00:00")
         self.assertEqual(first, second)
         self.assertEqual([x["relative_path"] for x in first["files"]], ["a.json", "z.json"])
+
+    def test_manifest_v2_fingerprints_and_generation_id(self):
+        (self.root / "sample.json").write_text('{"value":1}', encoding="utf-8")
+        manifest = integrity.build_manifest(self.root, created_at_utc="2026-12-11T00:00:00+00:00", generation_id="generation-1")
+        self.assertEqual(manifest["manifest_format_version"], 2)
+        self.assertEqual(manifest["generation_id"], "generation-1")
+        self.assertEqual(len(manifest["data_fingerprint"]), 64)
+        self.assertEqual(len(manifest["manifest_fingerprint"]), 64)
+        path = Path(self.temp.name) / "manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(integrity._load_manifest(path)["generation_id"], "generation-1")
+
+    def test_manifest_v2_rejects_tampered_fingerprint(self):
+        (self.root / "sample.json").write_text('{"value":1}', encoding="utf-8")
+        manifest = integrity.build_manifest(self.root)
+        manifest["files"][0]["sha256"] = "0" * 64
+        path = Path(self.temp.name) / "manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "fingerprint"):
+            integrity._load_manifest(path)
+
+    def test_manifest_loader_rejects_duplicate_paths(self):
+        path = Path(self.temp.name) / "manifest.json"
+        path.write_text(json.dumps({
+            "manifest_format_version": 1,
+            "files": [{"relative_path": "same"}, {"relative_path": "same"}],
+        }), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            integrity._load_manifest(path)
+
+    def test_csv_structural_validation_and_record_count(self):
+        (self.root / "sample.csv").write_text("id,name\\n1,alpha\\n2,beta\\n", encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["parsing_status"], "passed")
+        self.assertEqual(entry["record_count"], 2)
+        self.assertEqual(entry["header_columns"], 2)
+
+    def test_invalid_csv_structure_is_reported(self):
+        (self.root / "sample.csv").write_text("id,name\\n1,alpha\\n2\\n", encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["parsing_status"], "failed")
+
+    def test_parquet_without_optional_dependency_is_not_verified(self):
+        (self.root / "sample.parquet").write_bytes(b"PAR1not-a-real-parquet-file")
+        with patch.dict("sys.modules", {"pyarrow": None, "pyarrow.parquet": None}):
+            entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["parsing_status"], "not_verified")
 
     def test_correct_sha256_and_file_size(self):
         payload = b'{"ok":true}'
