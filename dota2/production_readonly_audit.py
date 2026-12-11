@@ -396,9 +396,9 @@ def _audit_isolated_schema_migration(database_path: Path, source_table_counts: d
 
     checkpoint = _stage("isolated_wal_checkpoint_truncate", lambda: checkpoint_sqlite(database_path, mode="TRUNCATE"))
     try:
-        post_checkpoint = _stage("isolated_post_checkpoint_integrity", lambda: github_runner._validate_sqlite_database(
+        post_checkpoint = github_runner._validate_sqlite_database(
             database_path.read_bytes(), "post-migration isolated checkpoint"
-        ))
+        )
     except RuntimeError as exc:
         message = str(exc).lower()
         if "integrity_check failed" in message:
