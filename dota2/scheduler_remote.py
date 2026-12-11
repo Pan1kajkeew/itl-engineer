@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+from .collector_deadline import current_deadline
+
 from .quality import parse_time
 from .scheduler_health import evaluate_scheduler_health
 from .store import Store
@@ -193,7 +195,14 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
         request = urllib.request.Request(
             f"{base_url}?{query}", headers=headers, method="GET"
         )
-        response_context = opener(request, timeout=timeout)
+        deadline = current_deadline()
+        if deadline is not None:
+            if deadline.remaining <= 0:
+                raise TimeoutError("Collector execution deadline exhausted")
+            request_timeout = min(timeout, deadline.remaining)
+        else:
+            request_timeout = timeout
+        response_context = opener(request, timeout=request_timeout)
         with response_context as response:
             payload = json.loads(response.read().decode("utf-8"))
         if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):

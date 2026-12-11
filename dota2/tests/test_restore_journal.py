@@ -279,5 +279,182 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertTrue(journal.exists())
 
 
+    def test_crash_after_prepared_state_discards_uncommitted_staging(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_write = restore_journal._write_journal
+            def crash(path, document):
+                real_write(path, document)
+                if document["state"] == "PREPARED":
+                    raise SystemExit("crash after PREPARED")
+            with patch.object(restore_journal, "_write_journal", side_effect=crash):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertEqual(restore_journal._read_journal(journal)["state"], "PREPARED")
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "DISCARDED_UNCOMMITTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_after_committing_record_before_first_replace_rolls_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_write = restore_journal._write_journal
+            def crash(path, document):
+                real_write(path, document)
+                if document["state"] == "COMMITTING":
+                    raise SystemExit("crash after COMMITTING")
+            with patch.object(restore_journal, "_write_journal", side_effect=crash):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_after_staging_file_keeps_live_generation_unchanged(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_write = restore_journal._write_journal
+            def crash(path, document):
+                real_write(path, document)
+                if any(entry["status"] == "STAGED" for entry in document["entries"]):
+                    raise SystemExit("crash after stage")
+            with patch.object(restore_journal, "_write_journal", side_effect=crash):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "DISCARDED_UNCOMMITTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+
+    def test_crash_after_durable_backup_copy_discards_staging_and_preserves_originals(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_copy = restore_journal._durable_copy
+            def crash(source, destination):
+                real_copy(source, destination)
+                raise SystemExit("crash after durable backup")
+            with patch.object(restore_journal, "_durable_copy", side_effect=crash):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "DISCARDED_UNCOMMITTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_after_multiple_runtime_replacements_rolls_back_whole_generation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_replace = restore_journal.os.replace
+            def crash(source, target):
+                result = real_replace(source, target)
+                if Path(target) == latest:
+                    raise SystemExit("crash after multiple replacements")
+                return result
+            with patch.object(restore_journal.os, "replace", side_effect=crash):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_during_post_install_validation_rolls_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            def crash_validation():
+                raise SystemExit("crash during semantic validation")
+            with self.assertRaises(SystemExit):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=journal,
+                    post_install_validator=crash_validation,
+                )
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_before_committed_journal_write_rolls_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_write = restore_journal._write_journal
+            def crash(path, document):
+                if document["state"] == "COMMITTED":
+                    raise SystemExit("crash before durable COMMITTED")
+                real_write(path, document)
+            with patch.object(restore_journal, "_write_journal", side_effect=crash):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertEqual(restore_journal._read_journal(journal)["state"], "COMMITTING")
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_recovery_is_idempotent_when_process_crashes_mid_rollback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_replace = restore_journal.os.replace
+            def crash_during_rollback(source, target):
+                result = real_replace(source, target)
+                if str(source).endswith(".backup") and Path(target) == fixtures:
+                    raise SystemExit("crash during rollback")
+                return result
+            with patch.object(restore_journal.os, "replace", side_effect=crash_during_rollback):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(
+                        payloads, destinations, journal_path=journal,
+                        post_install_validator=lambda: (_ for _ in ()).throw(RuntimeError("reject")),
+                    )
+            self.assertTrue(journal.exists())
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+            self.assertFalse(journal.exists())
+
+
+    def test_crash_before_preparing_journal_leaves_no_transaction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            with patch.object(restore_journal, "_write_journal", side_effect=SystemExit("before PREPARING")):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertFalse(journal.exists())
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "NO_PENDING_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_after_rollback_before_cleanup_is_idempotently_finalized(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_cleanup = restore_journal._cleanup_entries
+            def crash_cleanup(entries):
+                raise SystemExit("crash after rollback before cleanup")
+            with patch.object(restore_journal, "_cleanup_entries", side_effect=crash_cleanup):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(
+                        payloads, destinations, journal_path=journal,
+                        post_install_validator=lambda: (_ for _ in ()).throw(RuntimeError("reject")),
+                    )
+            self.assertTrue(journal.exists())
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+            with patch.object(restore_journal, "_cleanup_entries", side_effect=real_cleanup):
+                self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertFalse(journal.exists())
+
 if __name__ == "__main__":
     unittest.main()

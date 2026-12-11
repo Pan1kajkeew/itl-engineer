@@ -43,3 +43,8 @@ Old Fernet and AES-GCM checkpoints without this manifest continue through the le
 - The caller must stop or quiesce all external SQLite connections before replacing the canonical database. File-level journal recovery cannot make active external connections atomic.
 - This code path has CI coverage but has not been run against production artifacts or production data.
 - The current HTTP retry cap is per request, not yet a collector-wide remaining execution-time budget.
+
+
+## V9 end-to-end evidence
+
+`tests/test_recovery_e2e.py` exercises Manifest v2 creation and validation against a temporary SQLite database, JSON, GZIP/JSON, and CSV members; then packages, encrypts, decrypts, simulates target-state loss, restores through the durable journal, and verifies the installed generation before COMMITTED. All fixtures and encryption keys are generated for the test. This is synthetic E2E evidence, not proof of historical artifact compatibility. The test does not include Parquet; Parquet dependency-mode verification remains separate.

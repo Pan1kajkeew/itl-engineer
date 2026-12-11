@@ -15,6 +15,7 @@ from .historical_calibration import (
 )
 from .quality import parse_time
 from .roster_quality import build_roster_quality_report
+from .collector_deadline import current_deadline, emit_collector_event
 
 
 HISTORY_FILENAME = "historical/player_series_observations.json.gz"
@@ -1324,6 +1325,10 @@ def update_series_model(
         request_interval = 1.1
 
     for queued in queue[:budget]:
+        deadline = current_deadline()
+        if deadline is not None and deadline.exhausted:
+            emit_collector_event("deadline_exhausted", provider="series_detail_queue", completed=fetched)
+            break
         series_row = queued["series_row"]
         map_row = queued["map_row"]
         match_id = str(map_row.get("match_id") or "")
@@ -1331,7 +1336,15 @@ def update_series_model(
             elapsed = (datetime.now(timezone.utc) - last_request_at).total_seconds()
             delay = request_interval - elapsed
             if delay > 0:
-                time.sleep(delay)
+                deadline = current_deadline()
+                if deadline is not None:
+                    delay = min(delay, deadline.remaining)
+                if delay > 0:
+                    time.sleep(delay)
+                deadline = current_deadline()
+                if deadline is not None and deadline.exhausted:
+                    emit_collector_event("deadline_exhausted", provider="series_detail_queue", completed=fetched)
+                    break
         try:
             response = fetcher(match_id)
         except Exception as exc:

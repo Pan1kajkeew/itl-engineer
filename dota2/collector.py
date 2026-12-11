@@ -27,6 +27,10 @@ from .historical_calibration import update_from_recent_pro_matches
 from .series_model import update_series_model_from_history, opendota_series_detail_excluded_ids
 from .map_forecast import build_confirmed_live_map_baselines
 from .source_freshness import enrich_source_health
+from .collector_deadline import (
+    CollectorDeadline, emit_collector_event, reset_current_deadline,
+    set_current_deadline,
+)
 
 
 def _build_runtime_scheduler_health(store, captured_at, environ=None):
@@ -236,6 +240,32 @@ class SnapshotCollector:
         self.store = Store()
 
     def build(self):
+        """Run one snapshot under a single monotonic execution deadline."""
+        deadline = CollectorDeadline.create()
+        token = set_current_deadline(deadline)
+        emit_collector_event(
+            "deadline_created",
+            budget_seconds=round(deadline.remaining, 3),
+        )
+        outcome = "completed"
+        try:
+            result = self._build_with_deadline()
+            if deadline.exhausted:
+                outcome = "completed_after_deadline"
+            return result
+        except BaseException:
+            outcome = "cancelled_or_failed"
+            raise
+        finally:
+            emit_collector_event(
+                "collector_completed",
+                outcome=outcome,
+                duration_seconds=round(deadline.elapsed, 3),
+                deadline_remaining_seconds=round(deadline.remaining, 3),
+            )
+            reset_current_deadline(token)
+
+    def _build_with_deadline(self):
         # Refresh the OpenDota Top 150 directory before resolving match identities.
         # The cached directory avoids calling /teams on every five-minute snapshot.
         team_universe = refresh_top_teams(self.store)
@@ -598,6 +628,16 @@ class SnapshotCollector:
                 "fixture_map_links_are_candidates_only": True,
             },
         }
+
+        from .collector_deadline import current_deadline
+        active_deadline = current_deadline()
+        if active_deadline is not None:
+            snapshot["collector_execution"] = {
+                "deadline_status": "EXHAUSTED" if active_deadline.exhausted else "WITHIN_BUDGET",
+                "duration_seconds": round(active_deadline.elapsed, 3),
+                "remaining_seconds": round(active_deadline.remaining, 3),
+                "deadline_budget_seconds": round(active_deadline.deadline_at - active_deadline.started_at, 3),
+            }
 
         # Store a normalized per-source freshness contract in each snapshot.
         # API and Telegram recalculate the same contract at request time.

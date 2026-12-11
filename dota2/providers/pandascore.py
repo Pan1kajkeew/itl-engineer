@@ -6,6 +6,8 @@ import urllib.request
 import json
 from datetime import datetime, timezone
 
+from ..collector_deadline import current_deadline, emit_collector_event
+
 
 BASE = "https://api.pandascore.co/dota2/matches"
 
@@ -20,7 +22,11 @@ def _fetch_page(path: str, page: int, per_page: int, token: str):
         f"{BASE}/{path}?{query}",
         headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
+    deadline = current_deadline()
+    if deadline is not None and deadline.remaining <= 0:
+        raise TimeoutError("Collector execution deadline exhausted")
+    timeout = min(25.0, deadline.remaining) if deadline is not None else 25
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         payload = json.loads(response.read().decode("utf-8"))
         return payload, response.status, response.headers.get("X-Rate-Limit-Remaining")
 
@@ -46,6 +52,15 @@ def _fetch(path: str, per_page: int = 100, max_pages: int | None = None) -> dict
     remaining = None
     try:
         for page in range(1, max(1, int(max_pages)) + 1):
+            deadline = current_deadline()
+            if deadline is not None and deadline.remaining <= 0:
+                emit_collector_event("deadline_exhausted", provider="pandascore", page=page)
+                return {
+                    "source": "PandaScore", "status": "DEADLINE_EXHAUSTED",
+                    "matches": matches,
+                    "meta": {"fetched_at_utc": fetched, "pages_fetched": len(statuses),
+                             "error_category": "COLLECTOR_DEADLINE_EXHAUSTED"},
+                }
             payload, http_status, remaining = _fetch_page(path, page, per_page, token)
             if not isinstance(payload, list):
                 raise ValueError("Unexpected PandaScore response shape")
@@ -66,6 +81,14 @@ def _fetch(path: str, per_page: int = 100, max_pages: int | None = None) -> dict
             },
         }
     except Exception as exc:
+        deadline = current_deadline()
+        if deadline is not None and deadline.exhausted:
+            return {
+                "source": "PandaScore", "status": "DEADLINE_EXHAUSTED",
+                "matches": matches,
+                "meta": {"fetched_at_utc": fetched, "pages_fetched": len(statuses),
+                         "error_category": "COLLECTOR_DEADLINE_EXHAUSTED"},
+            }
         return {
             "source": "PandaScore",
             "status": "ERROR",

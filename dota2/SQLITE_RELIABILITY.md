@@ -169,3 +169,10 @@ not prove physical power-loss durability on the production filesystem, absence
 of external SQLite connections, a production AES-GCM restore, production
 concurrency profile, or multi-cycle equality of live historical row counts.
 Those require post-merge runtime evidence and must be reported separately.
+
+
+## V9 recovery verification scope
+
+V9 adds an isolated end-to-end restore test using a real temporary SQLite database, with `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, exact member-byte checks, and Manifest v2 validation before the restore journal can become COMMITTED. The test uses synthetic generated fixtures; it is not evidence that any particular real historical production backup is compatible.
+
+The restore journal remains crash-recoverable across multi-file installation and rollback. Callers must stop/quiesce every external SQLite connection before replacing the canonical database. The journal cannot guarantee atomicity against uncontrolled external connections or application processes that continue writing during restore. Production restore remains unverified.

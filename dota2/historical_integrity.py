@@ -500,20 +500,43 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
         elif file_type == "parquet":
             try:
                 import pyarrow.parquet as parquet
-                metadata = parquet.ParquetFile(io.BytesIO(raw)).metadata
-                entry["record_count"] = int(metadata.num_rows)
+                parquet_file = parquet.ParquetFile(io.BytesIO(raw))
+                metadata = parquet_file.metadata
+                decoded_rows = 0
+                for batch in parquet_file.iter_batches(batch_size=65536):
+                    decoded_rows += int(batch.num_rows)
+                metadata_rows = int(metadata.num_rows)
+                if decoded_rows != metadata_rows:
+                    raise ValueError(
+                        f"Parquet decoded row count {decoded_rows} does not match metadata {metadata_rows}"
+                    )
+                entry["record_count"] = decoded_rows
                 entry["row_group_count"] = int(metadata.num_row_groups)
-                entry["schema_fingerprint"] = _canonical_hash(
-                    str(parquet.ParquetFile(io.BytesIO(raw)).schema)
-                )
+                entry["schema_fingerprint"] = _canonical_hash(str(parquet_file.schema))
+                entry["row_validation"] = {
+                    "status": "passed",
+                    "decoded_rows": decoded_rows,
+                    "metadata_rows": metadata_rows,
+                }
+                entry["verification_level"] = "FULL_VALIDATION"
                 entry["parsing_status"] = "passed"
             except ImportError:
                 entry["readability_status"] = "not_verified"
                 entry["parsing_status"] = "not_verified"
                 entry["verification_reason"] = "pyarrow_not_installed"
+                entry["verification_level"] = "HASH_ONLY"
+                entry["row_validation"] = {
+                    "status": "not_verified",
+                    "reason": "pyarrow_not_installed",
+                }
             except Exception as exc:
                 entry["readability_status"] = "failed"
                 entry["parsing_status"] = "failed"
+                entry["verification_level"] = "FAILED"
+                entry["row_validation"] = {
+                    "status": "failed",
+                    "error_type": type(exc).__name__,
+                }
                 entry["error_type"] = type(exc).__name__
         files.append(entry)
 

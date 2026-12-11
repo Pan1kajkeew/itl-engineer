@@ -122,3 +122,12 @@ This branch is not merged or deployed. Exact-head CI and runtime production acce
 - Retry sleep is capped by a per-request cumulative budget (default 30 seconds, configurable up to 120 seconds). This is not yet a collector-wide remaining-time deadline; do not treat F-01 as fully closed until that integration is implemented and tested.
 - This is source/CI evidence only. No production restore or deployment was performed. External SQLite connections still must be quiesced by the caller.
 
+
+
+## V9 continuation — collector deadline and recovery evidence
+
+V9 adds a shared monotonic execution deadline to `SnapshotCollector.build()`. The deadline is propagated to OpenDota HTTP requests/retries, PandaScore requests, scheduler-health API requests, and explicit detail-collection pacing. Request timeout, per-request retry-sleep budget, Collector deadline, and the outer GitHub Actions job timeout remain distinct controls. See `V9_COLLECTOR_DEADLINE_REPORT.md`.
+
+An isolated encrypted checkpoint → Manifest v2 → simulated data loss → restore → semantic verification test is added in `tests/test_recovery_e2e.py`. It uses generated synthetic fixtures and does not establish compatibility with real historical encrypted artifacts. See `V9_RECOVERY_E2E_REPORT.md`.
+
+Crash injection coverage is expanded and mapped by test name in `RESTORE_FAULT_INJECTION_MATRIX.md`. All V9 results remain PARTIAL until CI passes on the exact final V9 HEAD; production acceptance has not been performed.

@@ -37,15 +37,17 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: dota2-ci-${{ github.ref }}
+  group: dota2-ci-v3-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   python-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -80,10 +82,61 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s dota2/tests -v
 
+  parquet-pyarrow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install runtime dependencies and PyArrow
+        run: python -m pip install -r requirements-dota2.txt pyarrow
+
+      - name: Run full test suite with PyArrow enabled
+        run: python -m unittest discover -s dota2/tests -v
+
   container-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
       - name: Build Dota 2 bot container
         run: docker build -f Dockerfile.dota2 -t dota2ty-intelligence:ci .
+
+  production-readonly-audit:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/dota2ty-v9-recovery-proof-deadline' && contains(github.event.head_commit.message, 'audit')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install audit dependencies
+        run: python -m pip install -r requirements-dota2.txt pyarrow
+
+      - name: Audit pinned production artifacts without modifying production
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DOTA2_STATE_KEY: ${{ secrets.DOTA2_STATE_KEY }}
+        run: |
+          python -m dota2.production_readonly_audit \
+            --output "$RUNNER_TEMP/dota2ty-production-readonly-audit.json"
+
+      - name: Upload sanitized audit report only
+        if: always() && hashFiles('${{ runner.temp }}/dota2ty-production-readonly-audit.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dota2ty-production-readonly-audit-report
+          path: ${{ runner.temp }}/dota2ty-production-readonly-audit.json
+          if-no-files-found: error
+          retention-days: 7
