@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import json
+import unittest
+
+from dota2.checkpoint_manifest import (
+    MANIFEST_MEMBER,
+    build_checkpoint_manifest,
+    validate_checkpoint_manifest,
+)
+
+
+class CheckpointManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.required = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+        self.optional = {"historical/map.json.gz"}
+        self.members = {
+            "dota2.sqlite3": b"SQLite format 3\\x00database",
+            "fixtures.json": b'{"fixtures":[]}',
+            "latest.json": b'{"snapshot_id":"s1"}',
+            "historical/map.json.gz": b"\\x1f\\x8bcompressed",
+        }
+
+    def test_round_trip_manifest_and_generation(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="generation-1",
+            required_members=self.required, optional_members=self.optional,
+        )
+        result = validate_checkpoint_manifest(
+            raw, self.members, required_members=self.required,
+            optional_members=self.optional,
+        )
+        self.assertEqual(result["generation_id"], "generation-1")
+        self.assertEqual(result["completeness_status"], "COMPLETE")
+        self.assertEqual(result["member_count"], 4)
+
+    def test_optional_omission_is_explicit(self):
+        members = {key: value for key, value in self.members.items() if key not in self.optional}
+        raw = build_checkpoint_manifest(
+            members, generation_id="generation-2",
+            required_members=self.required, optional_members=self.optional,
+        )
+        result = validate_checkpoint_manifest(
+            raw, members, required_members=self.required,
+            optional_members=self.optional,
+        )
+        self.assertEqual(result["completeness_status"], "PARTIAL_OPTIONAL_ARTIFACTS_MISSING")
+        self.assertEqual(result["missing_optional_members"], ["historical/map.json.gz"])
+
+    def test_required_omission_blocks_manifest_creation(self):
+        members = {key: value for key, value in self.members.items() if key != "latest.json"}
+        with self.assertRaisesRegex(ValueError, "Required"):
+            build_checkpoint_manifest(
+                members, generation_id="generation-3",
+                required_members=self.required, optional_members=self.optional,
+            )
+
+    def test_modified_member_is_rejected(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="generation-4",
+            required_members=self.required, optional_members=self.optional,
+        )
+        changed = dict(self.members)
+        changed["latest.json"] = b'{"snapshot_id":"tampered"}'
+        with self.assertRaisesRegex(ValueError, "integrity mismatch"):
+            validate_checkpoint_manifest(
+                raw, changed, required_members=self.required,
+                optional_members=self.optional,
+            )
+
+    def test_duplicate_manifest_path_is_rejected(self):
+        raw = json.loads(build_checkpoint_manifest(
+            self.members, generation_id="generation-5",
+            required_members=self.required, optional_members=self.optional,
+        ))
+        raw["files"].append(dict(raw["files"][0]))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            validate_checkpoint_manifest(
+                json.dumps(raw).encode(), self.members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
+    def test_manifest_cannot_hash_itself_or_unsafe_paths(self):
+        with self.assertRaisesRegex(ValueError, "itself"):
+            build_checkpoint_manifest(
+                {MANIFEST_MEMBER: b"x"}, generation_id="g",
+                required_members=set(), optional_members=set(),
+            )
+        with self.assertRaisesRegex(ValueError, "Unsafe"):
+            build_checkpoint_manifest(
+                {"../escape": b"x"}, generation_id="g",
+                required_members=set(), optional_members=set(),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
