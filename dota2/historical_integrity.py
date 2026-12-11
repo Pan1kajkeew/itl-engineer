@@ -65,6 +65,11 @@ def _canonical_hash(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _manifest_fingerprint(value: dict) -> str:
+    stable = {key: item for key, item in value.items() if key not in {"created_at_utc", "manifest_fingerprint"}}
+    return _canonical_hash(stable)
+
+
 def _parse_timestamp(value: Any, key: str) -> dt.datetime | None:
     if value is None or isinstance(value, bool):
         return None
@@ -531,7 +536,7 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
         "files": files,
     }
     manifest["data_fingerprint"] = _canonical_hash(files)
-    manifest["manifest_fingerprint"] = _canonical_hash(manifest)
+    manifest["manifest_fingerprint"] = _manifest_fingerprint(manifest)
     return manifest
 
 
@@ -548,8 +553,7 @@ def _load_manifest(path: str | Path) -> dict:
         if payload.get("data_fingerprint") != _canonical_hash(payload["files"]):
             raise ValueError("Manifest data fingerprint mismatch")
         expected_fingerprint = payload.get("manifest_fingerprint")
-        unsigned = {key: value for key, value in payload.items() if key != "manifest_fingerprint"}
-        if not isinstance(expected_fingerprint, str) or expected_fingerprint != _canonical_hash(unsigned):
+        if not isinstance(expected_fingerprint, str) or expected_fingerprint != _manifest_fingerprint(payload):
             raise ValueError("Manifest fingerprint mismatch")
         if not isinstance(payload.get("generation_id"), str) or not payload["generation_id"]:
             raise ValueError("Manifest generation_id is required")

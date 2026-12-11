@@ -53,6 +53,10 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         self.assertEqual(manifest["generation_id"], "generation-1")
         self.assertEqual(len(manifest["data_fingerprint"]), 64)
         self.assertEqual(len(manifest["manifest_fingerprint"]), 64)
+        timestamp_variant = integrity.build_manifest(
+            self.root, created_at_utc="2026-12-12T00:00:00+00:00", generation_id="generation-1"
+        )
+        self.assertEqual(manifest["manifest_fingerprint"], timestamp_variant["manifest_fingerprint"])
         path = Path(self.temp.name) / "manifest.json"
         path.write_text(json.dumps(manifest), encoding="utf-8")
         self.assertEqual(integrity._load_manifest(path)["generation_id"], "generation-1")
