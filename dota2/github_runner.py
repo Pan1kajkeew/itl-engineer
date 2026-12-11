@@ -28,7 +28,10 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
-from .checkpoint_manifest import (\n    MANIFEST_MEMBER, build_checkpoint_manifest, validate_checkpoint_manifest,\n)\nfrom .restore_journal import (
+from .checkpoint_manifest import (
+    MANIFEST_MEMBER, build_checkpoint_manifest, validate_checkpoint_manifest,
+)
+from .restore_journal import (
     atomic_restore_files as _journal_atomic_restore_files,
     recover_pending_restore,
 )
@@ -1018,13 +1021,20 @@ def _send_prematch_events(snapshot: dict, store: Store) -> int:
                 else:
                     verdict = "⏸ WAIT: подтверждённого преимущества одной команды пока нет"
                 caption = (
-                    f"🗓 PRE-MATCH · T−{checkpoint} min target\n"
-                    f"⚔️ {teams_text}\n"
-                    f"🎯 {verdict}\n"
-                    f"🕒 Start: {fixture.get('scheduled_start_utc')} UTC\n"
-                    f"📍 Actual until start: {actual_delta:+.0f}s\n"
-                    f"🏆 Format: {fixture.get('series_format') or 'UNKNOWN'}\n"
-                    f"Причины: {'; '.join(str(x) for x in reasons[:3])}\n"
+                    f"🗓 PRE-MATCH · T−{checkpoint} min target
+"
+                    f"⚔️ {teams_text}
+"
+                    f"🎯 {verdict}
+"
+                    f"🕒 Start: {fixture.get('scheduled_start_utc')} UTC
+"
+                    f"📍 Actual until start: {actual_delta:+.0f}s
+"
+                    f"🏆 Format: {fixture.get('series_format') or 'UNKNOWN'}
+"
+                    f"Причины: {'; '.join(str(x) for x in reasons[:3])}
+"
                     "Модель NOT_CALIBRATED; численная вероятность не выдаётся. Букмекерские данные не используются."
                 )
                 if _deliver(path, caption):
@@ -1079,10 +1089,14 @@ def _send_prematch_events(snapshot: dict, store: Store) -> int:
                 payload,
             )
             caption = (
-                f"🗺 PRE-MAP · T−{map_checkpoint} min target\n"
-                f"⚔️ {' — '.join(fixture.get('teams') or [])}\n"
-                f"Map ID: {game_id} · number: {game.get('map_number') or 'unknown'}\n"
-                f"Actual until map start: {actual_delta:+.0f}s\n"
+                f"🗺 PRE-MAP · T−{map_checkpoint} min target
+"
+                f"⚔️ {' — '.join(fixture.get('teams') or [])}
+"
+                f"Map ID: {game_id} · number: {game.get('map_number') or 'unknown'}
+"
+                f"Actual until map start: {actual_delta:+.0f}s
+"
                 "🟡 MAP DECISION: WAIT — дождаться подтверждённого драфта и фактического match ID."
             )
             if _deliver(path, caption):
@@ -1162,12 +1176,18 @@ def _send_live_observations(snapshot: dict, store: Store) -> int:
         stamp = now.strftime("%Y%m%d_%H%M%S")
         path = _write_event_file("live", f"live_{match_id}_{stamp}.json", payload)
         caption = (
-            f"🔴 LIVE · { ' — '.join(x for x in payload['teams'] if x) }\n"
-            f"🗺 Match/Map ID: {match_id} · map number: {payload['map_number'] or 'unknown'}\n"
-            f"⏱ Фактическое игровое время: {actual_minute:.2f} мин\n"
-            f"📡 Обновление источника: {payload['source_updated_at'] or 'unknown'}\n"
-            f"🧮 Возраст данных: {payload['data_age_seconds']} сек\n"
-            f"📍 Точная контрольная точка: {exact_checkpoint if exact_checkpoint is not None else 'не совпала'}\n"
+            f"🔴 LIVE · { ' — '.join(x for x in payload['teams'] if x) }
+"
+            f"🗺 Match/Map ID: {match_id} · map number: {payload['map_number'] or 'unknown'}
+"
+            f"⏱ Фактическое игровое время: {actual_minute:.2f} мин
+"
+            f"📡 Обновление источника: {payload['source_updated_at'] or 'unknown'}
+"
+            f"🧮 Возраст данных: {payload['data_age_seconds']} сек
+"
+            f"📍 Точная контрольная точка: {exact_checkpoint if exact_checkpoint is not None else 'не совпала'}
+"
             "🟡 OBSERVATION ONLY: отдельный live rule engine выдаёт BET только с конкретной командой после подтверждения"
         )
         if _deliver(path, caption):
@@ -1231,17 +1251,29 @@ def _send_live_rule_signals(snapshot: dict, store: Store) -> int:
         gap_minutes = round(gap / 60, 1) if isinstance(gap, (int, float)) else "unknown"
         strength = "СИЛЬНОЕ НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО" if assessment["status"] == "STRONG_LEAN" else "НАПРАВЛЕННОЕ ПРЕИМУЩЕСТВО"
         report = (
-            "🎯 DOTA 2 · LIVE SIGNAL\n"
-            f"✅ BET: {team} — победитель текущей карты\nУровень сигнала: {strength}\n"
-            f"Соперник: {opponent}\n"
-            f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}\n"
-            f"Игровое время: {assessment.get('game_minute'):.1f} мин · счёт: {score}\n"
-            f"Преимущество команды: золото ≈ {gold:,.0f} · убийства +{kills}\n"
-            f"Подтверждение: два свежих среза, интервал {gap_minutes} мин\n"
-            f"Возраст текущего среза: {assessment.get('data_age_seconds')} сек\n"
-            "Основание: преимущество по net worth и kills совпадает по направлению и сохраняется.\n"
-            "Ограничение: оба признака получены из одного OpenDota Live-среза; модель не обучена и не откалибрована.\n"
-            "Это экспериментальный сигнал-кандидат, не подтверждённая вероятность и не автоматическая ставка.\n"
+            "🎯 DOTA 2 · LIVE SIGNAL
+"
+            f"✅ BET: {team} — победитель текущей карты
+Уровень сигнала: {strength}
+"
+            f"Соперник: {opponent}
+"
+            f"Match ID: {match_id} · карта: {game.get('map_number') or 'не подтверждена'}
+"
+            f"Игровое время: {assessment.get('game_minute'):.1f} мин · счёт: {score}
+"
+            f"Преимущество команды: золото ≈ {gold:,.0f} · убийства +{kills}
+"
+            f"Подтверждение: два свежих среза, интервал {gap_minutes} мин
+"
+            f"Возраст текущего среза: {assessment.get('data_age_seconds')} сек
+"
+            "Основание: преимущество по net worth и kills совпадает по направлению и сохраняется.
+"
+            "Ограничение: оба признака получены из одного OpenDota Live-среза; модель не обучена и не откалибрована.
+"
+            "Это экспериментальный сигнал-кандидат, не подтверждённая вероятность и не автоматическая ставка.
+"
             "Букмекерские данные не использовались."
         )
 
@@ -1352,11 +1384,16 @@ def _send_new_map_results(snapshot: dict, store: Store, first_run: bool) -> int:
                 "Это пропуск фиксации прогноза, а не повод пересчитывать его после результата."
             )
         caption = (
-            f"🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ\n"
-            f"⚔️ {' — '.join(row.get('teams') or [])}\n"
-            f"🏆 Победитель карты: {row.get('map_winner')}\n"
-            f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}\n"
-            f"{forecast_line}\n"
+            f"🏁 НОВЫЙ РЕЗУЛЬТАТ КАРТЫ
+"
+            f"⚔️ {' — '.join(row.get('teams') or [])}
+"
+            f"🏆 Победитель карты: {row.get('map_winner')}
+"
+            f"🆔 Map ID: {map_id} · качество: {payload['quality_grade']}
+"
+            f"{forecast_line}
+"
             f"Статус аудита: {forecast_audit.get('status')}"
         )
         if _deliver(path, caption):
