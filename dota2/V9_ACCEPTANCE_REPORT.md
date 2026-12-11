@@ -1,5 +1,7 @@
 # DOTA2TY V9 — Acceptance Report
 
+Evidence refreshed against exact V9 HEAD `97358dfc0469e051ce433f2db257167a07927368` on 2026-12-11.
+
 ## Current disposition
 
 **Status: PARTIAL.** All five currently retained real runtime backup artifacts have now been decrypted and restored in isolated environments. The canonical read-only production audit and V9 CI pass. No real stored AES-256-GCM historical backup was found. PR #110 remains open; no production deployment or restore was performed.
