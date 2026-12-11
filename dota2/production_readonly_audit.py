@@ -405,6 +405,8 @@ def _audit_isolated_schema_migration(database_path: Path, source_table_counts: d
             code = "IntegrityCheckFailed"
         elif "foreign_key_check failed" in message:
             code = "ForeignKeyCheckFailed"
+        elif "database is empty" in message:
+            code = f"SQLiteDatabaseEmpty_size_{database_path.stat().st_size}"
         elif "invalid sqlite database" in message:
             code = "DeserializeDatabaseError"
         else:
