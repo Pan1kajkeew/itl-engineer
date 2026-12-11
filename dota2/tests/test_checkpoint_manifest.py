@@ -129,7 +129,7 @@ class CheckpointManifestTests(unittest.TestCase):
         unsafe_paths = (
             "../escape", "/absolute", "history//matches.json",
             "history/./matches.json", "history/../matches.json",
-            "history\\\\matches.json", "history/", "", "history/\\x00bad",
+            "history\\\\matches.json", "history/", "", "history/\x00bad",
         )
         for unsafe in unsafe_paths:
             with self.subTest(path=unsafe):
