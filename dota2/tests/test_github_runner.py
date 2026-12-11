@@ -647,9 +647,10 @@ class RuntimeStateSaveTests(unittest.TestCase):
             try:
                 db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
                 db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.commit()
+                self.assertEqual(str(db.execute("PRAGMA journal_mode=WAL").fetchone()[0]).lower(), "wal")
                 db.execute("INSERT INTO state VALUES ('telegram_update_offset', '123')")
                 db.execute("INSERT INTO sent_events VALUES ('event:wal-checkpoint', '2026-12-11T00:00:00Z')")
-                self.assertEqual(str(db.execute("PRAGMA journal_mode=WAL").fetchone()[0]).lower(), "wal")
                 db.commit()
                 checkpoint = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                 self.assertEqual(checkpoint[0], 0)
