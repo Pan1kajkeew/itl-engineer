@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import sqlite3
 import unittest
 
 from dota2.checkpoint_manifest import (
@@ -15,8 +16,13 @@ class CheckpointManifestTests(unittest.TestCase):
     def setUp(self):
         self.required = {"dota2.sqlite3", "fixtures.json", "latest.json"}
         self.optional = {"historical/map.json.gz"}
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("INSERT INTO state VALUES ('telegram_update_offset', '91')")
+        self.sqlite_payload = db.serialize()
+        db.close()
         self.members = {
-            "dota2.sqlite3": b"SQLite format 3\x00database",
+            "dota2.sqlite3": self.sqlite_payload,
             "fixtures.json": b'{"fixtures":[]}',
             "latest.json": b'{"snapshot_id":"s1"}',
             "historical/map.json.gz": gzip.compress(bytes([123, 34, 120, 34, 58, 49, 125])),
@@ -62,6 +68,30 @@ class CheckpointManifestTests(unittest.TestCase):
             members[name] = payload
             with self.assertRaisesRegex(ValueError, "Invalid"):
                 build_checkpoint_manifest(members, generation_id="invalid", required_members=self.required, optional_members=self.optional)
+
+    def test_sqlite_manifest_contains_schema_counts_and_logical_digest(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="sqlite-generation",
+            required_members=self.required, optional_members=self.optional,
+        )
+        manifest = json.loads(raw)
+        entry = next(item for item in manifest["files"] if item["relative_path"] == "dota2.sqlite3")
+        metadata = entry["logical_metadata"]
+        self.assertEqual(metadata["integrity_check"], "ok")
+        self.assertEqual(metadata["foreign_key_check"], "empty")
+        self.assertEqual(metadata["table_counts"]["state"], 1)
+        self.assertEqual(len(metadata["schema_fingerprint"]), 64)
+        self.assertEqual(len(metadata["logical_row_digest"]), 64)
+        self.assertEqual(metadata["wal_shm_state"], "standalone_backup_no_sidecars")
+
+    def test_invalid_sqlite_member_is_rejected(self):
+        members = dict(self.members)
+        members["dota2.sqlite3"] = b"SQLite format 3\\x00not-a-database"
+        with self.assertRaisesRegex(ValueError, "SQLite"):
+            build_checkpoint_manifest(
+                members, generation_id="bad-sqlite",
+                required_members=self.required, optional_members=self.optional,
+            )
 
     def test_modified_member_is_rejected(self):
         raw = build_checkpoint_manifest(
