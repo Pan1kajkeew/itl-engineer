@@ -41,3 +41,18 @@ V9 is not Production Ready and has not been production-verified.
 4. Supply permitted real historical Fernet and AES-GCM fixtures or retain explicit PARTIAL compatibility status.
 5. Update inventory/acceptance documentation with verified artifact-level findings.
 6. Reconcile V9 PR base dependency after PR #110 is accepted; do not merge automatically.
+
+
+## Latest completed CI evidence
+
+- Workflow: Dota 2 Intelligence CI
+- Run ID: `48755637938`
+- Tested source SHA: `4df4400495e256b37239a7856a67ecf3abf08de4`
+- Python unit/integration suite: **403 passed**
+- Python compileall: PASS
+- Dashboard JavaScript syntax/contract check: PASS
+- Docker/container build: PASS
+- Result: SUCCESS
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48755637938
+
+This is the completed CI evidence for the implementation at the tested SHA. The overall V9 status remains PARTIAL because real historical encrypted fixtures, PyArrow-installed Parquet verification, and production acceptance are still not established.
