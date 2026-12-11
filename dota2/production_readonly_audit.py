@@ -420,7 +420,7 @@ def _audit_runtime_artifact(
 
     restore_root.mkdir(parents=True, exist_ok=True)
     destinations = {name: restore_root / name for name in restored_files}
-    journal = restore_root / ".production-readonly-audit.restore-journal.json"
+    journal = restore_root.parent / ".production-readonly-audit.restore-journal.json"
     selected_source_root = restore_root.parent / "selected-source"
     selected_source_root.mkdir(parents=True, exist_ok=True)
     for name, payload in restored_files.items():
