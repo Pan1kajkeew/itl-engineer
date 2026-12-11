@@ -1,8 +1,11 @@
+import sqlite3
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
+from dota2.sqlite_db import checkpoint_sqlite, connect_sqlite
+from dota2.store import SCHEMA_VERSION, migrate_schema
 from dota2.production_readonly_audit import (
     _safe_member_path,
     _validate_calibration_payload,
@@ -74,6 +77,38 @@ class ProductionReadonlyAuditTests(unittest.TestCase):
         self.assertEqual(result["duplicate_match_id_count"], 0)
         self.assertEqual(result["sample_counts"]["total"], 4)
         self.assertEqual(result["quality_checks_passed"], 2)
+
+
+    def test_legacy_production_schema_migrates_on_isolated_copy_without_row_loss(self):
+        with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "legacy.sqlite3"
+            with sqlite3.connect(database) as db:
+                db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                db.execute("INSERT INTO state(key,value) VALUES('probe','preserve-me')")
+                db.execute("CREATE TABLE sent_events (event_key TEXT PRIMARY KEY, sent_at_utc TEXT NOT NULL)")
+                db.execute("INSERT INTO sent_events(event_key,sent_at_utc) VALUES('evt-1','2026-12-10T00:00:00Z')")
+
+            with connect_sqlite(database) as db:
+                self.assertEqual(int(db.execute("PRAGMA user_version").fetchone()[0]), 0)
+                self.assertEqual(int(db.execute("PRAGMA busy_timeout").fetchone()[0]), 30000)
+                self.assertEqual(int(db.execute("PRAGMA foreign_keys").fetchone()[0]), 1)
+                self.assertEqual(int(db.execute("PRAGMA synchronous").fetchone()[0]), 2)
+                self.assertEqual(str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower(), "wal")
+                self.assertEqual(migrate_schema(db), SCHEMA_VERSION)
+                self.assertEqual(migrate_schema(db), SCHEMA_VERSION)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM state").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT value FROM state WHERE key='probe'").fetchone()[0], "preserve-me")
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM opendota_match_details").fetchone()[0], 0)
+
+            busy, log_frames, checkpointed_frames = checkpoint_sqlite(database, mode="TRUNCATE")
+            self.assertEqual(busy, 0)
+            self.assertGreaterEqual(checkpointed_frames, log_frames)
+            with sqlite3.connect(database) as db:
+                self.assertEqual(int(db.execute("PRAGMA user_version").fetchone()[0]), SCHEMA_VERSION)
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM state").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM sent_events").fetchone()[0], 1)
 
     def test_calibration_payload_fails_closed_on_duplicate_match_ids(self):
         history, model, report = self._calibration_fixture()
