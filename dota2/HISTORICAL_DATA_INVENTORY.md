@@ -140,3 +140,8 @@ The new encrypted checkpoint format embeds `dota2ty-checkpoint-manifest.json` (f
 This checkpoint manifest is distinct from the full recursive runtime historical inventory described above. It does not silently promote unknown formats to verified. Parquet is only semantically inspected when PyArrow is available.
 
 Production inventory and restore remain NOT VERIFIED until a quiesced production snapshot is inspected and a full isolated end-to-end recovery is executed.
+
+
+## V9 verification boundary
+
+The V9 isolated recovery E2E test creates its own synthetic historical fixtures in a temporary directory. It does not scan, copy, modify, or claim verification of production historical artifacts. Existing inventory records remain preserved. A fresh production/runtime inventory, real historical Fernet/AES-GCM artifact validation, and Parquet validation with PyArrow installed remain NOT VERIFIED until performed against permitted source artifacts in an isolated read-only workflow. No retention policy was changed and no historical artifact was deleted.
