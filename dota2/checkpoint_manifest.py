@@ -27,8 +27,17 @@ def _manifest_fingerprint(document: dict) -> str:
 
 
 def _validate_member_name(name: str) -> None:
+    # Validate the raw POSIX path before PurePosixPath can normalize away
+    # empty or "." segments (for example "history//matches.json").
+    if not isinstance(name, str) or not name or "\x00" in name:
+        raise ValueError(f"Unsafe checkpoint member path: {name!r}")
+    if name.startswith("/") or "\\" in name:
+        raise ValueError(f"Unsafe checkpoint member path: {name!r}")
+    raw_parts = name.split("/")
+    if any(part in {"", ".", ".."} for part in raw_parts):
+        raise ValueError(f"Unsafe checkpoint member path: {name!r}")
     path = PurePosixPath(name)
-    if not name or path.is_absolute() or "\\" in name or any(part in {"", ".", ".."} for part in path.parts):
+    if path.is_absolute():
         raise ValueError(f"Unsafe checkpoint member path: {name!r}")
 
 
