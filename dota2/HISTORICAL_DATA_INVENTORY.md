@@ -131,3 +131,12 @@ Do not count duplicates using arbitrary field combinations. When the expected ke
 5. The separate calibration artifact refresh is routed through its own file-only journaled transaction with ZIP CRC and GZIP/JSON validation; regression tests cover interrupted rollback and malformed inputs.
 6. Classify output folders as primary, derived/reproducible, or ephemeral only after inspecting their writers, readers, and consumers.
 7. Run the manifest against an isolated, quiesced production snapshot; do not decrypt or mutate production state as part of this source-only stage.
+
+
+## V8 checkpoint manifest integration
+
+The new encrypted checkpoint format embeds `dota2ty-checkpoint-manifest.json` (format v2). Its inventory describes the exact archive member bytes and includes SHA-256 values, JSON/GZIP validation and SQLite integrity/schema/table-count/logical-row fingerprints. Optional omissions are explicit; missing required members block save.
+
+This checkpoint manifest is distinct from the full recursive runtime historical inventory described above. It does not silently promote unknown formats to verified. Parquet is only semantically inspected when PyArrow is available.
+
+Production inventory and restore remain NOT VERIFIED until a quiesced production snapshot is inspected and a full isolated end-to-end recovery is executed.

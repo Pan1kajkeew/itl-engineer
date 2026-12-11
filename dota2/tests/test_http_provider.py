@@ -58,6 +58,24 @@ class HTTPProviderTests(unittest.TestCase):
         self.assertEqual(sleep.call_args.args[0], 7.0)
         self.assertNotIn("SECRET", repr(meta))
 
+    def test_retry_after_is_capped_by_cumulative_sleep_budget(self):
+        error = urllib.error.HTTPError(
+            "https://api.opendota.com/api/live", 429, "Too Many Requests",
+            {"Retry-After": "600"}, io.BytesIO(b"rate limited"),
+        )
+        with (
+            patch.dict(os.environ, {"OPENDOTA_RETRY_SLEEP_BUDGET_SECONDS": "5"}),
+            patch("urllib.request.urlopen", side_effect=[error]) as request,
+            patch("dota2.providers.http.time.sleep") as sleep,
+        ):
+            payload, meta = get_json("https://api.opendota.com/api/live")
+        self.assertIsNone(payload)
+        self.assertEqual(request.call_count, 1)
+        self.assertGreater(sleep.call_args.args[0], 4.9)
+        self.assertLessEqual(sleep.call_args.args[0], 5.0)
+        self.assertTrue(meta["retry_deferred"])
+        self.assertEqual(meta["retry_defer_reason"], "RETRY_DELAY_EXCEEDS_REMAINING_BUDGET")
+
     def test_521_and_5xx_are_retried_by_the_shared_http_layer(self):
         error = urllib.error.HTTPError(
             "https://api.opendota.com/api/live", 521, "Web Server Is Down",

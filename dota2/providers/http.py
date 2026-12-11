@@ -56,8 +56,17 @@ def _retry_delay(status: int | None, retry_after: float | None, retry_count: int
     return min(60.0, base * (2 ** retry_count)) + random.uniform(0.0, 0.75)
 
 
+def _retry_sleep_budget_seconds() -> float:
+    """Return the per-request cumulative retry-sleep budget (default 30 seconds)."""
+    try:
+        value = float(os.getenv("OPENDOTA_RETRY_SLEEP_BUDGET_SECONDS", "30"))
+    except (TypeError, ValueError):
+        value = 30.0
+    return min(120.0, max(0.0, value))
+
+
 def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[object | None, dict]:
-    """Fetch JSON; OpenDota attempts are centrally budgeted, logged and retried."""
+    """Fetch JSON; OpenDota retries share a bounded cumulative sleep budget."""
     is_opendota = urlsplit(url).hostname == "api.opendota.com"
     max_retries = 0
     if is_opendota:
@@ -67,7 +76,14 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
             max_retries = 3
 
     last_meta: dict = {}
+    retry_deadline = time.monotonic() + _retry_sleep_budget_seconds()
     for retry_count in range(max_retries + 1):
+        if retry_count and time.monotonic() >= retry_deadline:
+            last_meta.update({
+                "retry_deferred": True,
+                "retry_defer_reason": "CUMULATIVE_RETRY_SLEEP_BUDGET_EXHAUSTED",
+            })
+            break
         reservation = None
         if is_opendota:
             try:
@@ -171,7 +187,23 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
         if not is_opendota or not retryable or retry_count >= max_retries:
             break
         delay = _retry_delay(http_status, meta.get("retry_after_seconds"), retry_count)
-        time.sleep(delay)
+        remaining_sleep = max(0.0, retry_deadline - time.monotonic())
+        if remaining_sleep <= 0:
+            last_meta.update({
+                "retry_deferred": True,
+                "retry_defer_reason": "CUMULATIVE_RETRY_SLEEP_BUDGET_EXHAUSTED",
+            })
+            break
+        sleep_for = min(delay, remaining_sleep)
+        time.sleep(sleep_for)
+        if sleep_for < delay:
+            last_meta.update({
+                "retry_deferred": True,
+                "retry_defer_reason": "RETRY_DELAY_EXCEEDS_REMAINING_BUDGET",
+                "retry_delay_seconds": delay,
+                "retry_sleep_budget_remaining_seconds": 0.0,
+            })
+            break
 
     return None, last_meta
 

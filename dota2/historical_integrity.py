@@ -6,6 +6,8 @@ scanned root so that the manifest cannot hash itself.
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import datetime as dt
 import gzip
 import hashlib
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-MANIFEST_FORMAT_VERSION = 1
+MANIFEST_FORMAT_VERSION = 2
 GENERATOR_VERSION = "1.0.0"
 _TIMESTAMP_KEYS = {
     "captured_at_utc", "sent_at_utc", "created_at_utc", "updated_at_utc",
@@ -61,6 +63,11 @@ def _json_safe(value: Any) -> Any:
 def _canonical_hash(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _manifest_fingerprint(value: dict) -> str:
+    stable = {key: item for key, item in value.items() if key not in {"created_at_utc", "manifest_fingerprint"}}
+    return _canonical_hash(stable)
 
 
 def _parse_timestamp(value: Any, key: str) -> dt.datetime | None:
@@ -427,15 +434,15 @@ def _classify_file(path: Path, raw: bytes) -> str:
     return "unknown"
 
 
-def build_manifest(root: str | Path, *, created_at_utc: str | None = None, project_git_sha: str | None = None) -> dict:
+def build_manifest(root: str | Path, *, created_at_utc: str | None = None, project_git_sha: str | None = None, generation_id: str | None = None) -> dict:
     source_root = Path(root).resolve()
     if not source_root.is_dir():
         raise ValueError("Manifest root must be an existing directory")
     files = []
     for path in sorted(source_root.rglob("*"), key=lambda item: item.relative_to(source_root).as_posix()):
         relative = path.relative_to(source_root).as_posix()
-        if path.is_dir():
-            continue
+        # Inspect links before is_dir()/is_file(): pathlib follows directory
+        # symlinks for is_dir(), which would otherwise hide the link itself.
         if path.is_symlink():
             target = os.readlink(path)
             files.append({
@@ -443,6 +450,8 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
                 "sha256": hashlib.sha256(target.encode("utf-8")).hexdigest(),
                 "readability_status": "not_followed", "parsing_status": "not_applicable",
             })
+            continue
+        if path.is_dir():
             continue
         if not path.is_file():
             files.append({
@@ -472,11 +481,40 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
             entry["compression"] = "zip"
             entry.update(_inspect_zip(path, raw))
         elif file_type == "csv":
-            entry["readability_status"] = "not_verified"
-            entry["parsing_status"] = "not_verified"
+            try:
+                rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline="")))
+                if rows:
+                    width = len(rows[0])
+                    if any(len(row) != width for row in rows[1:]):
+                        raise ValueError("CSV rows have inconsistent column counts")
+                    entry["header_columns"] = width
+                    entry["record_count"] = max(0, len(rows) - 1)
+                else:
+                    entry["header_columns"] = 0
+                    entry["record_count"] = 0
+                entry["parsing_status"] = "passed"
+            except (UnicodeDecodeError, csv.Error, ValueError) as exc:
+                entry["readability_status"] = "failed"
+                entry["parsing_status"] = "failed"
+                entry["error_type"] = type(exc).__name__
         elif file_type == "parquet":
-            entry["readability_status"] = "not_verified"
-            entry["parsing_status"] = "not_verified"
+            try:
+                import pyarrow.parquet as parquet
+                metadata = parquet.ParquetFile(io.BytesIO(raw)).metadata
+                entry["record_count"] = int(metadata.num_rows)
+                entry["row_group_count"] = int(metadata.num_row_groups)
+                entry["schema_fingerprint"] = _canonical_hash(
+                    str(parquet.ParquetFile(io.BytesIO(raw)).schema)
+                )
+                entry["parsing_status"] = "passed"
+            except ImportError:
+                entry["readability_status"] = "not_verified"
+                entry["parsing_status"] = "not_verified"
+                entry["verification_reason"] = "pyarrow_not_installed"
+            except Exception as exc:
+                entry["readability_status"] = "failed"
+                entry["parsing_status"] = "failed"
+                entry["error_type"] = type(exc).__name__
         files.append(entry)
 
     summary = {
@@ -494,18 +532,31 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
         "generator_version": GENERATOR_VERSION,
         "root_label": source_root.name,
         "inventory_summary": summary,
+        "generation_id": generation_id or _canonical_hash(files),
         "files": files,
     }
     manifest["data_fingerprint"] = _canonical_hash(files)
+    manifest["manifest_fingerprint"] = _manifest_fingerprint(manifest)
     return manifest
 
 
 def _load_manifest(path: str | Path) -> dict:
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict) or payload.get("manifest_format_version") != MANIFEST_FORMAT_VERSION:
+    if not isinstance(payload, dict) or payload.get("manifest_format_version") not in {1, MANIFEST_FORMAT_VERSION}:
         raise ValueError("Unsupported or invalid manifest")
     if not isinstance(payload.get("files"), list):
         raise ValueError("Manifest files must be an array")
+    paths = [item.get("relative_path") for item in payload["files"] if isinstance(item, dict)]
+    if len(paths) != len(payload["files"]) or len(paths) != len(set(paths)):
+        raise ValueError("Manifest contains invalid or duplicate file paths")
+    if payload["manifest_format_version"] == MANIFEST_FORMAT_VERSION:
+        if payload.get("data_fingerprint") != _canonical_hash(payload["files"]):
+            raise ValueError("Manifest data fingerprint mismatch")
+        expected_fingerprint = payload.get("manifest_fingerprint")
+        if not isinstance(expected_fingerprint, str) or expected_fingerprint != _manifest_fingerprint(payload):
+            raise ValueError("Manifest fingerprint mismatch")
+        if not isinstance(payload.get("generation_id"), str) or not payload["generation_id"]:
+            raise ValueError("Manifest generation_id is required")
     return payload
 
 

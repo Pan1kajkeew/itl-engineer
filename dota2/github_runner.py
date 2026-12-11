@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,9 @@ from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
 from .store import Store
+from .checkpoint_manifest import (
+    MANIFEST_MEMBER, build_checkpoint_manifest, validate_checkpoint_manifest,
+)
 from .restore_journal import (
     atomic_restore_files as _journal_atomic_restore_files,
     recover_pending_restore,
@@ -280,14 +284,49 @@ def _recover_pending_runtime_restore() -> None:
         print("RUNTIME RESTORE JOURNAL RECOVERY:", outcome)
 
 
-def _atomic_restore_files(restored_files: dict, destinations: dict) -> None:
-    """Install a complete file generation using the durable restore journal."""
+def _atomic_restore_files(
+    restored_files: dict,
+    destinations: dict,
+    *,
+    post_install_validator=None,
+) -> None:
+    """Install and semantically verify a generation before journal COMMITTED."""
     _journal_atomic_restore_files(
         restored_files,
         destinations,
         database_name="dota2.sqlite3",
         journal_path=_restore_journal_path(),
+        post_install_validator=post_install_validator,
     )
+
+def _verify_installed_checkpoint_files(
+    restored_files: dict,
+    destinations: dict,
+    *,
+    manifest_bytes: bytes | None = None,
+    required_members: set[str] | None = None,
+    optional_members: set[str] | None = None,
+) -> None:
+    """Verify installed bytes and semantics before the journal may commit."""
+    installed = {}
+    for name, expected in restored_files.items():
+        target = Path(destinations[name])
+        try:
+            actual = target.read_bytes()
+        except OSError as exc:
+            raise RuntimeError(f"Post-restore member is unreadable: {name}") from exc
+        if actual != expected:
+            raise RuntimeError(f"Post-restore member differs from verified checkpoint: {name}")
+        installed[name] = actual
+    _validate_sqlite_database(installed["dota2.sqlite3"], "post-restore installed database")
+    if manifest_bytes is not None:
+        validate_checkpoint_manifest(
+            manifest_bytes,
+            installed,
+            required_members=set(required_members or ()),
+            optional_members=set(optional_members or ()),
+        )
+
 
 def restore_runtime_state() -> bool:
     """Recover any interrupted transaction, then restore the newest valid artifact."""
@@ -321,6 +360,7 @@ def restore_runtime_state() -> bool:
     }
     selected_artifact = None
     restored_files = None
+    selected_manifest_bytes = None
     last_error = None
 
     # A prior failed run may have uploaded an empty encrypted archive. Skip
@@ -333,6 +373,7 @@ def restore_runtime_state() -> bool:
         artifact_id = artifact.get("id")
         if not artifact_id:
             continue
+        candidate_manifest_bytes = None
         try:
             archive_bytes = _github_request(
                 f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip",
@@ -352,23 +393,50 @@ def restore_runtime_state() -> bool:
                 bad_member = archive.testzip()
                 if bad_member is not None:
                     raise RuntimeError(f"Inner runtime archive ZIP CRC failed: {bad_member}")
-                available = set(archive.namelist())
-                missing = required_members - available
-                if missing:
-                    raise RuntimeError(
-                        "Encrypted runtime archive is incomplete; missing: "
-                        + ", ".join(sorted(missing))
+                archive_names = archive.namelist()
+                if len(archive_names) != len(set(archive_names)):
+                    raise RuntimeError("Encrypted runtime archive contains duplicate member paths")
+                if MANIFEST_MEMBER in archive_names:
+                    candidate_manifest_bytes = archive.read(MANIFEST_MEMBER)
+                    archive_members = {
+                        name: archive.read(name)
+                        for name in archive_names if name != MANIFEST_MEMBER
+                    }
+                    manifest_metrics = validate_checkpoint_manifest(
+                        candidate_manifest_bytes,
+                        archive_members,
+                        required_members=required_members,
+                        optional_members=optional_members,
                     )
-                restored_files = {
-                    name: archive.read(name)
-                    for name in (required_members | optional_members)
-                    if name in available
-                }
+                    unexpected = set(archive_members) - (required_members | optional_members)
+                    if unexpected:
+                        raise RuntimeError(
+                            "Encrypted runtime archive contains unsupported members: "
+                            + ", ".join(sorted(unexpected))
+                        )
+                    restored_files = dict(archive_members)
+                else:
+                    # Historical Fernet/AES-GCM artifacts predate embedded manifests.
+                    # Keep their existing validation path but never claim completeness.
+                    available = set(archive_names)
+                    missing = required_members - available
+                    if missing:
+                        raise RuntimeError(
+                            "Encrypted runtime archive is incomplete; missing: "
+                            + ", ".join(sorted(missing))
+                        )
+                    restored_files = {
+                        name: archive.read(name)
+                        for name in (required_members | optional_members)
+                        if name in available
+                    }
+                    manifest_metrics = {"completeness_status": "LEGACY_UNVERIFIED"}
 
             sqlite_metrics = _validate_sqlite_database(
                 restored_files["dota2.sqlite3"], f"artifact {artifact_id}"
             )
             selected_artifact = artifact
+            selected_manifest_bytes = candidate_manifest_bytes
             break
         except Exception as exc:
             last_error = exc
@@ -398,7 +466,17 @@ def restore_runtime_state() -> bool:
         SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
-    _atomic_restore_files(restored_files, destinations)
+    _atomic_restore_files(
+        restored_files,
+        destinations,
+        post_install_validator=lambda: _verify_installed_checkpoint_files(
+            restored_files,
+            destinations,
+            manifest_bytes=selected_manifest_bytes,
+            required_members=required_members,
+            optional_members=optional_members,
+        ),
+    )
 
     _restore_historical_calibration_artifact()
 
@@ -613,26 +691,61 @@ def restore_local_runtime_state_artifact() -> bool:
         SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
     }
 
+    manifest_bytes = None
     with zipfile.ZipFile(io.BytesIO(plain)) as archive:
         bad_member = archive.testzip()
         if bad_member is not None:
             raise RuntimeError(f"Local runtime archive ZIP CRC failed: {bad_member}")
-        available = set(archive.namelist())
-        missing = required_members - available
-        if missing:
-            raise RuntimeError(
-                "Local encrypted runtime-state is incomplete; missing: "
-                + ", ".join(sorted(missing))
+        archive_names = archive.namelist()
+        if len(archive_names) != len(set(archive_names)):
+            raise RuntimeError("Local runtime archive contains duplicate member paths")
+        if MANIFEST_MEMBER in archive_names:
+            manifest_bytes = archive.read(MANIFEST_MEMBER)
+            archive_members = {
+                name: archive.read(name)
+                for name in archive_names if name != MANIFEST_MEMBER
+            }
+            manifest_metrics = validate_checkpoint_manifest(
+                manifest_bytes,
+                archive_members,
+                required_members=required_members,
+                optional_members=optional_members,
             )
-        restored_files = {
-            name: archive.read(name)
-            for name in (required_members | optional_members)
-            if name in available
-        }
+            unexpected = set(archive_members) - (required_members | optional_members)
+            if unexpected:
+                raise RuntimeError(
+                    "Local runtime archive contains unsupported members: "
+                    + ", ".join(sorted(unexpected))
+                )
+            restored_files = dict(archive_members)
+        else:
+            available = set(archive_names)
+            missing = required_members - available
+            if missing:
+                raise RuntimeError(
+                    "Local encrypted runtime-state is incomplete; missing: "
+                    + ", ".join(sorted(missing))
+                )
+            restored_files = {
+                name: archive.read(name)
+                for name in (required_members | optional_members)
+                if name in available
+            }
+            manifest_metrics = {"completeness_status": "LEGACY_UNVERIFIED"}
 
     _validate_sqlite_database(restored_files["dota2.sqlite3"], "local runtime artifact")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    _atomic_restore_files(restored_files, destinations)
+    _atomic_restore_files(
+        restored_files,
+        destinations,
+        post_install_validator=lambda: _verify_installed_checkpoint_files(
+            restored_files,
+            destinations,
+            manifest_bytes=manifest_bytes,
+            required_members=required_members,
+            optional_members=optional_members,
+        ),
+    )
 
     print("LOCAL ENCRYPTED RUNTIME STATE RESTORED FOR FINALIZATION")
     return True
@@ -715,10 +828,8 @@ def save_runtime_state() -> Path:
             backup_path.read_bytes(), "checkpoint backup"
         )
 
-    # Gzip history files are already compressed: deflating them again wastes
-    # CPU without meaningful size savings. The SQLite member is a Backup-API
-    # snapshot, never a raw copy of the live database/WAL pair.
-    buffer = io.BytesIO()
+    # Read each included member once: the manifest and ZIP must describe the
+    # exact bytes that are encrypted, not a second read of mutable sources.
     member_sources = (
         (backup_path if backup_path is not None else DB_PATH, "dota2.sqlite3"),
         (FIXTURES_PATH, "fixtures.json"),
@@ -730,28 +841,61 @@ def save_runtime_state() -> Path:
         (SERIES_MODEL_PATH, SERIES_MODEL_FILENAME),
         (SERIES_REPORT_PATH, SERIES_REPORT_FILENAME),
     )
-    available = set()
+    required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
+    optional_members = {
+        HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
+        SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
+    }
+    member_payloads = {
+        archive_name: path.read_bytes()
+        for path, archive_name in member_sources
+        if path.is_file()
+    }
+    available = set(member_payloads)
+    missing_optional = optional_members - available
+    missing = required_members - available
+    if missing:
+        if backup_path is not None:
+            try:
+                backup_path.unlink()
+            except FileNotFoundError:
+                pass
+        raise RuntimeError(
+            "Refusing to replace runtime state with an incomplete checkpoint; missing: "
+            + ", ".join(sorted(missing))
+        )
+
+    generation_id = uuid.uuid4().hex
+    manifest_bytes = build_checkpoint_manifest(
+        member_payloads,
+        generation_id=generation_id,
+        project_git_sha=os.getenv("GITHUB_SHA") or "unknown",
+        required_members=required_members,
+        optional_members=optional_members,
+    )
+    buffer = io.BytesIO()
     with zipfile.ZipFile(
         buffer,
         "w",
         compression=zipfile.ZIP_DEFLATED,
         compresslevel=1,
     ) as archive:
-        for path, archive_name in member_sources:
-            if not path.is_file():
-                continue
+        for archive_name, payload in sorted(member_payloads.items()):
             compression = (
                 zipfile.ZIP_STORED
                 if archive_name.endswith(".gz")
                 else zipfile.ZIP_DEFLATED
             )
-            archive.write(
-                path,
+            archive.writestr(
                 archive_name,
+                payload,
                 compress_type=compression,
                 compresslevel=1 if compression == zipfile.ZIP_DEFLATED else None,
             )
-            available.add(archive_name)
+        archive.writestr(
+            MANIFEST_MEMBER, manifest_bytes, compress_type=zipfile.ZIP_DEFLATED,
+            compresslevel=1,
+        )
 
     if backup_path is not None:
         try:
@@ -761,6 +905,8 @@ def save_runtime_state() -> Path:
 
     archive_bytes = buffer.getvalue()
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+        if archive.testzip() is not None:
+            raise RuntimeError("New runtime checkpoint ZIP failed CRC validation")
         member_metrics = [
             {
                 "name": item.filename,
@@ -770,19 +916,6 @@ def save_runtime_state() -> Path:
             }
             for item in archive.infolist()
         ]
-    required_members = {"dota2.sqlite3", "fixtures.json", "latest.json"}
-    optional_members = {
-        HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME,
-        SERIES_PLAYER_HISTORY_FILENAME, SERIES_MODEL_FILENAME, SERIES_REPORT_FILENAME,
-    }
-    missing_optional = optional_members - available
-    missing = required_members - available
-    if missing:
-        raise RuntimeError(
-            "Refusing to replace runtime state with an incomplete checkpoint; missing: "
-            + ", ".join(sorted(missing))
-        )
-
     encrypted = _encrypt_runtime_state(archive_bytes)
     STATE_ARTIFACT_PATH.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = STATE_ARTIFACT_PATH.with_name(STATE_ARTIFACT_PATH.name + ".tmp")
