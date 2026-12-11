@@ -434,8 +434,8 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
     files = []
     for path in sorted(source_root.rglob("*"), key=lambda item: item.relative_to(source_root).as_posix()):
         relative = path.relative_to(source_root).as_posix()
-        if path.is_dir():
-            continue
+        # Inspect links before is_dir()/is_file(): pathlib follows directory
+        # symlinks for is_dir(), which would otherwise hide the link itself.
         if path.is_symlink():
             target = os.readlink(path)
             files.append({
@@ -443,6 +443,8 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
                 "sha256": hashlib.sha256(target.encode("utf-8")).hexdigest(),
                 "readability_status": "not_followed", "parsing_status": "not_applicable",
             })
+            continue
+        if path.is_dir():
             continue
         if not path.is_file():
             files.append({

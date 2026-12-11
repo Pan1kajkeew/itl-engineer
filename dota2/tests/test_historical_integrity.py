@@ -225,6 +225,34 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         result = integrity.compare_manifests(before, after)
         self.assertEqual(result["deleted"], ["a.json"])
 
+    def test_directory_symlink_is_inventoried_without_following_target(self):
+        target = self.root / "target"
+        target.mkdir()
+        (target / "secret.json").write_text('{"value":"not-followed"}', encoding="utf-8")
+        link = self.root / "linked-directory"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("directory symlinks are unavailable")
+        manifest = integrity.build_manifest(self.root)
+        paths = {item["relative_path"]: item for item in manifest["files"]}
+        self.assertIn("linked-directory", paths)
+        self.assertEqual(paths["linked-directory"]["file_type"], "symlink")
+        self.assertNotIn("linked-directory/secret.json", paths)
+
+    def test_file_symlink_is_inventoried_without_following_target(self):
+        target = self.root / "target.json"
+        target.write_text('{"value":1}', encoding="utf-8")
+        link = self.root / "linked.json"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("file symlinks are unavailable")
+        manifest = integrity.build_manifest(self.root)
+        paths = {item["relative_path"]: item for item in manifest["files"]}
+        self.assertEqual(paths["linked.json"]["file_type"], "symlink")
+        self.assertEqual(paths["linked.json"]["readability_status"], "not_followed")
+
     def test_zip_crc_validation(self):
         import io
         import zipfile
