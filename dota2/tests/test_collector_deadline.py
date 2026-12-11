@@ -10,6 +10,7 @@ from dota2.collector_deadline import (
     CollectorDeadline, reset_current_deadline, set_current_deadline,
 )
 from dota2.providers.http import get_json
+from dota2.providers.pandascore import fetch_upcoming_matches
 
 
 def _response(payload=b"[]"):
@@ -91,6 +92,15 @@ class CollectorDeadlineTests(unittest.TestCase):
         self.assertEqual(second, [])
         self.assertEqual(request.call_count, 2)
         self.assertEqual(request.call_args.kwargs["timeout"], 1.0)
+
+    def test_pandascore_http_timeout_is_capped_by_collector_deadline(self):
+        clock = [100.0]
+        self._activate(clock, 2.5)
+        with patch.dict("os.environ", {"PANDASCORE_TOKEN": "fixture-token"}), \
+             patch("dota2.providers.pandascore.urllib.request.urlopen", return_value=_response()) as request:
+            result = fetch_upcoming_matches()
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual(request.call_args.kwargs["timeout"], 2.5)
 
     def test_cancellation_does_not_schedule_retry(self):
         clock = [100.0]
