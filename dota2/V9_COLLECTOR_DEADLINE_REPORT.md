@@ -44,3 +44,18 @@ The first V9 CI run at SHA `8d96f90caeac36c3fa6d13a6bebeca0fccce90b9` passed 389
 ## Remaining limitation
 
 The deadline controls Collector-owned synchronous network operations and their explicit pacing sleeps. It cannot forcibly interrupt arbitrary CPU-bound Python work or a blocking third-party operation that ignores its supplied timeout. The GitHub Actions job timeout remains an independent outer process-level safety limit.
+
+
+## Final CI evidence for this implementation slice
+
+- Workflow: Dota 2 Intelligence CI
+- Run ID: `48755637938`
+- Exact tested source SHA: `4df4400495e256b37239a7856a67ecf3abf08de4`
+- Result: SUCCESS
+- Python tests: 403 passed
+- Compile package: PASS
+- Dashboard JavaScript validation: PASS
+- Container build: PASS
+- Run URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48755637938
+
+This run includes the collector deadline propagation, deterministic deadline tests, isolated recovery E2E, and expanded crash-injection tests present at the tested SHA.
