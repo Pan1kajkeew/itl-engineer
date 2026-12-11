@@ -49,6 +49,10 @@ class CollectorDeadline:
         return self.remaining <= 0.0
 
 
+def emit_collector_event(event: str, **fields) -> None:
+    _emit(event, **fields)
+
+
 def current_deadline() -> CollectorDeadline | None:
     return _ACTIVE_DEADLINE.get()
 
@@ -62,6 +66,6 @@ def reset_current_deadline(token) -> None:
 
 
 __all__ = [
-    "CollectorDeadline", "current_deadline",
+    "CollectorDeadline", "current_deadline", "emit_collector_event",
     "set_current_deadline", "reset_current_deadline",
 ]
