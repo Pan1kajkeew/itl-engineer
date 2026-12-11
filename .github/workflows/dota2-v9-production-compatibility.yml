@@ -1,0 +1,43 @@
+name: DOTA2TY V9 production artifact compatibility and isolated restore proof
+
+on:
+  push:
+    branches:
+      - fix/dota2ty-v9-recovery-proof-deadline
+    paths:
+      - "dota2/tools/production_artifact_compatibility.py"
+      - ".github/workflows/dota2-v9-production-compatibility.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: dota2ty-v9-production-artifact-proof
+  cancel-in-progress: false
+
+jobs:
+  production-artifact-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout V9 branch
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements-dota2.txt
+
+      - name: Decrypt real historical backups and restore into isolated temporary directories
+        env:
+          GITHUB_REPOSITORY: \${{ github.repository }}
+          GITHUB_TOKEN: \${{ github.token }}
+          DOTA2_STATE_KEY: \${{ secrets.DOTA2_STATE_KEY }}
+          DOTA2_RUNTIME_ARTIFACT_IDS: "16575030192,16574553219,16574491069"
+          DOTA2_CALIBRATION_ARTIFACT_ID: "16338389715"
+        run: python -m dota2.tools.production_artifact_compatibility
