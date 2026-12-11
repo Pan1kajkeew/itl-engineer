@@ -1,13 +1,13 @@
 # Dota2ty Historical Data Inventory
 
-Status: source-code inventory for integration staging branch; production contents and counts are NOT VERIFIED.
-Audit date: 2026-12-10
-Branch: integration/dota2ty-mainline-20261210
-Reference head: source inventory refreshed on the integration branch; exact final HEAD is recorded in DOTA2TY_P0_ACCEPTANCE.md
+Status: pinned production Actions artifacts inventoried read-only; full production runtime filesystem NOT SCANNED.
+Audit date: 2026-12-11
+Branch: fix/dota2ty-v9-recovery-proof-deadline
+Reference head: ad0d15ae18e7361307a050ca21e5dad0ec4849f2
 
 ## Scope and evidence boundary
 
-This inventory is derived from the checked-out source paths and writers/readers on the PR #108 branch. It does not claim access to the production runner filesystem or decrypt production runtime artifacts. No production artifact was downloaded or decrypted during this audit. Record counts, byte sizes, hashes, and timestamp ranges for production data remain UNKNOWN until a read-only manifest is run against a quiesced production snapshot.
+This inventory combines source-code contracts with a read-only inspection of two pinned GitHub Actions production artifacts. The runtime artifact was downloaded and decrypted only inside an ephemeral GitHub runner using the repository secret; the secret and decrypted payload were not emitted. The decrypted archive was extracted into a temporary directory, inventoried, and restored into a separate temporary target. No production filesystem path was written, no Actions artifact was changed/deleted, and no production restore was attempted. This is an artifact-level inventory, not a recursive scan of every production runner directory.
 
 ## Canonical runtime checkpoint members
 
@@ -27,7 +27,7 @@ This inventory is derived from the checked-out source paths and writers/readers 
 
 Optional members are omitted when their source path does not exist, but the integrated checkpoint now reports the full expected optional-member set, omissions, and an explicit `COMPLETE` or `PARTIAL_OPTIONAL_ARTIFACTS_MISSING` status. This is diagnostic completeness, not proof that optional history is complete or that a historical manifest is embedded in the checkpoint.
 
-The encrypted member is written as `data/runtime-state.enc`. New writes use the authenticated AES-256-GCM v2 envelope; the reader retains legacy Fernet compatibility. The inner ZIP stores already compressed `.gz` members without another DEFLATE pass. The outer GitHub Actions artifact wraps the encrypted file.
+The encrypted member is written as data/runtime-state.enc. V9 writes use the authenticated AES-256-GCM v2 envelope; the reader retains legacy Fernet compatibility. The inner ZIP stores already compressed .gz members without another DEFLATE pass. The outer GitHub Actions artifact wraps the encrypted file. The pinned current-main runtime artifact inspected on 2026-12-11 used a legacy Fernet envelope and did not contain dota2ty-checkpoint-manifest.json; its manifest status is LEGACY_UNVERIFIED. No stored production AES-GCM v2 artifact was found in the pinned artifact.
 
 ## Historical and model source definitions
 
@@ -106,7 +106,7 @@ Other runtime files and directories must be discovered from an actual runtime-ro
 5. Timestamped output snapshots and the five output groups are not included as separate checkpoint members. SQLite may contain rolling snapshot payloads, but that does not prove parity for all output files.
 6. No Historical Integrity Manifest is currently part of the checkpoint contract.
 7. No production byte-level or logical before/after restore comparison has been established by this source audit.
-8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
+9. The pinned production SQLite database had PRAGMA user_version=0; an isolated copy migrated to schema version 2 with all 5 existing table row counts preserved. The new opendota_match_details table was created empty and the migration was idempotent.
 8. The integration schema is version 2 and includes `opendota_match_details`; the original PR #108 branch is version 1.
 
 ## Confirmed identity and time fields for manifest logic
@@ -139,9 +139,59 @@ The new encrypted checkpoint format embeds `dota2ty-checkpoint-manifest.json` (f
 
 This checkpoint manifest is distinct from the full recursive runtime historical inventory described above. It does not silently promote unknown formats to verified. Parquet is semantically inspected when PyArrow is available; V9 CI verified FULL_VALIDATION on generated fixtures with PyArrow 26.0.1 and HASH_ONLY behavior without PyArrow.
 
-Production inventory and restore remain NOT VERIFIED until a quiesced production snapshot is inspected and a full isolated end-to-end recovery is executed.
+Parquet FULL_VALIDATION is verified only for generated fixtures with PyArrow installed; the pinned production archive contained no Parquet member. Pinned production artifact inventory and isolated actual-artifact restore are now verified. A full recursive production filesystem scan and any production restore remain NOT PERFORMED.
 
 
 ## V9 verification boundary
 
-The V9 isolated recovery E2E test creates its own synthetic historical fixtures in a temporary directory. It does not scan, copy, modify, or claim verification of production historical artifacts. Existing inventory records remain preserved. A fresh production/runtime inventory and real historical Fernet/AES-GCM artifact validation remain NOT VERIFIED until performed against permitted source artifacts in an isolated read-only workflow. V9 CI validated generated Parquet fixtures with PyArrow installed; this does not assert that production history contains Parquet or certify any production Parquet artifact. No retention policy was changed and no historical artifact was deleted.
+The V9 isolated recovery E2E test creates its own synthetic historical fixtures in a temporary directory. It does not scan, copy, modify, or claim verification of production historical artifacts. Existing inventory records remain preserved. Real historical Fernet compatibility is PASS against artifact 16505779055. The actual payload was re-encrypted/decrypted with V9 AES-GCM v2 and SHA-256 matched, but no stored production AES-GCM artifact was available. Pinned production artifact inventory and actual-artifact isolated restore are PASS; full runtime filesystem scan and production restore remain NOT PERFORMED. V9 CI validated generated Parquet fixtures with PyArrow installed; the pinned production archive contained no Parquet file. No retention policy was changed and no historical artifact was deleted.
+
+
+## V9 read-only production artifact audit — 2026-12-11
+
+Audit report: V9_PRODUCTION_READONLY_AUDIT.md
+Exact-head workflow: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48762024697
+Exact tested V9 SHA: ad0d15ae18e7361307a050ca21e5dad0ec4849f2
+
+### Pinned runtime artifact
+
+- Artifact: dota2-runtime-state, ID 16505779055, 194,386,912 bytes.
+- Source: successful main workflow run 48757922581, main SHA 7d56063ca1ac4f74eb7699c758f8c892cc43e118.
+- Encryption: legacy Fernet; real decrypt PASS.
+- Inner ZIP: CRC PASS, 9 members, 724,719,395 uncompressed bytes, no duplicate or unknown members.
+- Inventory: 9/9 readable, 0 parse failures, 0 unreadable.
+- Member types: 6 JSON, 2 GZIP, 1 SQLite.
+- Manifest: absent; status LEGACY_UNVERIFIED.
+
+### Historical records in the runtime artifact
+
+| Member | Records | Identity check | UTC range |
+|---|---:|---|---|
+| historical/top10_map_history.json.gz | 230,198 | unique match_id, 0 duplicates/missing | 2012-06-05 — 2026-12-10 |
+| historical/player_series_observations.json.gz | 2,415 | unique match_id, 0 duplicates/missing | 2023-12-08 — 2026-12-18 |
+| fixtures.json | 8 | unique id | 2026-12-11 — 2026-12-14 |
+
+### SQLite facts
+
+- File size: 712,167,424 bytes.
+- Source user_version: 0.
+- SQLite integrity: PASS; foreign-key violations: 0.
+- Existing table rows: state 32, snapshots 288, sent_events 199, map_forecast_observations 0, telegram_users 1.
+- The source database had no WAL/SHM sidecars in the artifact.
+
+### Separate historical calibration artifact
+
+- Artifact: dota2-historical-calibration, ID 16338389715, 6,546,124 bytes.
+- Source: successful main workflow run 48403978178, main SHA 60ebba7dfe860325dabe4cefe5e9416a5bb7b649.
+- ZIP CRC PASS; exactly 3 expected members; 0 duplicate members; all 3 files parsed.
+- History: 230,180 records, unique match_id, 0 duplicates/missing, complete-history flag true.
+- Model status CALIBRATED; 6 quality checks passed; 201,182 samples (140,795 train / 30,198 calibration / 30,189 test).
+
+### Isolated restore and migration
+
+- Restored all 9 runtime archive members into a temporary target through the durable restore journal.
+- Byte and logical fingerprints matched; post-install SQLite validation passed; journal was cleaned; repeated recovery returned NO_PENDING_RESTORE.
+- On the isolated restored copy only, migration moved user_version 0 → 2.
+- All 5 pre-existing table row counts were preserved; migration was idempotent; opendota_match_details was created with 0 rows.
+- SQLite policy verified: WAL, busy timeout 30,000 ms, foreign keys ON, synchronous FULL; TRUNCATE checkpoint completed; post-checkpoint integrity PASS and FK violations 0.
+- No production path, source artifact, retention policy, or production database was modified.
