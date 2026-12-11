@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gzip
+import gzip
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -45,6 +46,29 @@ def _validate_payload(name: str, payload: bytes) -> str:
             raise ValueError(f"Invalid JSON root in checkpoint member: {name}")
         return "JSON_VERIFIED"
     if name.endswith((".sqlite", ".sqlite3", ".db")) or payload.startswith(b"SQLite format 3\x00"):
+        return "SQLITE_VALIDATION_DEFERRED_TO_DATABASE_CHECK"
+    return "HASH_ONLY"
+
+
+def _validate_payload(name: str, payload: bytes) -> str:
+    """Validate structured JSON/GZIP members; SQLite checks remain in the runner."""
+    if name.endswith(".json.gz") or payload.startswith(b"\\x1f\\x8b"):
+        try:
+            value = json.loads(gzip.decompress(payload).decode("utf-8"))
+        except (OSError, EOFError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Invalid GZIP/JSON checkpoint member: {name}") from exc
+        if not isinstance(value, (dict, list)):
+            raise ValueError(f"Invalid JSON root in checkpoint member: {name}")
+        return "GZIP_JSON_VERIFIED"
+    if name.endswith(".json"):
+        try:
+            value = json.loads(payload.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Invalid JSON checkpoint member: {name}") from exc
+        if not isinstance(value, (dict, list)):
+            raise ValueError(f"Invalid JSON root in checkpoint member: {name}")
+        return "JSON_VERIFIED"
+    if name.endswith((".sqlite", ".sqlite3", ".db")) or payload.startswith(b"SQLite format 3\\x00"):
         return "SQLITE_VALIDATION_DEFERRED_TO_DATABASE_CHECK"
     return "HASH_ONLY"
 
@@ -151,6 +175,8 @@ def validate_checkpoint_manifest(
         payload = members[name]
         if entry.get("file_size") != len(payload) or entry.get("sha256") != _sha256(payload):
             raise ValueError(f"Checkpoint member integrity mismatch: {name}")
+        if entry.get("verification_status") != _validate_payload(name, payload):
+            raise ValueError(f"Checkpoint member validation status mismatch: {name}")
         actual_status = _validate_payload(name, payload)
         if entry.get("verification_status") != actual_status:
             raise ValueError(f"Checkpoint member validation status mismatch: {name}")

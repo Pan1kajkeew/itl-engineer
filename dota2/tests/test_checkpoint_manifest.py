@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import json
 import unittest
 
@@ -54,6 +55,13 @@ class CheckpointManifestTests(unittest.TestCase):
                 members, generation_id="generation-3",
                 required_members=self.required, optional_members=self.optional,
             )
+
+    def test_corrupt_json_and_gzip_members_are_rejected(self):
+        for name, payload in (("fixtures.json", b"{invalid"), ("historical/map.json.gz", b"\\x1f\\x8bcorrupt")):
+            members = dict(self.members)
+            members[name] = payload
+            with self.assertRaisesRegex(ValueError, "Invalid"):
+                build_checkpoint_manifest(members, generation_id="invalid", required_members=self.required, optional_members=self.optional)
 
     def test_modified_member_is_rejected(self):
         raw = build_checkpoint_manifest(
