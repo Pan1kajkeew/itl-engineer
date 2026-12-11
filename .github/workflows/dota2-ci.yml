@@ -37,7 +37,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: dota2-ci-v2-${{ github.ref }}
+  group: dota2-ci-v3-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
