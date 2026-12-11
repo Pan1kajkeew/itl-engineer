@@ -351,7 +351,7 @@ def _json_members_validate(root: Path, member_names: set[str]) -> None:
 def _audit_isolated_schema_migration(database_path: Path, source_table_counts: dict) -> dict:
     """Apply V9 schema migrations only to the disposable restored database copy."""
     before_counts = {}
-    with connect_sqlite(database_path) as db:
+    with _stage("isolated_sqlite_connect_and_policy", lambda: connect_sqlite(database_path)) as db:
         policy = {
             "journal_mode": str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower(),
             "busy_timeout_ms": int(db.execute("PRAGMA busy_timeout").fetchone()[0]),
@@ -370,8 +370,8 @@ def _audit_isolated_schema_migration(database_path: Path, source_table_counts: d
         if before_counts != source_table_counts:
             raise ValueError("Isolated pre-migration table counts differ from the restored source")
 
-        migrated_version = migrate_schema(db)
-        repeated_version = migrate_schema(db)
+        migrated_version = _stage("isolated_schema_migration", lambda: migrate_schema(db))
+        repeated_version = _stage("isolated_schema_migration_idempotency", lambda: migrate_schema(db))
         after_tables = [
             str(row[0]) for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -394,10 +394,10 @@ def _audit_isolated_schema_migration(database_path: Path, source_table_counts: d
     if integrity != ("ok",) or fk_rows:
         raise ValueError("SQLite integrity or foreign-key validation failed after migration")
 
-    checkpoint = checkpoint_sqlite(database_path, mode="TRUNCATE")
-    post_checkpoint = github_runner._validate_sqlite_database(
+    checkpoint = _stage("isolated_wal_checkpoint_truncate", lambda: checkpoint_sqlite(database_path, mode="TRUNCATE"))
+    post_checkpoint = _stage("isolated_post_checkpoint_integrity", lambda: github_runner._validate_sqlite_database(
         database_path.read_bytes(), "post-migration isolated checkpoint"
-    )
+    ))
     if post_checkpoint["integrity"] != "ok" or post_checkpoint["foreign_key_violations"] != 0:
         raise ValueError("Post-migration checkpoint failed SQLite integrity validation")
 
