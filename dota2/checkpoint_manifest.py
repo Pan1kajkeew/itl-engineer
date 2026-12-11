@@ -1,6 +1,7 @@
 """Versioned integrity contract embedded in encrypted runtime checkpoints."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -23,6 +24,29 @@ def _validate_member_name(name: str) -> None:
     path = PurePosixPath(name)
     if not name or path.is_absolute() or "\\" in name or any(part in {"", ".", ".."} for part in path.parts):
         raise ValueError(f"Unsafe checkpoint member path: {name!r}")
+
+
+def _validate_payload(name: str, payload: bytes) -> str:
+    """Validate structured JSON/GZIP members; SQLite checks remain with the DB validator."""
+    if name.endswith(".json.gz") or payload.startswith(b"\x1f\x8b"):
+        try:
+            document = json.loads(gzip.decompress(payload).decode("utf-8"))
+        except (OSError, EOFError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Invalid GZIP/JSON checkpoint member: {name}") from exc
+        if not isinstance(document, (dict, list)):
+            raise ValueError(f"Invalid JSON root in checkpoint member: {name}")
+        return "GZIP_JSON_VERIFIED"
+    if name.endswith(".json"):
+        try:
+            document = json.loads(payload.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Invalid JSON checkpoint member: {name}") from exc
+        if not isinstance(document, (dict, list)):
+            raise ValueError(f"Invalid JSON root in checkpoint member: {name}")
+        return "JSON_VERIFIED"
+    if name.endswith((".sqlite", ".sqlite3", ".db")) or payload.startswith(b"SQLite format 3\x00"):
+        return "SQLITE_VALIDATION_DEFERRED_TO_DATABASE_CHECK"
+    return "HASH_ONLY"
 
 
 def build_checkpoint_manifest(
@@ -56,7 +80,7 @@ def build_checkpoint_manifest(
                 "zip" if payload.startswith(b"PK\x03\x04") else
                 "unknown"
             ),
-            "verification_status": "HASHED",
+            "verification_status": _validate_payload(name, payload),
         })
     available = set(members)
     missing_required = sorted(required - available)
@@ -127,6 +151,9 @@ def validate_checkpoint_manifest(
         payload = members[name]
         if entry.get("file_size") != len(payload) or entry.get("sha256") != _sha256(payload):
             raise ValueError(f"Checkpoint member integrity mismatch: {name}")
+        actual_status = _validate_payload(name, payload)
+        if entry.get("verification_status") != actual_status:
+            raise ValueError(f"Checkpoint member validation status mismatch: {name}")
     missing_optional = sorted(optional_members - available)
     expected_missing = sorted(document.get("missing_optional_members", []))
     if missing_optional != expected_missing:
