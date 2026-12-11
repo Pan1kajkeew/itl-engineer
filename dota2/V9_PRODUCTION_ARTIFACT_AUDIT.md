@@ -1,116 +1,122 @@
 # DOTA2TY V9 — Production Artifact Audit
 
-**Status:** PARTIAL — real legacy Fernet backups verified; no real AES-256-GCM historical backup found.
-**Scope:** Read-only GitHub Actions artifact inspection plus restore into isolated temporary directories. No production runtime path or Actions artifact is modified or deleted.
+**Disposition: PARTIAL.** Real legacy Fernet backups have been decrypted and restored in isolated environments. No real stored AES-256-GCM historical backup has been found. PR #110 is still open, and no production deployment or restore was attempted.
 
-## Fresh real-backup verification
+## Read-only artifact inventory
 
-Workflow run: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48887673352  
-Verified V9 source SHA: \`41efc4b7b05a71a13405d3ad39434871ac8fe70c\`
+GitHub Actions inventory snapshot: **77 artifacts**.
 
-Three current successful \`main\` runtime artifacts were downloaded and independently checked:
+| Artifact family | Count | Classification |
+|---|---:|---|
+| \`dota2-runtime-state\` | 5 | Main-branch encrypted runtime backups |
+| \`dota2-historical-calibration\` | 17 | 15 main-branch history artifacts; 2 feature-branch artifacts excluded from production scope |
+| \`dota2ty-production-readonly-audit-report\` | 5 | Sanitized audit reports, not backup payloads |
+| \`ITL-Engineer-Release\` | 50 | Release artifacts; 49 feature-branch and 1 main-branch. Main and feature samples contain only \`app-release-unsigned.apk\`, not historical datasets |
 
-| Artifact ID | Envelope | Decrypt | Isolated restore | SQLite |
-|---|---|---|---|---|
-| 16575030192 | legacy Fernet | PASS | PASS | integrity ok; 0 FK violations |
-| 16574553219 | legacy Fernet | PASS | PASS | integrity ok; 0 FK violations |
-| 16574491069 | legacy Fernet | PASS | PASS | integrity ok; 0 FK violations |
+The inventory is limited to GitHub Actions artifacts. It is not a recursive scan of a live VDS or production filesystem. No artifacts were changed or deleted by this audit.
 
-Each runtime artifact contained the same nine logical members:
-- \`dota2.sqlite3\`
-- \`fixtures.json\`
-- \`latest.json\`
-- \`historical/top10_map_history.json.gz\`
-- \`historical/player_series_observations.json.gz\`
-- \`calibration/model.json\`
-- \`calibration/report.json\`
-- \`calibration/series_model.json\`
-- \`calibration/series_report.json\`
+## Real runtime backup verification
 
-Each decrypted archive passed ZIP CRC validation. The restore proof installed all nine members into a fresh \`TemporaryDirectory\`, compared every restored file byte-for-byte, checked SQLite integrity and foreign keys, and confirmed the restore journal was cleaned after commit. No production data was changed.
+The following actual encrypted runtime backups were inspected. The first three were tested in workflow run 48887673352; the later two were tested by the canonical production audit.
 
-Per-artifact SQLite inventory:
-- \`integrity_check = ok\`
-- \`foreign_key_check = 0 violations\`
-- tables: \`snapshots=288\`, \`sent_events=228\`, \`state=32\`, \`telegram_users=1\`, \`map_forecast_observations=0\`
-- runtime state contained 32 keys, including Telegram update offset and scheduler last-success state.
+| Artifact ID | Format | Decryption | Isolated restore |
+|---|---|---|---|
+| 16575030192 | legacy Fernet | PASS | PASS |
+| 16574553219 | legacy Fernet | PASS | PASS |
+| 16574491069 | legacy Fernet | PASS | PASS; later rotated out by the existing artifact-retention job |
+| 16573953168 | legacy Fernet | PASS | PASS |
+| 16573119317 | legacy Fernet | PASS | PASS |
 
-All three artifacts are pre-manifest legacy backups: \`LEGACY_UNVERIFIED\`. This is expected for their creation generation; V9 successfully read and restored them through the legacy compatibility path, but they do not carry a Manifest v2 proof.
+At the inventory snapshot, four of the five currently retained runtime artifacts had been directly verified. The remaining newly uploaded artifact was \`16574269035\`, produced by main workflow run \`48888344377\`; that producer run had not yet reached a completed-success state, so the canonical audit correctly did not select it. Its upload and encrypted-checkpoint validation steps had succeeded.
 
-## AES-256-GCM compatibility
+### Verified runtime payload details
 
-For each real decrypted runtime payload, the current V9 AES-256-GCM writer re-encrypted the actual payload and the current reader decrypted it back successfully. Authentication-tag tampering was rejected.
+Canonical audit run 48888593949 selected artifact \`16573119317\`:
+- Envelope: \`FERNET_LEGACY\`; decryption: PASS.
+- Outer and inner ZIP CRC: PASS.
+- Nine members inventoried; zero unreadable files and zero parse failures.
+- Manifest status: \`LEGACY_UNVERIFIED\`; these backups predate V8 Manifest v2 integration.
+- Runtime map history: 230,214 records; zero duplicate or missing \`match_id\`.
+- Player/series observations: 2,981 records; duplicate and missing-key checks passed.
+- SQLite size: 712,679,424 bytes.
+- SQLite \`integrity_check=ok\`; foreign-key violations: 0.
+- Table counts: \`snapshots=288\`, \`sent_events=228\`, \`state=32\`, \`telegram_users=1\`, \`map_forecast_observations=0\`.
 
-- Real historical Fernet artifacts decrypted: **3**
-- Real historical AES-256-GCM artifacts found: **0**
-- AES-GCM production-code round-trip on actual decrypted payload: **PASS**
-- AES-GCM authentication-tag tamper rejection: **PASS**
+### Isolated production-like restore and schema proof
 
-Therefore, real historical AES-GCM backup compatibility remains **NOT VERIFIED** because no such historical artifact was present in the inspected production artifact set. Do not mark this criterion complete.
+The canonical audit restored all nine runtime members to a fresh temporary target:
+- Byte comparison and logical inventory fingerprint: PASS.
+- Post-install SQLite validation: PASS.
+- Restore journal cleanup after commit: PASS.
+- Repeated recovery: \`NO_PENDING_RESTORE\`.
+- Schema migration on the temporary restored database: \`user_version 0 → 2\`.
+- Migration idempotency: PASS.
+- All five pre-existing table row counts preserved.
+- New \`opendota_match_details\` table had zero rows.
+- WAL TRUNCATE checkpoint: PASS.
+- Post-checkpoint SQLite integrity: \`ok\`; foreign-key violations: 0.
+
+This is a production-like restore of a real backup into an isolated temporary environment. It is not a restore to the production runtime.
+
+## Fernet and AES-256-GCM compatibility
+
+- Five real runtime backup artifacts have been decrypted across the current and recently rotated artifact set; all inspected envelopes were legacy Fernet.
+- Real historical AES-256-GCM artifacts found: **0**.
+- V9 AES-256-GCM writer re-encrypted the actual decrypted production payload; the reader recovered identical bytes: PASS.
+- AES-GCM authentication-tag tampering was rejected: PASS.
+- Synthetic AES-GCM backup/restore and tamper tests also pass in the V9 test suite.
+
+Therefore, compatibility with a real stored historical AES-GCM artifact remains **NOT VERIFIED**. The production writer/reader code path is tested, but that is not proof of a historical AES-GCM backup.
 
 ## Historical calibration inventory
 
-Artifact ID: \`16338389715\` (\`dota2-historical-calibration\`).
+Pinned successful main artifact: \`16338389715\` (\`dota2-historical-calibration\`).
 
-- Outer ZIP CRC: PASS.
-- Members: model JSON, report JSON, gzip-compressed map history.
-- History schema: 2; \`history_complete=true\`.
-- Historical map rows: **230,180**.
-- Unique \`match_id\`: **230,180**.
-- Missing IDs / duplicate IDs / missing start times: **0 / 0 / 0**.
-- Date range: 2012-06-05 through 2026-12-09 UTC.
-- Top teams: 10.
-- Calibration split: train 140,795; calibration 30,198; test 30,189.
-- JSON and gzip parsing: PASS.
-
-The separate runtime snapshot history had 230,214 unique map identities in the three current backups. This is a different snapshot generation from the pinned calibration artifact and must not be conflated with its 230,180-row count.
-
-## Canonical production-like audit
-
-The repository already contains \`dota2/production_readonly_audit.py\`, which additionally performs:
-- read-only selection of successful \`main\` artifacts;
-- historical inventory and semantic calibration reconciliation;
-- SQLite integrity / foreign-key checks;
-- isolated restore journal transaction and logical fingerprint comparison;
-- idempotent journal recovery;
-- V9 schema migration and WAL checkpoint validation on the temporary restored database only.
-
-An earlier successful canonical audit (workflow run 48762908351, report artifact 16511412188) passed these checks, including schema version 0 → 2, migration idempotency, preservation of pre-existing table row counts, WAL checkpoint, and post-checkpoint SQLite integrity. A refresh against the newest production artifact set is being run separately; its result must be recorded before claiming current production-like acceptance.
-
-## Fresh canonical audit on current V9 HEAD
-
-Workflow run: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48888166865  
-V9 source SHA: \`1199d8cc0419240fa3218024c02e693c156e719e\`  
-Sanitized report artifact: \`16576180122\`.
-
-<badge>PASS</badge> The canonical \`dota2/production_readonly_audit.py\` completed successfully against a current successful \`main\` runtime backup and the pinned historical calibration artifact.
-
-Runtime artifact selected by the canonical audit: \`16573953168\`:
-- Source format: \`FERNET_LEGACY\`; decryption: PASS.
-- Outer and inner ZIP CRC: PASS.
-- 9 files inventoried; 0 unreadable; 0 parse failures.
-- SQLite: \`integrity_check=ok\`; foreign-key violations: 0.
-- Isolated restore: PASS; 9 files; byte and logical fingerprint match; post-install SQLite validation PASS; restore journal cleanup PASS; repeated recovery \`NO_PENDING_RESTORE\`.
-- Isolated V9 schema migration: \`user_version 0 → 2\`; migration idempotency PASS; all 5 pre-existing table row counts preserved; new \`opendota_match_details\` table has 0 rows; WAL TRUNCATE checkpoint PASS; post-checkpoint SQLite integrity PASS; foreign-key violations 0.
-- AES-GCM rewrap/decrypt of the actual payload: PASS; authentication-tag tampering rejected: PASS.
-- A real AES-GCM historical artifact was not present in the selected production backup.
-
-Historical calibration artifact \`16338389715\` was revalidated:
-- 230,180 history rows and 230,180 unique match IDs.
+- ZIP CRC, gzip integrity, and JSON parsing: PASS.
+- Schema version 2; \`history_complete=true\`.
+- 230,180 history rows and 230,180 unique \`match_id\`.
 - Missing IDs, duplicate IDs, and missing timestamps: 0.
-- \`history_complete=true\`; model status \`CALIBRATED\`; six quality checks passed.
-- Calibration split counts reconcile: train 140,795; calibration 30,198; test 30,189.
+- Time range: 2012-06-05 through 2026-12-09 UTC.
+- Ten tracked top teams.
+- Calibration samples reconcile: train 140,795; calibration 30,198; test 30,189; total 201,182.
+- Model status: \`CALIBRATED\`; six quality checks passed; no failed quality gates.
 
-The full V9 CI run on the same SHA succeeded:
-- \`python-tests\`: 413 tests passed (one expected PyArrow-dependent skip in the no-PyArrow job).
-- \`parquet-pyarrow\`: 413 tests passed with PyArrow installed.
+The 230,180-row calibration artifact and the 230,214-row runtime snapshot are different snapshot generations and must not be conflated. The metadata inventory found 15 main-branch calibration artifacts and two feature-branch artifacts; semantic validation above applies to the pinned latest successful main artifact.
+
+## CI and audit evidence
+
+**Exact V9 HEAD:** \`ff3b81f307f1b3a1e83880b8aad55ea5f1be8f94\`
+
+- Full CI run 48888593949: SUCCESS.
+- \`python-tests\`: 413 tests; one expected PyArrow-dependent skip in the no-PyArrow environment.
+- \`parquet-pyarrow\`: 413 tests passed with PyArrow 26.0.1.
 - \`container-build\`: PASS.
 - compileall and dashboard JavaScript validation: PASS.
+- Canonical read-only production audit: PASS.
+- Sanitized audit report artifact: \`16573909231\`.
+- Earlier canonical audit run 48888166865 also passed; report artifact \`16576180122\`.
 
-## Safety boundary
+Workflow links:
+- [Exact-head V9 CI and canonical audit](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48888593949)
+- [Earlier canonical audit](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48888166865)
+- [Real artifact compatibility check for three backups](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48887673352)
 
-- No live production database was opened or modified.
-- No production backup or Actions artifact was updated or deleted.
-- No key, decrypted payload, or database row content is emitted in the report.
-- All restore targets are disposable temporary directories.
-- PR #110 remains the V8 dependency. V9 integration order is not changed until PR #110 is accepted.
+## Safety and integration boundary
+
+- Production runtime paths were not modified.
+- Actions artifacts were not updated or deleted by the audit.
+- No secret or decrypted payload was emitted.
+- All restore targets were disposable temporary directories.
+- No direct live VDS filesystem inventory was performed.
+- PR #110 remains open and unchanged. V9 PR #111 remains based on the V8 checkpoint/manifest branch.
+- No merge, production deployment, production restore, retention-policy change, or historical data deletion was performed.
+
+## Remaining before V9 can be COMPLETE
+
+1. Complete read-only verification of the newly uploaded runtime artifact \`16574269035\` after its producing main workflow run is completed successfully.
+2. Locate a real historical AES-256-GCM backup or explicitly retain this criterion as NOT VERIFIED if none exists.
+3. Accept PR #110 first. Only then re-evaluate V9's base, dependency, and integration order.
+4. Verify a new production artifact created after V8 integration contains and validates Manifest v2.
+5. Production deployment/restore acceptance remains a separately authorized operation; it was not attempted here.
+
+V9 remains **PARTIAL**, not Production Ready.
