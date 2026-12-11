@@ -32,3 +32,8 @@ Scope: isolated temporary directories only. All scenarios use synthetic file gen
 ## Status
 
 Matrix implementation is present in the V9 branch. The exact current HEAD must pass the full GitHub Actions workflow before any scenario is marked CI-verified.
+
+
+## CI verification
+
+All fault-injection tests in this matrix passed as part of the full 403-test suite in GitHub Actions run `48755637938` at source SHA `4df4400495e256b37239a7856a67ecf3abf08de4`. The workflow also passed Python compilation, dashboard JavaScript validation, and container build. Run: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48755637938.
