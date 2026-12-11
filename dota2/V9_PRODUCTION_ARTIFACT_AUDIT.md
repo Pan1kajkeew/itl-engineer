@@ -101,6 +101,24 @@ Workflow links:
 - [Earlier canonical audit](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48888166865)
 - [Real artifact compatibility check for three backups](https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48887673352)
 
+
+### Final retained-artifact audit
+
+The final refresh selected the newly completed runtime artifact \`16574269035\` from successful main run \`48888344377\`.
+
+- Canonical audit workflow run: \`48889416390\`.
+- Exact V9 source SHA: \`97358dfc0469e051ce433f2db257167a07927368\`.
+- Sanitized report artifact: \`16575608296\`.
+- Overall audit: PASS.
+- Source envelope: \`FERNET_LEGACY\`; decryption: PASS.
+- Nine members, 0 unreadable files, 0 parse failures; SQLite integrity \`ok\`; foreign-key violations 0.
+- Isolated restore: PASS; 9 files; byte/logical fingerprint PASS; journal cleanup PASS; repeated recovery \`NO_PENDING_RESTORE\`.
+- Isolated schema migration: \`user_version 0 → 2\`; idempotent; all five pre-existing table row counts preserved; WAL TRUNCATE checkpoint and post-checkpoint integrity PASS.
+- AES-GCM rewrap/decrypt of actual payload and authentication-tag tamper rejection: PASS.
+- Real historical AES-GCM envelope found: no.
+
+The final exact-head CI run \`48889416390\` also passed: 413 tests in the no-PyArrow job (one expected dependency-specific skip), 413 tests with PyArrow 26.0.1, and container build PASS.
+
 ## Safety and integration boundary
 
 - Production runtime paths were not modified.
