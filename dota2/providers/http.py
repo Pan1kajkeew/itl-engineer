@@ -67,6 +67,8 @@ def _retry_sleep_budget_seconds() -> float:
 
 
 def _deadline_failure(retry_count: int, reason: str) -> tuple[None, dict]:
+    if retry_count > 0:
+        emit_collector_event("retry_skipped_deadline", retry_count=retry_count)
     emit_collector_event("deadline_exhausted", retry_count=retry_count, reason=reason)
     return None, {
         "status": "DEADLINE_EXHAUSTED",
