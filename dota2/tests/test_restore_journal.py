@@ -422,5 +422,39 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertFalse(journal.exists())
 
 
+    def test_crash_before_preparing_journal_leaves_no_transaction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            with patch.object(restore_journal, "_write_journal", side_effect=SystemExit("before PREPARING")):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+            self.assertFalse(journal.exists())
+            self.assertEqual(restore_journal.recover_pending_restore(journal), "NO_PENDING_RESTORE")
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+    def test_crash_after_rollback_before_cleanup_is_idempotently_finalized(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_cleanup = restore_journal._cleanup_entries
+            def crash_cleanup(entries):
+                raise SystemExit("crash after rollback before cleanup")
+            with patch.object(restore_journal, "_cleanup_entries", side_effect=crash_cleanup):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(
+                        payloads, destinations, journal_path=journal,
+                        post_install_validator=lambda: (_ for _ in ()).throw(RuntimeError("reject")),
+                    )
+            self.assertTrue(journal.exists())
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+            with patch.object(restore_journal, "_cleanup_entries", side_effect=real_cleanup):
+                self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
+            self.assertFalse(journal.exists())
+
 if __name__ == "__main__":
     unittest.main()
