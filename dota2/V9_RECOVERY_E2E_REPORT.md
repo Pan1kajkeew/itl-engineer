@@ -34,9 +34,11 @@ The new test `dota2/tests/test_recovery_e2e.py::IsolatedRecoveryEndToEndTests.te
 - Parquet is not included in this E2E scenario; optional-dependency Parquet validation remains a separate acceptance item.
 - The test runs isolated from production directories and credentials.
 
-Exact-head CI must pass before this report can be considered CI-verified.
+Exact-head CI passed for the implementation at SHA `a14a95b68443e0cfd587657e25d4ef0a947bc161`; see the final CI evidence below.
 
 
-## CI result
+## Exact-head CI result
 
-The E2E test passed in GitHub Actions run `48755637938` at source SHA `4df4400495e256b37239a7856a67ecf3abf08de4`. The full suite reported 403 tests passed; the container-build, compile, and dashboard JavaScript jobs also passed. Run: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48755637938.
+The isolated recovery E2E test passed in GitHub Actions run `48756625957` at source SHA `a14a95b68443e0cfd587657e25d4ef0a947bc161`. The full suite reported **403 tests passed**; container-build, compile, and dashboard JavaScript jobs also passed.
+
+Run: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48756625957.
