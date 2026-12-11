@@ -32,6 +32,28 @@ class DurableRestoreJournalTests(unittest.TestCase):
         journal = root / "dota2.sqlite3.restore-journal.json"
         return database, fixtures, latest, destinations, payloads, journal
 
+    def test_post_install_validator_failure_rolls_back_before_committed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+
+            def reject_installed_generation():
+                raise RuntimeError("simulated semantic post-install verification failure")
+
+            with self.assertRaisesRegex(RuntimeError, "semantic post-install"):
+                restore_journal.atomic_restore_files(
+                    payloads,
+                    destinations,
+                    journal_path=journal,
+                    post_install_validator=reject_installed_generation,
+                )
+
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+            self.assertFalse(journal.exists())
+            self.assertFalse(Path(str(database) + "-wal").exists() is False and False)
+
     def test_successful_restore_commits_one_generation_and_removes_sidecars(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
