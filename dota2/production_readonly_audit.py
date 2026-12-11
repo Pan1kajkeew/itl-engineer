@@ -47,6 +47,22 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         return redirected
 
 
+class AuditFailure(RuntimeError):
+    def __init__(self, stage: str, error_type: str):
+        super().__init__(f"{stage}:{error_type}")
+        self.stage = stage
+        self.error_type = error_type
+
+
+def _stage(stage: str, operation):
+    try:
+        return operation()
+    except AuditFailure:
+        raise
+    except Exception as exc:
+        raise AuditFailure(stage, type(exc).__name__) from exc
+
+
 def _opener():
     return urllib.request.build_opener(_SafeRedirectHandler())
 
@@ -277,7 +293,7 @@ def _validate_calibration_payload(history: dict, model: dict, report: dict) -> d
 
 
 def _audit_calibration_artifact(artifact_path: Path, artifact_meta: dict, root: Path) -> dict:
-    extraction = _extract_zip_bytes(artifact_path.read_bytes(), root)
+    extraction = _stage("calibration_zip_extract_and_crc", lambda: _extract_zip_bytes(artifact_path.read_bytes(), root))
     expected = {
         "historical/top10_map_history.json.gz",
         "calibration/model.json",
@@ -286,13 +302,13 @@ def _audit_calibration_artifact(artifact_path: Path, artifact_meta: dict, root: 
     names = {item["name"] for item in extraction["members"]}
     if names != expected:
         raise ValueError("Historical calibration artifact members differ from the expected contract")
-    history = json.loads(gzip.decompress((root / "historical/top10_map_history.json.gz").read_bytes()))
-    model = json.loads((root / "calibration/model.json").read_text(encoding="utf-8"))
-    report = json.loads((root / "calibration/report.json").read_text(encoding="utf-8"))
+    history = _stage("calibration_history_gzip_json", lambda: json.loads(gzip.decompress((root / "historical/top10_map_history.json.gz").read_bytes())))
+    model = _stage("calibration_model_json", lambda: json.loads((root / "calibration/model.json").read_text(encoding="utf-8")))
+    report = _stage("calibration_report_json", lambda: json.loads((root / "calibration/report.json").read_text(encoding="utf-8")))
     if not all(isinstance(item, dict) for item in (history, model, report)):
         raise ValueError("Historical calibration members must contain JSON objects")
-    semantic = _validate_calibration_payload(history, model, report)
-    manifest = _manifest_summary(root)
+    semantic = _stage("calibration_semantic_reconciliation", lambda: _validate_calibration_payload(history, model, report))
+    manifest = _stage("calibration_readonly_inventory", lambda: _manifest_summary(root))
     return {
         "status": "PASS",
         "artifact": artifact_meta,
@@ -332,14 +348,16 @@ def _json_members_validate(root: Path, member_names: set[str]) -> None:
 def _audit_runtime_artifact(
     artifact_path: Path, artifact_meta: dict, root: Path, restore_root: Path
 ) -> dict:
-    with zipfile.ZipFile(artifact_path) as outer:
-        bad_member = outer.testzip()
-        if bad_member is not None:
-            raise ValueError("Outer runtime artifact ZIP CRC validation failed")
-        names = [item.filename for item in outer.infolist() if not item.is_dir()]
-        if names != ["runtime-state.enc"]:
-            raise ValueError("Runtime artifact does not contain exactly runtime-state.enc")
-        encrypted = outer.read("runtime-state.enc")
+    def read_outer():
+        with zipfile.ZipFile(artifact_path) as outer:
+            bad_member = outer.testzip()
+            if bad_member is not None:
+                raise ValueError("Outer runtime artifact ZIP CRC validation failed")
+            names = [item.filename for item in outer.infolist() if not item.is_dir()]
+            if names != ["runtime-state.enc"]:
+                raise ValueError("Runtime artifact does not contain exactly runtime-state.enc")
+            return outer.read("runtime-state.enc")
+    encrypted = _stage("runtime_outer_zip_crc_and_member_contract", read_outer)
 
     if encrypted.startswith(github_runner.RUNTIME_STATE_MAGIC):
         source_format = "AES_256_GCM_V2"
@@ -348,10 +366,10 @@ def _audit_runtime_artifact(
     else:
         raise ValueError("Runtime artifact has an unknown encryption envelope")
 
-    plaintext = github_runner._decrypt_runtime_state(encrypted)
+    plaintext = _stage("runtime_envelope_decrypt", lambda: github_runner._decrypt_runtime_state(encrypted))
     if not plaintext:
         raise ValueError("Decrypted runtime archive is empty")
-    extraction = _extract_zip_bytes(plaintext, root)
+    extraction = _stage("runtime_inner_zip_crc_and_safe_extract", lambda: _extract_zip_bytes(plaintext, root))
     all_names = {item["name"] for item in extraction["members"]}
     required = {"dota2.sqlite3", "fixtures.json", "latest.json"}
     optional = {
@@ -385,18 +403,18 @@ def _audit_runtime_artifact(
             raise ValueError("Manifest checkpoint contains unsupported runtime members")
         manifest_status = "VERIFIED"
 
-    db_metrics = github_runner._validate_sqlite_database(
+    db_metrics = _stage("runtime_sqlite_integrity_and_foreign_keys", lambda: github_runner._validate_sqlite_database(
         restored_files["dota2.sqlite3"], "read-only production artifact"
-    )
-    _json_members_validate(root, selected_names)
-    source_inventory = _manifest_summary(root)
+    ))
+    _stage("runtime_json_member_validation", lambda: _json_members_validate(root, selected_names))
+    source_inventory = _stage("runtime_readonly_historical_inventory", lambda: _manifest_summary(root))
 
     # Re-encrypt the actual decrypted production payload using the V9 AES-GCM
     # writer, then authenticate/decrypt it again. No key or plaintext is logged.
-    aesgcm_roundtrip = github_runner._encrypt_runtime_state(plaintext)
+    aesgcm_roundtrip = _stage("aesgcm_encrypt_actual_runtime_payload", lambda: github_runner._encrypt_runtime_state(plaintext))
     if not aesgcm_roundtrip.startswith(github_runner.RUNTIME_STATE_MAGIC):
         raise ValueError("AES-GCM writer did not emit the v2 envelope")
-    aesgcm_plaintext = github_runner._decrypt_runtime_state(aesgcm_roundtrip)
+    aesgcm_plaintext = _stage("aesgcm_decrypt_actual_runtime_payload", lambda: github_runner._decrypt_runtime_state(aesgcm_roundtrip))
     if hashlib.sha256(aesgcm_plaintext).digest() != hashlib.sha256(plaintext).digest():
         raise ValueError("AES-GCM round-trip changed the production payload")
 
@@ -409,7 +427,7 @@ def _audit_runtime_artifact(
         target = selected_source_root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
-    source_selected_manifest = _manifest_summary(selected_source_root)
+    source_selected_manifest = _stage("runtime_selected_source_inventory", lambda: _manifest_summary(selected_source_root))
 
     def validate_installed_generation():
         for name, expected_bytes in restored_files.items():
@@ -431,12 +449,12 @@ def _audit_runtime_artifact(
         if installed_manifest["data_fingerprint"] != source_selected_manifest["data_fingerprint"]:
             raise ValueError("Isolated restore logical inventory fingerprint mismatch")
 
-    generation_id = restore_journal.atomic_restore_files(
+    generation_id = _stage("runtime_isolated_restore_transaction", lambda: restore_journal.atomic_restore_files(
         restored_files,
         destinations,
         journal_path=journal,
         post_install_validator=validate_installed_generation,
-    )
+    ))
     if journal.exists():
         raise ValueError("Restore journal remained after successful isolated restore")
     recovery_noop = restore_journal.recover_pending_restore(journal)
@@ -529,9 +547,13 @@ def main() -> int:
         output.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, sort_keys=True, indent=2))
         return 0
+    except AuditFailure as exc:
+        failure = {"status": "FAILED", "stage": exc.stage, "error_type": exc.error_type}
+        print(json.dumps(failure, sort_keys=True))
+        return 1
     except Exception as exc:
         # Never emit exception messages from crypto, archive, or API operations.
-        failure = {"status": "FAILED", "error_type": type(exc).__name__}
+        failure = {"status": "FAILED", "stage": "unclassified", "error_type": type(exc).__name__}
         print(json.dumps(failure, sort_keys=True))
         return 1
 
