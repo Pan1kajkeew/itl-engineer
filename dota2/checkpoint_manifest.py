@@ -50,10 +50,10 @@ def build_checkpoint_manifest(
             "file_size": len(payload),
             "sha256": _sha256(payload),
             "file_type": (
-                "sqlite" if payload.startswith(b"SQLite format 3\\x00") else
-                "gzip" if payload.startswith(b"\\x1f\\x8b") else
+                "sqlite" if payload.startswith(b"SQLite format 3\x00") else
+                "gzip" if payload.startswith(b"\x1f\x8b") else
                 "json" if name.endswith(".json") else
-                "zip" if payload.startswith(b"PK\\x03\\x04") else
+                "zip" if payload.startswith(b"PK\x03\x04") else
                 "unknown"
             ),
             "verification_status": "HASHED",
