@@ -369,5 +369,26 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
             integrity._outside_root(self.root, self.root / "manifest.json")
 
 
+
+    def test_duplicate_json_object_keys_are_reported_as_parse_failure(self):
+        path = self.root / "duplicate.json"
+        path.write_text('{"records":[],"records":[{"id":"hidden"}]}', encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["parsing_status"], "failed")
+        self.assertEqual(entry["error_type"], "ValueError")
+
+    def test_duplicate_nested_gzip_json_object_keys_are_reported_as_parse_failure(self):
+        import io
+        path = self.root / "duplicate.json.gz"
+        payload = b'{"matches":[{"match_id":"first","match_id":"second"}]}'
+        buffer = io.BytesIO()
+        with gzip.GzipFile(fileobj=buffer, mode="wb") as stream:
+            stream.write(payload)
+        path.write_bytes(buffer.getvalue())
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["gzip_integrity"], "passed")
+        self.assertEqual(entry["parsing_status"], "failed")
+        self.assertEqual(entry["error_type"], "ValueError")
+
 if __name__ == "__main__":
     unittest.main()

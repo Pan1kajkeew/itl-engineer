@@ -36,6 +36,14 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Checks occur before the destination backup is deleted or replaced.
 - Added tests for missing source (must not create a database) and zero-byte source (must preserve an existing destination backup).
 
+| V12-F-007 | Historical JSON/GZIP integrity | Medium | Inventory parser used json.loads() and silently collapsed duplicate object keys, marking ambiguous JSON as parsed successfully. | _inspect_json_bytes used default JSON decoder without object_pairs_hook | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-007 implementation
+- Added strict JSON parsing that rejects duplicate keys at every nesting depth.
+- Applied it to plain JSON and decompressed GZIP/JSON members.
+- Added plain JSON and nested GZIP/JSON duplicate-key regression tests.
+- GZIP CRC may pass while semantic JSON parsing fails; report both statuses independently.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

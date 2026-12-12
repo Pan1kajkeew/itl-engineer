@@ -113,3 +113,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated SQLite tests: 14 passed, including negative schema version, missing source and zero-byte source.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997105417
+
+## V12 run #1314 — SQLite quality-lock documentation
+- Run ID: 48997216796
+- Exact SHA: 52eaed8a186ebf1af44ba0cdee1257e394b36415
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997216796
+
+## Current change
+- Historical JSON/GZIP inventory parsing now rejects duplicate object keys at any nesting depth.
+- Two regression tests added; exact-head CI pending.

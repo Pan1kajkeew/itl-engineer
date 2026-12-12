@@ -35,7 +35,7 @@ Exit codes:
 
 - Format version, UTC creation time, Git SHA (or unknown), generator version, inventory summary and data fingerprint.
 - Per-file relative path, type, byte size and SHA-256.
-- JSON/GZIP: readability, parse status, compressed and decompressed hashes, GZIP integrity, root structure, schema fingerprint, schema version when declared, record counts, date range and duplicate checks only for confirmed business keys.
+- JSON/GZIP: readability, strict duplicate-key rejection at every object depth, parse status, compressed and decompressed hashes, GZIP integrity, root structure, schema fingerprint, schema version when declared, record counts, date range and duplicate checks only for confirmed business keys.
 - ZIP: full CRC test, member count and sorted member metadata.
 - SQLite: database hash, SQLite/schema version, table/column metadata, primary keys, foreign keys, row counts, date ranges, deterministic logical row hashes, schema fingerprint, integrity check, foreign-key check and WAL/SHM presence/state.
 - CSV, Parquet, and unknown formats are retained in inventory and hash-checked; content parsing is marked not verified until a supported parser is deliberately added.

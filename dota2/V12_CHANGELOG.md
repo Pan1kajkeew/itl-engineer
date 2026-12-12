@@ -46,3 +46,8 @@
 - Missing and zero-byte checkpoint sources are rejected before opening source or touching destination.
 - All 14 dedicated SQLite reliability tests passed in exact-head run #1313; 459 Python tests (1 expected skip), 459 PyArrow tests and container build passed.
 - Locked SQLite component V12-003 for the reviewed scope. Reopen only on relevant source/dependency changes or regression evidence.
+
+## V12-F-007 — implementation
+- Found historical integrity JSON parsing silently accepted duplicate object keys.
+- Added strict duplicate-key rejection for plain JSON and decompressed GZIP/JSON.
+- Added two regression tests; await exact-head CI before closing the finding or locking Historical Integrity.

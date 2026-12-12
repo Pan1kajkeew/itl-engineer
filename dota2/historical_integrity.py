@@ -161,6 +161,19 @@ def _duplicate_count(records: list, key: str) -> dict:
     }
 
 
+def _json_loads_strict(raw: str) -> Any:
+    """Parse JSON while rejecting duplicate keys at every object depth."""
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate JSON object key: {key!r}")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_pairs)
+
+
 def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
     result = {
         "readability_status": "readable",
@@ -192,7 +205,7 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
 
     result["decompressed_sha256"] = hashlib.sha256(decompressed).hexdigest()
     try:
-        payload = json.loads(decompressed.decode("utf-8"))
+        payload = _json_loads_strict(decompressed.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         result["parsing_status"] = "failed"
         result["error_type"] = type(exc).__name__
