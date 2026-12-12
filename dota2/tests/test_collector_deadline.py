@@ -101,8 +101,12 @@ class CollectorDeadlineTests(unittest.TestCase):
     def test_sequential_requests_share_one_execution_budget(self):
         clock = [100.0]
         self._activate(clock, 5.0)
+        request_number = [0]
+
         def first_request(*args, **kwargs):
-            clock[0] += 4.0
+            request_number[0] += 1
+            if request_number[0] == 1:
+                clock[0] += 4.0
             return _response()
         with patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]), \
              patch("urllib.request.urlopen", side_effect=first_request) as request:

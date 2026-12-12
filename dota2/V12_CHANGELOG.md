@@ -95,3 +95,5 @@
 - Initial exact-head run #1322 failed before test execution because the newly added multi-context with statement contained an invalid escaped line continuation.
 - Rewrote the test using parenthesized context managers; no application-code rollback was needed.
 - Re-run exact-head CI before accepting the collector deadline fix.
+
+- Run #1323 then exposed a test-fixture mismatch: the sequential-request mock advanced the fake clock by four seconds on both requests, so the new deadline guard correctly rejected the second response. Updated the mock to model latency only on the first request; production deadline behavior was retained.

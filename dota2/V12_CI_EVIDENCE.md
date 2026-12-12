@@ -221,3 +221,11 @@
 - Container build: SUCCESS.
 - Corrective change: rewrite the test with parenthesized context managers.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998332414
+
+## V12 run #1323 — failed intermediate
+- Run ID: 48998434091
+- Exact SHA: de620437743799285e92f1f80fed88121b0cd4f0
+- Result: python-tests and parquet-pyarrow failed on the existing sequential-request deadline test.
+- Cause: the test mock advanced the fake clock by four seconds for every request; with the new response-body deadline guard, the second response correctly arrived after the shared deadline and was rejected. The mock did not represent the intended one-slow-request scenario.
+- Correction: advance the fake clock only for the first request.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998434091
