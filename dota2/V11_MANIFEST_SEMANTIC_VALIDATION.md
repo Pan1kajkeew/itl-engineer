@@ -57,3 +57,10 @@ New Manifest v2 SQLite logical metadata includes `PRAGMA user_version` alongside
 The validator retains compatibility with early Manifest v2 SQLite entries that predate the user_version metadata field, but only when every previously defined logical metadata field matches exactly. New manifests always emit user_version. Runtime checkpoint validation independently rejects unsupported schema versions outside 0..SCHEMA_VERSION.
 
 Regression evidence: early-v2 metadata compatibility, user_version tampering, index/trigger schema tampering, negative schema version and too-new schema version are covered by isolated tests.
+
+
+## ZIP archive metadata and path validation
+
+Runtime artifact handling now validates ZIP central-directory metadata before reading any member payload. The validator rejects absolute paths, backslashes, NULs, empty/dot/dot-dot path segments, Unicode/case-fold collisions, encrypted members, symlinks and other non-regular filesystem member types. The outer GitHub artifact wrapper may contain ordinary directory entries; the inner checkpoint ZIP must contain only regular file members. This check is applied to both remote runtime-artifact restore and local encrypted-artifact restore.
+
+Regression tests cover Unix symlink metadata, traversal and backslash paths, forbidden inner directory entries, and a valid outer directory/file layout. ZIP has no portable hard-link representation; this check does not claim to detect non-standard hard-link encodings outside the ZIP metadata contract. Exact-head CI is pending.
