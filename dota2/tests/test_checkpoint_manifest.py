@@ -205,7 +205,7 @@ class CheckpointManifestTests(unittest.TestCase):
             required_members=self.required, optional_members=self.optional,
         ))
         manifest["inventory_summary"]["file_count"] += 1
-        with self.assertRaisesRegex(ValueError, "fingerprint"):
+        with self.assertRaisesRegex(ValueError, "summary mismatch"):
             validate_checkpoint_manifest(
                 self._refingerprint(manifest), self.members,
                 required_members=self.required, optional_members=self.optional,
