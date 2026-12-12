@@ -190,18 +190,27 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "source_sha": "3721ab7f52dff2d3ffd752800d75a511bcc64c6c",
       "findings": [],
-      "locked_at": null,
+      "locked_at": "2026-12-12T16:47:20Z",
       "reopen_reason": null,
       "component_id": "V12-009",
       "name": "Scheduler / single poller",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "21 scheduler_chain tests",
+        "8 scheduler_watchdog tests",
+        "2 Telegram single-owner tests",
+        "dota2-five-minute-pipeline concurrency group cancel-in-progress=false"
+      ],
       "dependencies": [
         "scheduler",
         "Telegram polling"
-      ]
+      ],
+      "tested_sha": "3721ab7f52dff2d3ffd752800d75a511bcc64c6c",
+      "test_count": 31,
+      "ci_run_id": 48999514600,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

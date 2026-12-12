@@ -291,3 +291,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated quota tests: 17; plus one collector deadline integration test for SQLite write-lock contention.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999362407
+
+## V12 run #1331 — scheduler/single-poller audit
+- Run ID: 48999514600
+- Exact SHA: 3721ab7f52dff2d3ffd752800d75a511bcc64c6c
+- Conclusion: SUCCESS
+- python-tests: 474 tests, 1 expected skip.
+- parquet-pyarrow: SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Focused scheduler/watchdog/Telegram ownership tests: 31 passed.
+- Workflow concurrency: group dota2-five-minute-pipeline, cancel-in-progress=false.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999514600

@@ -122,3 +122,9 @@
 - A real SQLite write-lock integration test confirms the collector returns DEADLINE_EXHAUSTED without issuing HTTP after the budget expires.
 - 18 focused quota/deadline tests passed in exact-head run #1330; 474 Python tests (1 expected skip), 474 PyArrow tests and container build passed.
 - Locked provider quota component V12-008 for the reviewed scope.
+
+## V12-009 — verified
+- Reviewed scheduler chain guard, dispatch preflight/postflight, cancellation recovery, scheduler watchdog, Telegram polling ownership gate and workflow concurrency.
+- 31 focused tests passed in exact-head run #1331; workflow concurrency group is serial with cancel-in-progress=false.
+- No scheduler ownership or duplicate-dispatch finding was confirmed in the reviewed scope.
+- Locked scheduler/single-poller component V12-009; reopen only on workflow, owner, or dispatch-contract changes.

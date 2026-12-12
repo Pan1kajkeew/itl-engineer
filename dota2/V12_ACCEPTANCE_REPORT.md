@@ -43,6 +43,7 @@
 ### Completed
 - [x] V12-017 runtime encryption envelope implementation PASS_LOCKED; synthetic AES-GCM/Fernet code tests passed. This does not close V12-005 production artifact compatibility.
 - [x] V12-008 OpenDota quota manager PASS_LOCKED for canonical SQLite policy, bounded reservation lock waits and budget accounting.
+- [x] V12-009 scheduler/single-poller PASS_LOCKED for dispatch ownership, duplicate suppression, watchdog and workflow serialization.
 - [x] V12-007 collector execution deadlines PASS_LOCKED for bounded streaming reads across OpenDota, PandaScore and scheduler health.
 
 ### Scope boundary
