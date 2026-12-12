@@ -232,6 +232,10 @@ def _validate_journal_document(document: dict) -> None:
             raise RuntimeError("PREPARED journal contains an incomplete participant")
         if state == "COMMITTING" and status not in {"READY", "INSTALLED", "REMOVED"}:
             raise RuntimeError("COMMITTING journal contains an invalid participant status")
+        if state == "ROLLBACK_REQUIRED" and status not in {
+            "READY", "INSTALLED", "REMOVED", "ROLLED_BACK",
+        }:
+            raise RuntimeError("ROLLBACK_REQUIRED journal contains an invalid participant status")
         if state == "COMMITTED":
             expected_status = "INSTALLED" if entry["action"] == "replace" else "REMOVED"
             if status != expected_status:
@@ -372,6 +376,13 @@ def recover_pending_restore(
         _cleanup_entries(entries)
         result = "DISCARDED_UNCOMMITTED_RESTORE"
     elif state in {"COMMITTING", "ROLLBACK_REQUIRED"}:
+        # Persist the rollback phase before changing any target. If recovery
+        # itself crashes, the next process must accept per-entry ROLLED_BACK
+        # progress and continue idempotently rather than treating it as a
+        # malformed COMMITTING transaction.
+        if state == "COMMITTING":
+            document["state"] = "ROLLBACK_REQUIRED"
+            _write_journal(path, document)
         _rollback_entries(entries, path, document)
         result = "ROLLED_BACK_INTERRUPTED_RESTORE"
     elif state == "COMMITTED":
