@@ -52,7 +52,7 @@
 - [x] V12-009 scheduler/single-poller PASS_LOCKED for dispatch ownership, duplicate suppression, watchdog and workflow serialization.
 - [x] V12-010 data normalization/quality PASS_LOCKED for timestamps, Top-150 counts and cache integrity.
 - [x] V12-018 series model input normalization PASS_LOCKED; broader prediction engine remains OPEN.
-- [x] V12-019 historical calibration input integrity PASS_LOCKED; broader calibration/leakage audit remains OPEN.
+- [x] V12-019 historical calibration input integrity PASS_LOCKED; V12-012 temporal calibration/leakage audit is independently PASS_LOCKED.
 - [x] V12-020 calibration metric integrity PASS_LOCKED.
 - [x] V12-012 calibration/temporal leakage audit PASS_LOCKED for chronological split, walk-forward feature, CV and holdout evaluation contract.
 - [x] V12-007 collector execution deadlines PASS_LOCKED for bounded streaming reads across OpenDota, PandaScore and scheduler health.
@@ -73,3 +73,12 @@ GitHub-only. No VDS/SSH, production mutation, deployment or secret access. Produ
 ## Current change
 - Bounded streaming response reader now shared by OpenDota, PandaScore and scheduler health, including HTTP error bodies.
 - Three additional deadline regression tests added; exact-head CI pending.
+
+
+## V12-013 — Live analytics PASS_LOCKED
+- Live telemetry now rejects boolean and non-finite values before numeric operations; negative kill scores and malformed source delay fail closed.
+- Malformed matches payloads are ignored safely instead of aborting the live poll.
+- Live/prematch/premap output filenames no longer interpolate raw external identifiers; path-confinement test verifies live checkpoint stays under OUTPUT_DIR/live.
+- 14 focused tests passed. Exact-head run #1345: 494 Python tests (1 expected skip), 494 PyArrow tests, container build SUCCESS.
+- Production-readonly-audit: SKIPPED; no production filesystem or VDS audit is claimed.
+- Exact SHA: 4146bb75633c07c5504f91c743540cda64c87eb0. PR #114 remains Draft and unmerged.

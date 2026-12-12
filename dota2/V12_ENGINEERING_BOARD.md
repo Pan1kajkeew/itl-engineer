@@ -14,12 +14,15 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-008 | Provider adapters / quota | P1 | PASS_LOCKED | 17 quota tests plus lock-wait integration; canonical WAL/FULL/FK connection and deadline-bounded authorization; exact-head run #1330 |
 | V12-009 | Scheduler / single poller | P1 | PASS_LOCKED | 31 scheduler/watchdog/Telegram tests; workflow concurrency cancel-in-progress=false; exact-head run #1331 |
 | V12-010 | Data normalization / quality | P1 | PASS_LOCKED | 20 focused quality/Top-150 tests; invalid timestamps, malformed counts and corrupt/future cache cases covered; exact-head run #1333 |
-| V12-011 | Prediction engine / series model | P1 | CI_VALIDATION | Boolean and infinite values could be coerced into IDs, positions, BO format and numeric player features; guards and three regressions added; await CI |
-| V12-012 | Calibration / prediction audit | P1 | OPEN | Audit dataset splits, metrics and drift |
-| V12-013 | Live analytics | P1 | OPEN | Audit event ordering, stale data and state transitions |
+| V12-011 | Prediction engine / series model | P1 | OPEN | Series input-normalization subcomponent V12-018 is PASS_LOCKED; broader feature correctness, leakage and deterministic inference audit remains OPEN |
+| V12-012 | Calibration / prediction audit | P1 | PASS_LOCKED | 34 focused tests; chronological split, time-safe feature construction, expanding-window CV, holdout and completeness gates; exact-head run #1341 |
+| V12-013 | Live analytics | P1 | PASS_LOCKED | 14 focused tests; finite telemetry, malformed payload fail-closed, candidate-only signal contract and output path containment; exact-head run #1345 |
 | V12-014 | API / Dashboard / Telegram | P2 | OPEN | Audit contracts, rendering and duplicate notifications |
 | V12-015 | Monitoring / operations | P2 | OPEN | Audit diagnostics, health and failure reporting |
 | V12-016 | GitHub Actions branch trigger | P1 | PASS_LOCKED | research/** push trigger verified by exact-head run #1305 |
 | V12-017 | Runtime encryption envelope implementation | P0 | PASS_LOCKED | 4 AES-GCM/Fernet tests; exact InvalidTag/InvalidToken failures; exact-head run #1318 |
+| V12-018 | Series model input normalization | P1 | PASS_LOCKED | 3 dedicated regressions; bool/infinite values rejected for IDs, features, positions and BO format; exact-head run #1336 |
+| V12-019 | Historical calibration input integrity | P1 | PASS_LOCKED | 4 ingestion regressions; bool IDs/timestamps, malformed start times, conflicting duplicate team IDs and pagination cursor safety; exact-head run #1338 |
+| V12-020 | Calibration metric integrity | P1 | PASS_LOCKED | 3 dedicated regressions; aligned labels/probabilities, binary outcomes, finite bounded probabilities and positive bins; exact-head run #1341 |
 
 PASS_LOCKED items are not subjected to repeated full audits while their relevant source and dependency contracts remain unchanged and no regression evidence exists. Required integration compatibility checks still run when dependencies change. Reopen only on relevant changes or new evidence.

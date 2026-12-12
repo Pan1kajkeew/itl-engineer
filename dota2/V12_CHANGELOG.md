@@ -188,3 +188,12 @@
 - Calibration metrics now validate aligned labels/probabilities, binary outcomes, finite [0,1] probabilities and positive bin count.
 - 34 HistoricalCalibrationTests passed in exact-head run #1341; 488 Python tests (1 expected skip), 488 PyArrow tests and container build passed.
 - Locked V12-012 calibration/temporal leakage and V12-020 metric integrity. Overall prediction engine V12-011 remains OPEN.
+
+
+## V12-013 — live analytics hardened and locked
+- Rejected boolean, NaN and infinite time/telemetry values before arithmetic or integer conversion.
+- Invalid live payload containers now fail closed; negative kill scores and invalid source delays cannot qualify.
+- Confirmed live signal remains candidate-only: LEAN/STRONG_LEAN does not become BET and does not emit a recommended team or numeric probability.
+- Sanitized all external IDs used in live, prematch-series and prematch-map filenames with deterministic slug + SHA-256 tokens.
+- 14 focused tests passed at exact-head run #1345; full CI: 494 Python tests (1 expected skip), 494 PyArrow tests, container build SUCCESS.
+- Quality lock V12-013 recorded against 4146bb75633c07c5504f91c743540cda64c87eb0. Production-readonly audit remained SKIPPED.

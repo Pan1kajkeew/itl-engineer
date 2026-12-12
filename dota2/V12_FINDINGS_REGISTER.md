@@ -124,3 +124,21 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Applied it to OpenDota success responses, HTTP error bodies, PandaScore and GitHub scheduler-health responses.
 - Added three additional streaming deadline tests for PandaScore, scheduler health and HTTP 429 error bodies.
 - Await exact-head CI before locking Collector Deadlines.
+
+
+| V12-F-018 | Live analytics telemetry | High | Live numeric parsing accepted non-finite floats; NaN/Infinity could raise during integer conversion or pass invalid delay data, while negative kill scores were not rejected. Malformed matches containers could also abort the poll. | Four focused regression methods; exact-head run #1344 (492 tests, 1 skip) | FIXED + VERIFIED |
+
+## V12-F-018 implementation
+- Live normalizer now rejects bool, NaN and ±Infinity when parsing game clock and source start time.
+- Live engine numeric conversion requires finite numbers; invalid supplied source delay, negative delay and negative kill scores fail closed.
+- Invalid payload/matches containers return an empty tracked-game list rather than raising.
+- Candidate-only semantics remain: a confirmed live lean still has decision WAIT, no recommended team, and bet_allowed=false; no calibrated probability or betting action is emitted.
+- Four focused regression methods cover non-finite telemetry, boolean/non-finite timestamp parsing, malformed payload containers and negative kill scores.
+
+| V12-F-019 | Live output path safety | High | Untrusted match/fixture/game identifiers were interpolated directly into JSON filenames, allowing path separators and ../ segments to escape the intended output subdirectory. | Two path-safety tests; exact-head run #1345 (494 tests, 1 skip) | FIXED + VERIFIED |
+
+## V12-F-019 implementation
+- Added deterministic filename tokens using an allowlisted ASCII slug plus a SHA-256 suffix.
+- Applied tokens to live checkpoint, prematch-series and prematch-map filenames.
+- Added a traversal-shaped identifier regression and a filesystem test proving the resulting live checkpoint remains under OUTPUT_DIR/live.
+- The raw identifier remains in the JSON payload for traceability; only the filesystem component is normalized.

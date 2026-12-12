@@ -287,18 +287,36 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
-      "locked_at": null,
+      "source_sha": "4146bb75633c07c5504f91c743540cda64c87eb0",
+      "findings": [
+        "V12-F-018",
+        "V12-F-019"
+      ],
+      "locked_at": "2026-12-12T19:22:17Z",
       "reopen_reason": null,
       "component_id": "V12-013",
       "name": "Live analytics",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_non_finite_live_metrics_fail_closed",
+        "test_live_normalizer_rejects_boolean_and_non_finite_timestamps",
+        "test_tracked_live_games_fails_closed_on_malformed_payload",
+        "test_negative_kill_scores_do_not_create_live_signal",
+        "test_external_id_is_reduced_to_a_single_safe_filename_component",
+        "test_live_checkpoint_cannot_escape_live_output_directory"
+      ],
       "dependencies": [
-        "live event ingestion",
-        "state engine"
-      ]
+        "live.py",
+        "live_engine.py",
+        "live_worker.py",
+        "quality.py",
+        "store.py",
+        "OpenDota live provider"
+      ],
+      "tested_sha": "4146bb75633c07c5504f91c743540cda64c87eb0",
+      "test_count": 14,
+      "ci_run_id": 49015698294,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

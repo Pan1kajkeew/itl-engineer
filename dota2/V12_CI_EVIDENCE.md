@@ -433,3 +433,26 @@
 - python-tests, parquet-pyarrow, container-build: SUCCESS.
 - production-readonly-audit: SKIPPED.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49001327352
+
+
+## V12 run #1344 — live telemetry validation
+- Run ID: 49015377558
+- Exact SHA: c550470946fc73e011bee121813030434d9f75f9
+- Conclusion: SUCCESS
+- python-tests: 492 tests, 1 expected skip.
+- parquet-pyarrow: 492 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED (not counted as a pass).
+- Live telemetry regressions: 4 focused test methods passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49015377558
+
+## V12 run #1345 — live output path validation / V12-013 lock
+- Run ID: 49015698294
+- Exact SHA: 4146bb75633c07c5504f91c743540cda64c87eb0
+- Conclusion: SUCCESS
+- python-tests: 494 tests, 1 expected skip.
+- parquet-pyarrow: 494 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED (not counted as a pass).
+- Live analytics focused tests: 14 existing/new tests passed, including traversal-shaped external IDs.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49015698294
