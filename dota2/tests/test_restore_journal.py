@@ -806,5 +806,93 @@ class DurableRestoreJournalTests(unittest.TestCase):
 
             self.assertEqual(real_journal.read_text(encoding="utf-8"), "not a journal")
 
+
+    def test_corrupt_database_backup_blocks_rollback_and_preserves_journal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_replace = restore_journal.os.replace
+
+            def crash_after_database_install(source, target):
+                result = real_replace(source, target)
+                if Path(target) == database:
+                    raise SystemExit("simulated crash after database install")
+                return result
+
+            with patch.object(restore_journal.os, "replace", side_effect=crash_after_database_install):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+
+            document = restore_journal._read_journal(journal)
+            database_entry = next(entry for entry in document["entries"] if entry["role"] == "database")
+            backup = Path(database_entry["backup"])
+            backup.write_bytes(b"corrupted-backup")
+
+            with self.assertRaisesRegex(RuntimeError, "backup checksum mismatch"):
+                restore_journal.recover_pending_restore(journal)
+
+            self.assertTrue(journal.is_file(), "unproven rollback must retain its recovery journal")
+            self.assertEqual(database.read_bytes(), payloads["dota2.sqlite3"])
+            self.assertEqual(backup.read_bytes(), b"corrupted-backup")
+
+    def test_missing_database_backup_blocks_rollback_and_preserves_journal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_replace = restore_journal.os.replace
+
+            def crash_after_database_install(source, target):
+                result = real_replace(source, target)
+                if Path(target) == database:
+                    raise SystemExit("simulated crash after database install")
+                return result
+
+            with patch.object(restore_journal.os, "replace", side_effect=crash_after_database_install):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+
+            document = restore_journal._read_journal(journal)
+            database_entry = next(entry for entry in document["entries"] if entry["role"] == "database")
+            Path(database_entry["backup"]).unlink()
+
+            with self.assertRaisesRegex(RuntimeError, "Cannot prove previous runtime file is recoverable"):
+                restore_journal.recover_pending_restore(journal)
+
+            self.assertTrue(journal.is_file(), "missing backup must not be reported as a successful rollback")
+            self.assertEqual(database.read_bytes(), payloads["dota2.sqlite3"])
+
+    def test_committed_cleanup_can_resume_after_partial_backup_deletion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_unlink = Path.unlink
+            crashed = False
+
+            def crash_after_first_backup_unlink(path, *args, **kwargs):
+                nonlocal crashed
+                result = real_unlink(path, *args, **kwargs)
+                if str(path).endswith(".backup") and not crashed:
+                    crashed = True
+                    raise SystemExit("simulated crash during partial committed cleanup")
+                return result
+
+            with patch.object(Path, "unlink", crash_after_first_backup_unlink):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+
+            self.assertTrue(crashed)
+            self.assertTrue(journal.is_file())
+            self.assertEqual(restore_journal._read_journal(journal)["state"], "COMMITTED")
+
+            self.assertEqual(
+                restore_journal.recover_pending_restore(journal),
+                "FINALIZED_COMMITTED_RESTORE",
+            )
+            self.assertFalse(journal.exists())
+            for name, target in destinations.items():
+                self.assertEqual(target.read_bytes(), payloads[name])
+            self.assertEqual(list(root.glob("*.restore.*.backup")), [])
+            self.assertEqual(list(root.glob("*.restore.*.stage")), [])
+
 if __name__ == "__main__":
     unittest.main()
