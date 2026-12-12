@@ -166,5 +166,85 @@ class CheckpointManifestTests(unittest.TestCase):
             )
 
 
+
+    def _refingerprint(self, manifest):
+        canonical = lambda value: json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        manifest["data_fingerprint"] = hashlib.sha256(canonical(manifest["files"])).hexdigest()
+        stable = {
+            key: value for key, value in manifest.items()
+            if key not in {"manifest_fingerprint", "created_at_utc"}
+        }
+        manifest["manifest_fingerprint"] = hashlib.sha256(canonical(stable)).hexdigest()
+        return canonical(manifest)
+
+    def test_manifest_required_optional_contract_must_match_trusted_contract(self):
+        manifest = json.loads(build_checkpoint_manifest(
+            self.members, generation_id="contract-mismatch",
+            required_members=self.required, optional_members=self.optional,
+        ))
+        manifest["required_members"] = []
+        raw = self._refingerprint(manifest)
+        with self.assertRaisesRegex(ValueError, "trusted restore contract"):
+            validate_checkpoint_manifest(
+                raw, self.members, required_members=self.required,
+                optional_members=self.optional,
+            )
+
+    def test_builder_rejects_required_optional_overlap(self):
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            build_checkpoint_manifest(
+                self.members, generation_id="overlap",
+                required_members={"latest.json"}, optional_members={"latest.json"},
+            )
+
+    def test_manifest_inventory_summary_is_recomputed(self):
+        manifest = json.loads(build_checkpoint_manifest(
+            self.members, generation_id="summary-tamper",
+            required_members=self.required, optional_members=self.optional,
+        ))
+        manifest["inventory_summary"]["file_count"] += 1
+        with self.assertRaisesRegex(ValueError, "fingerprint"):
+            validate_checkpoint_manifest(
+                self._refingerprint(manifest), self.members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
+    def test_manifest_duplicate_json_keys_are_rejected(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="duplicate-key",
+            required_members=self.required, optional_members=self.optional,
+        ).decode("utf-8")
+        duplicated = raw.replace(
+            '"archive_format_version":2',
+            '"archive_format_version":2,"archive_format_version":2',
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "unique-key"):
+            validate_checkpoint_manifest(
+                duplicated.encode("utf-8"), self.members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
+    def test_manifest_rejects_casefold_and_unicode_normalization_collisions(self):
+        for members in (
+            {"latest.json": b"a", "LATEST.JSON": b"b"},
+            {"caf\u00e9.json": b"a", "cafe\u0301.json": b"b"},
+        ):
+            with self.subTest(members=list(members)):
+                with self.assertRaisesRegex(ValueError, "colliding"):
+                    build_checkpoint_manifest(
+                        members, generation_id="path-collision",
+                        required_members=set(), optional_members=set(members),
+                    )
+
+    def test_manifest_rejects_windows_drive_paths(self):
+        with self.assertRaisesRegex(ValueError, "Unsafe"):
+            build_checkpoint_manifest(
+                {"C:/runtime/state.json": b"{}"}, generation_id="windows-drive",
+                required_members=set(), optional_members={"C:/runtime/state.json"},
+            )
+
 if __name__ == "__main__":
     unittest.main()
