@@ -32,7 +32,7 @@
 - [x] V12-017 encryption envelope test hardening; 4 dedicated tests pass and component is PASS_LOCKED.
 - [x] V12-006 ZIP drive-prefix guard and adversarial matrix; 8 dedicated tests pass and component is PASS_LOCKED.
 - [x] V12-007 streaming HTTP response deadline fix; 13 dedicated tests pass and component is PASS_LOCKED.
-- [ ] V12-008 quota ledger connection/deadline fix; exact-head CI pending.
+- [x] V12-008 quota ledger connection/deadline fix; 17 quota tests and lock-wait integration pass; component is PASS_LOCKED.
 - [ ] Remaining V12 component audits and additional locks.
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
@@ -42,6 +42,7 @@
 
 ### Completed
 - [x] V12-017 runtime encryption envelope implementation PASS_LOCKED; synthetic AES-GCM/Fernet code tests passed. This does not close V12-005 production artifact compatibility.
+- [x] V12-008 OpenDota quota manager PASS_LOCKED for canonical SQLite policy, bounded reservation lock waits and budget accounting.
 - [x] V12-007 collector execution deadlines PASS_LOCKED for bounded streaming reads across OpenDota, PandaScore and scheduler health.
 
 ### Scope boundary

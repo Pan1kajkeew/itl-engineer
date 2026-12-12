@@ -280,3 +280,14 @@
 - container-build: SUCCESS.
 - Only the canonical SQLite PRAGMA test was discovered; the lock-wait integration test was misplaced under a helper class and is moved in the next commit.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999257009
+
+## V12 run #1330 — quota ledger deadline integration
+- Run ID: 48999362407
+- Exact SHA: 06b526fbf4adf597bb5b5201b74191119876e66f
+- Conclusion: SUCCESS
+- python-tests: 474 tests, 1 expected skip.
+- parquet-pyarrow: 474 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated quota tests: 17; plus one collector deadline integration test for SQLite write-lock contention.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999362407

@@ -115,3 +115,10 @@
 - Added PRAGMA policy and real database-lock deadline tests; await exact-head CI.
 
 - Run #1329 passed 473 tests, but review of the test log showed only the canonical-PRAGMA test ran; the lock-wait regression had been indented under a non-test helper class. Moved it into CollectorDeadlineTests so it is actually discovered.
+
+## V12-F-013 — verified
+- OpenDota quota ledger now uses connect_sqlite (WAL, foreign_keys, synchronous FULL) while preserving explicit transaction semantics.
+- Reservation and completion writes receive the remaining collector deadline as their SQLite busy timeout.
+- A real SQLite write-lock integration test confirms the collector returns DEADLINE_EXHAUSTED without issuing HTTP after the budget expires.
+- 18 focused quota/deadline tests passed in exact-head run #1330; 474 Python tests (1 expected skip), 474 PyArrow tests and container build passed.
+- Locked provider quota component V12-008 for the reviewed scope.

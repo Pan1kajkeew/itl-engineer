@@ -168,27 +168,26 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "13cc455e0a93f0cc6ec6a4955f77d695f8b4ce71",
-      "findings": [
-        "V12-F-013"
-      ],
-      "locked_at": null,
+      "source_sha": "06b526fbf4adf597bb5b5201b74191119876e66f",
+      "findings": [],
+      "locked_at": "2026-12-12T16:44:34Z",
       "reopen_reason": null,
       "component_id": "V12-008",
       "name": "Provider adapters / quota",
-      "status": "CI_VALIDATION",
+      "status": "PASS_LOCKED",
       "test_names": [
         "test_quota_ledger_uses_canonical_sqlite_connection_policy",
-        "test_quota_ledger_lock_wait_is_bounded_by_collector_deadline"
+        "test_quota_ledger_lock_wait_is_bounded_by_collector_deadline",
+        "17 OpenDotaQuotaTests covering budget, retry, concurrency, persistence and cache accounting"
       ],
       "dependencies": [
         "providers",
         "quota manager"
       ],
-      "tested_sha": null,
-      "test_count": 2,
-      "ci_run_id": null,
-      "ci_conclusion": null
+      "tested_sha": "06b526fbf4adf597bb5b5201b74191119876e66f",
+      "test_count": 18,
+      "ci_run_id": 48999362407,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
