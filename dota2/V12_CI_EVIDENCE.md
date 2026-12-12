@@ -65,3 +65,14 @@
 ## Current change
 - Manifest builder now rejects invalid generation_id and explicit non-string project_git_sha inputs.
 - Two regression tests added; exact-head CI pending.
+
+## V12 run #1310 — Manifest builder contract fix
+- Run ID: 48996718589
+- Exact SHA: 6d174feab04fdbf640a55b33f4c4dc35376d01d4
+- Conclusion: SUCCESS
+- python-tests: 456 tests, 1 expected skip.
+- parquet-pyarrow: 456 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated Manifest tests: 24 passed, including both new builder input validation regressions.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996718589

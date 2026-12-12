@@ -14,7 +14,7 @@ Added two role-matrix fault-injection tests covering:
 
 Each case interrupts a restore after install, corrupts or removes the selected backup, invokes recovery, and verifies fail-closed behavior, retained journal, and no false rollback success. This is a test-coverage improvement; no implementation defect has yet been proven.
 
-| V12-F-004 | Manifest builder | Medium | Builder accepted truthy non-string or whitespace-only generation_id and non-string project_git_sha, producing manifests that the validator rejects. | build_checkpoint_manifest wrote values without matching validator type checks | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-004 | Manifest builder | Medium | Builder accepted truthy non-string or whitespace-only generation_id and non-string project_git_sha, producing manifests that the validator rejects. | Regression tests and exact-head run #1310 | FIXED + VERIFIED |
 
 ## V12-F-004 implementation
 - Require generation_id to be a non-empty, non-whitespace string.

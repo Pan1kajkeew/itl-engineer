@@ -24,3 +24,8 @@
 - Found that the Manifest builder accepted truthy non-string/whitespace generation IDs and non-string project Git SHA values.
 - Tightened builder input validation and added two regression tests.
 - Await exact-head CI before closing the finding or locking Manifest.
+
+## V12-F-004 — verified
+- Tightened build_checkpoint_manifest generation_id and project_git_sha input validation.
+- Added two regression tests; all 24 dedicated Manifest tests passed in exact-head run #1310.
+- Locked Manifest component V12-001. Reopen only on relevant source/contract changes or regression evidence.
