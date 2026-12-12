@@ -13,6 +13,24 @@ MANIFEST_MEMBER = "dota2ty-checkpoint-manifest.json"
 MANIFEST_FORMAT_VERSION = 2
 
 
+import re
+import unicodedata
+
+
+def _json_loads_strict(raw: str):
+    """Parse JSON while rejecting duplicate object keys at every nesting level."""
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate JSON object key: {key!r}")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_pairs)
+
+
+
 def _canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
@@ -31,8 +49,10 @@ def _validate_member_name(name: str) -> None:
     # empty or "." segments (for example "history//matches.json").
     if not isinstance(name, str) or not name or "\x00" in name:
         raise ValueError(f"Unsafe checkpoint member path: {name!r}")
-    if name.startswith("/") or "\\" in name:
+    if name.startswith("/") or "\\" in name or re.match(r"^[A-Za-z]:", name):
         raise ValueError(f"Unsafe checkpoint member path: {name!r}")
+    if unicodedata.normalize("NFC", name) != name:
+        raise ValueError(f"Non-canonical Unicode checkpoint member path: {name!r}")
     raw_parts = name.split("/")
     if any(part in {"", ".", ".."} for part in raw_parts):
         raise ValueError(f"Unsafe checkpoint member path: {name!r}")
@@ -131,6 +151,8 @@ def build_checkpoint_manifest(
 ) -> bytes:
     required = set(required_members or ())
     optional = set(optional_members or ())
+    if required & optional:
+        raise ValueError("Required and optional checkpoint members overlap")
     if not generation_id:
         raise ValueError("Checkpoint generation_id is required")
     if MANIFEST_MEMBER in members:
@@ -193,47 +215,144 @@ def validate_checkpoint_manifest(
     required_members: set[str],
     optional_members: set[str],
 ) -> dict:
+    """Validate manifest schema, trusted member contract, fingerprints and exact payloads."""
+    if not isinstance(manifest_bytes, bytes):
+        raise TypeError("Checkpoint manifest must be bytes")
+    required = set(required_members)
+    optional = set(optional_members)
+    if required & optional:
+        raise ValueError("Required and optional checkpoint members overlap")
     try:
-        document = json.loads(manifest_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Checkpoint manifest is not valid UTF-8 JSON") from exc
-    if not isinstance(document, dict) or document.get("manifest_format_version") != MANIFEST_FORMAT_VERSION:
+        document = _json_loads_strict(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("Checkpoint manifest is not valid unique-key UTF-8 JSON") from exc
+
+    if not isinstance(document, dict):
+        raise ValueError("Checkpoint manifest root must be an object")
+    required_fields = {
+        "manifest_format_version", "archive_format_version", "created_at_utc",
+        "project_git_sha", "generation_id", "required_members", "optional_members",
+        "missing_optional_members", "completeness_status", "inventory_summary",
+        "files", "data_fingerprint", "manifest_fingerprint",
+    }
+    missing_fields = required_fields - set(document)
+    if missing_fields:
+        raise ValueError("Checkpoint manifest missing fields: " + ", ".join(sorted(missing_fields)))
+    if document["manifest_format_version"] != MANIFEST_FORMAT_VERSION:
         raise ValueError("Unsupported checkpoint manifest version")
-    entries = document.get("files")
+    if document["archive_format_version"] != 2:
+        raise ValueError("Unsupported checkpoint archive version")
+    if not isinstance(document["generation_id"], str) or not document["generation_id"].strip():
+        raise ValueError("Checkpoint generation_id is missing")
+    if not isinstance(document["project_git_sha"], str) or not document["project_git_sha"]:
+        raise ValueError("Checkpoint project_git_sha is invalid")
+    if not isinstance(document["created_at_utc"], str):
+        raise ValueError("Checkpoint creation timestamp is invalid")
+    try:
+        timestamp = datetime.fromisoformat(document["created_at_utc"].replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Checkpoint creation timestamp is invalid") from exc
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("Checkpoint creation timestamp must include a timezone")
+
+    def read_name_set(field: str) -> set[str]:
+        value = document[field]
+        if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+            raise ValueError(f"Checkpoint {field} must be an array of non-empty strings")
+        if value != sorted(set(value)):
+            raise ValueError(f"Checkpoint {field} must be sorted and unique")
+        for item in value:
+            _validate_member_name(item)
+        return set(value)
+
+    declared_required = read_name_set("required_members")
+    declared_optional = read_name_set("optional_members")
+    if declared_required & declared_optional:
+        raise ValueError("Manifest required and optional member sets overlap")
+    if declared_required != required or declared_optional != optional:
+        raise ValueError("Manifest required/optional contract does not match trusted restore contract")
+
+    entries = document["files"]
     if not isinstance(entries, list):
         raise ValueError("Checkpoint manifest files must be an array")
-    names = [entry.get("relative_path") for entry in entries if isinstance(entry, dict)]
-    if len(names) != len(entries) or any(not isinstance(name, str) for name in names):
-        raise ValueError("Checkpoint manifest contains invalid paths")
+    names = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Checkpoint manifest contains an invalid file entry")
+        if "relative_path" not in entry or not isinstance(entry["relative_path"], str):
+            raise ValueError("Checkpoint manifest contains invalid paths")
+        names.append(entry["relative_path"])
     if len(names) != len(set(names)):
         raise ValueError("Checkpoint manifest contains duplicate paths")
-    if document.get("manifest_fingerprint") != _manifest_fingerprint(document):
+    folded_names = [unicodedata.normalize("NFC", name).casefold() for name in names]
+    if len(folded_names) != len(set(folded_names)):
+        raise ValueError("Checkpoint manifest contains case/Unicode-colliding paths")
+    if names != sorted(names):
+        raise ValueError("Checkpoint manifest file entries must be sorted by path")
+    if document["manifest_fingerprint"] != _manifest_fingerprint(document):
         raise ValueError("Checkpoint manifest fingerprint mismatch")
-    if document.get("data_fingerprint") != _sha256(_canonical(entries)):
+    if not isinstance(document["data_fingerprint"], str) or not re.fullmatch(r"[0-9a-f]{64}", document["data_fingerprint"]):
+        raise ValueError("Checkpoint data fingerprint is invalid")
+    if document["data_fingerprint"] != _sha256(_canonical(entries)):
         raise ValueError("Checkpoint manifest data fingerprint mismatch")
-    if not isinstance(document.get("generation_id"), str) or not document["generation_id"]:
-        raise ValueError("Checkpoint generation_id is missing")
+
     available = set(members)
-    missing_required = sorted(required_members - available)
+    if any(not isinstance(name, str) for name in available):
+        raise ValueError("Checkpoint archive contains invalid member names")
+    for name in available:
+        _validate_member_name(name)
+    if len({unicodedata.normalize("NFC", name).casefold() for name in available}) != len(available):
+        raise ValueError("Checkpoint archive contains case/Unicode-colliding paths")
+    missing_required = sorted(required - available)
     if missing_required:
         raise ValueError("Required checkpoint members missing: " + ", ".join(missing_required))
+    if available - (required | optional):
+        raise ValueError("Checkpoint archive contains unknown members")
     if set(names) != available:
         raise ValueError("Checkpoint manifest inventory does not match archive members")
+
     for entry in entries:
         name = entry["relative_path"]
         _validate_member_name(name)
         payload = members[name]
-        if entry.get("file_size") != len(payload) or entry.get("sha256") != _sha256(payload):
+        file_size = entry.get("file_size")
+        digest = entry.get("sha256")
+        if isinstance(file_size, bool) or not isinstance(file_size, int) or file_size < 0:
+            raise ValueError(f"Checkpoint member size is invalid: {name}")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(f"Checkpoint member SHA-256 is invalid: {name}")
+        if file_size != len(payload) or digest != _sha256(payload):
             raise ValueError(f"Checkpoint member integrity mismatch: {name}")
         status, metadata = _validate_payload(name, payload)
         if entry.get("verification_status") != status or entry.get("logical_metadata") != metadata:
             raise ValueError(f"Checkpoint member validation metadata mismatch: {name}")
-    missing_optional = sorted(optional_members - available)
-    if missing_optional != sorted(document.get("missing_optional_members", [])):
+        expected_type = (
+            "sqlite" if status == "SQLITE_VERIFIED" else
+            "gzip" if status == "GZIP_JSON_VERIFIED" else
+            "json" if status == "JSON_VERIFIED" else
+            "zip" if payload.startswith(b"PK\x03\x04") else
+            "unknown"
+        )
+        if entry.get("file_type") != expected_type:
+            raise ValueError(f"Checkpoint member file type mismatch: {name}")
+
+    missing_optional = sorted(optional - available)
+    declared_missing_optional = document["missing_optional_members"]
+    if not isinstance(declared_missing_optional, list) or declared_missing_optional != missing_optional:
         raise ValueError("Checkpoint optional-member completeness mismatch")
     expected_status = "PARTIAL_OPTIONAL_ARTIFACTS_MISSING" if missing_optional else "COMPLETE"
-    if document.get("completeness_status") != expected_status:
+    if document["completeness_status"] != expected_status:
         raise ValueError("Checkpoint completeness status mismatch")
+
+    summary = document["inventory_summary"]
+    expected_summary = {
+        "file_count": len(entries),
+        "total_bytes": sum(entry["file_size"] for entry in entries),
+        "unknown_count": sum(entry["file_type"] == "unknown" for entry in entries),
+    }
+    if not isinstance(summary, dict) or summary != expected_summary:
+        raise ValueError("Checkpoint inventory summary mismatch")
+
     return {
         "generation_id": document["generation_id"],
         "completeness_status": expected_status,
