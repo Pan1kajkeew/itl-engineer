@@ -200,8 +200,10 @@ def assess_series_fixture(
         and isinstance(rating_b, (int, float))
         and min(elo_games_a, elo_games_b) >= 2
     ):
-        elo_delta = float(rating_a) - float(rating_b)
-        if abs(elo_delta) >= MIN_ELO_EDGE:
+        elo_delta = rating_a - rating_b
+        if not math.isfinite(elo_delta):
+            base["evidence"].append("Elo не сравнивается: разница рейтингов не является конечным числом.")
+        elif abs(elo_delta) >= MIN_ELO_EDGE:
             signals.append({
                 "feature": "descriptive_elo",
                 "team": team_a if elo_delta > 0 else team_b,

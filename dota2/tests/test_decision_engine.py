@@ -164,6 +164,22 @@ class DirectionalDecisionTests(unittest.TestCase):
         self.assertEqual(result["sample"]["Team Yandex"]["elo_maps"], 0)
         self.assertTrue(any("счётчики выборки" in x for x in result["evidence"]))
 
+    def test_extreme_finite_elo_values_that_overflow_their_delta_fail_closed(self):
+        form = {
+            "Team Yandex": {"games": 8, "wins": 4, "win_rate": 0.5},
+            "Natus Vincere": {"games": 8, "wins": 4, "win_rate": 0.5},
+        }
+        elo = {
+            "Team Yandex": {"rating": 1.7e308, "matches_in_sample": 8},
+            "Natus Vincere": {"rating": -1.7e308, "matches_in_sample": 8},
+        }
+        result = assess_series_fixture(
+            self.fixture, [], form, elo, self.captured
+        )
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertIsNone(result["candidate_team"])
+        self.assertTrue(any("разница рейтингов" in x for x in result["evidence"]))
+
     def test_duplicate_normalized_teams_are_rejected(self):
         fixture = dict(self.fixture, teams=["Team Alpha", "team alpha"])
         result = assess_series_fixture(

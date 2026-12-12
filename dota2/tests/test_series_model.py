@@ -760,6 +760,7 @@ class SeriesModelTests(unittest.TestCase):
         )
         observation["players"][0]["gold_per_min"] = float("nan")
         observation["players"][1]["kills"] = float("inf")
+        observation["players"][2]["position_source"] = []
         observation["players"].extend([None, "bad-player", {"account_id": True, "team_name": "Team Alpha"}])
         examples, skipped = build_series_examples(series, [observation])
         self.assertEqual(examples, [])

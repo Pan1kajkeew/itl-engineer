@@ -229,7 +229,9 @@ class HistoricalCalibrationTests(unittest.TestCase):
             ("recent_form", float("nan")),
             ("recent_form", 1.1),
             ("maps_seen", float("inf")),
+            ("maps_seen", 3.5),
             ("maps_last_90d", -2),
+            ("maps_last_90d", 20.5),
             ("maps_last_90d", float("nan")),
         ):
             candidate = copy.deepcopy(report)

@@ -905,9 +905,13 @@ def _clean_series_model_observation(row):
         normalized["won_map"] = (
             player.get("won_map") if isinstance(player.get("won_map"), bool) else None
         )
+        raw_position_source = player.get("position_source")
         normalized["position_source"] = (
-            player.get("position_source")
-            if player.get("position_source") in {"DIRECT", "INFERRED", "INFERRED_LANE_GPM", "INFERRED_TEAM_FARM_ORDER", "INFERRED_ROAMING_FLAG"}
+            raw_position_source
+            if isinstance(raw_position_source, str) and raw_position_source in {
+                "DIRECT", "INFERRED", "INFERRED_LANE_GPM",
+                "INFERRED_TEAM_FARM_ORDER", "INFERRED_ROAMING_FLAG",
+            }
             else "UNKNOWN"
         )
         players.append(normalized)

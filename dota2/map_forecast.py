@@ -5,6 +5,16 @@ import math
 from .historical_calibration import predict_map_probability
 
 
+def _finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def build_confirmed_live_map_baselines(
     live_games,
     calibration_report,
@@ -16,13 +26,9 @@ def build_confirmed_live_map_baselines(
     draft and current match events are deliberately not model inputs. The result
     is context only and never authorizes a BET decision.
     """
-    age_policy_valid = (
-        not isinstance(stale_after, bool)
-        and isinstance(stale_after, (int, float))
-        and math.isfinite(float(stale_after))
-        and stale_after >= 0
-    )
-    max_age = int(stale_after) if age_policy_valid else 0
+    age_limit = _finite_number(stale_after)
+    age_policy_valid = age_limit is not None and age_limit >= 0
+    max_age = int(age_limit) if age_policy_valid else 0
     rows = []
     for game in live_games if isinstance(live_games, list) else []:
         if not isinstance(game, dict):
@@ -70,14 +76,13 @@ def build_confirmed_live_map_baselines(
             rows.append(record)
             continue
 
+        age_value = _finite_number(age)
         if (
             game.get("signal_eligible") is not True
             or game.get("freshness") != "FRESH"
-            or isinstance(age, bool)
-            or not isinstance(age, (int, float))
-            or not math.isfinite(float(age))
-            or age < 0
-            or age > max_age
+            or age_value is None
+            or age_value < 0
+            or age_value > max_age
         ):
             record.update({
                 "status": "WAIT_LIVE_IDENTITY_NOT_FRESH",
@@ -116,16 +121,14 @@ def build_confirmed_live_map_baselines(
 
         radiant_probability = prediction.get("radiant_win_probability")
         dire_probability = prediction.get("dire_win_probability")
+        radiant_value = _finite_number(radiant_probability)
+        dire_value = _finite_number(dire_probability)
         valid_probability_pair = (
-            not isinstance(radiant_probability, bool)
-            and not isinstance(dire_probability, bool)
-            and isinstance(radiant_probability, (int, float))
-            and isinstance(dire_probability, (int, float))
-            and math.isfinite(float(radiant_probability))
-            and math.isfinite(float(dire_probability))
-            and 0.0 <= radiant_probability <= 1.0
-            and 0.0 <= dire_probability <= 1.0
-            and abs((radiant_probability + dire_probability) - 1.0) <= 1e-5
+            radiant_value is not None
+            and dire_value is not None
+            and 0.0 <= radiant_value <= 1.0
+            and 0.0 <= dire_value <= 1.0
+            and abs((radiant_value + dire_value) - 1.0) <= 1e-5
         )
         if not valid_probability_pair:
             record.update({
