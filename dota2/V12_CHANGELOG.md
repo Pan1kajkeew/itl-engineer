@@ -79,3 +79,9 @@
 - Found that ZIP preflight did not reject Windows drive-prefixed names although the Manifest path contract does.
 - Added drive-prefix rejection and four adversarial tests for drive paths, casefold/Unicode collisions, special Unix file types and encrypted-member flags.
 - Await exact-head CI before closing the finding or locking ZIP/path validation.
+
+## V12-F-011 — verified
+- ZIP preflight now rejects Windows drive-prefixed member names.
+- Eight dedicated ZIP validation tests passed in exact-head run #1320, including drive paths, casefold/Unicode collisions, symlink/special file types, encrypted flags, traversal and inner/outer directory policy.
+- 468 Python tests (1 expected skip), 468 PyArrow tests and container build passed.
+- Locked ZIP/path validation component V12-006 for the reviewed preflight scope.

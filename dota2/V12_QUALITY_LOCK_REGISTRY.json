@@ -112,15 +112,13 @@
       ]
     },
     {
-      "source_sha": "e5ad670ca7aac4151c0a1ee88f226b4247b23ac3",
-      "findings": [
-        "V12-F-011"
-      ],
-      "locked_at": null,
+      "source_sha": "2e5e2a030e3431d07930ab50deb25054b5503296",
+      "findings": [],
+      "locked_at": "2026-12-12T16:31:12Z",
       "reopen_reason": null,
       "component_id": "V12-006",
       "name": "ZIP and path validation",
-      "status": "CI_VALIDATION",
+      "status": "PASS_LOCKED",
       "test_names": [
         "test_zip_validator_rejects_windows_drive_paths",
         "test_zip_validator_rejects_casefold_and_unicode_collisions",
@@ -132,10 +130,10 @@
         "archive parser",
         "path policy"
       ],
-      "tested_sha": null,
-      "test_count": 4,
-      "ci_run_id": null,
-      "ci_conclusion": null
+      "tested_sha": "2e5e2a030e3431d07930ab50deb25054b5503296",
+      "test_count": 8,
+      "ci_run_id": 48997977987,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

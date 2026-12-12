@@ -190,3 +190,14 @@
 ## Current change
 - ZIP preflight rejects Windows drive-prefixed names and adds adversarial coverage for collisions, special file types and encrypted flags.
 - Exact-head CI pending.
+
+## V12 run #1320 — ZIP/path validation
+- Run ID: 48997977987
+- Exact SHA: 2e5e2a030e3431d07930ab50deb25054b5503296
+- Conclusion: SUCCESS
+- python-tests: 468 tests, 1 expected skip.
+- parquet-pyarrow: 468 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated ZIP preflight tests: 8 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997977987
