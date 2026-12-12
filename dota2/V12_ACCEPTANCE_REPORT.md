@@ -37,7 +37,7 @@
 - [x] V12-018 series-model input normalization; 3 dedicated regressions pass and subcomponent is PASS_LOCKED.
 - [ ] V12-011 overall prediction engine feature correctness/leakage/inference audit remains OPEN.
 - [x] V12-019 historical calibration input integrity; 4 dedicated ingestion tests pass and component is PASS_LOCKED.
-- [ ] V12-020 calibration metric input validation; exact-head CI pending.
+- [x] V12-020 calibration metric input validation; 3 dedicated tests pass and component is PASS_LOCKED.
 - [ ] Remaining V12 component audits and additional locks.
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
@@ -52,6 +52,7 @@
 - [x] V12-010 data normalization/quality PASS_LOCKED for timestamps, Top-150 counts and cache integrity.
 - [x] V12-018 series model input normalization PASS_LOCKED; broader prediction engine remains OPEN.
 - [x] V12-019 historical calibration input integrity PASS_LOCKED; broader calibration/leakage audit remains OPEN.
+- [x] V12-020 calibration metric integrity PASS_LOCKED; broader calibration/leakage audit remains OPEN.
 - [x] V12-007 collector execution deadlines PASS_LOCKED for bounded streaming reads across OpenDota, PandaScore and scheduler health.
 
 ### Scope boundary

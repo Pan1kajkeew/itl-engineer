@@ -173,3 +173,9 @@
 - Added three regression tests; await exact-head CI before locking calibration metric integrity.
 
 - Run #1340 showed the quota lock contention fixture can fail fast with QUOTA_MANAGER_UNAVAILABLE before exhausting the deadline. This is still safe: the HTTP request is not issued and the lock wait remains bounded. Relaxed the test to assert fail-closed behavior and a strict elapsed-time ceiling rather than requiring only the DEADLINE_EXHAUSTED label.
+
+## V12-F-017 — verified
+- Calibration metrics now require aligned label/probability arrays.
+- Labels must be binary; probabilities must be finite and within [0,1]; boolean probabilities are rejected; ECE bin count must be a positive integer.
+- Three focused metric regressions passed in exact-head run #1341; 488 Python tests (1 expected skip), 488 PyArrow tests and container build passed.
+- Locked metric integrity component V12-020. The broader calibration/leakage audit V12-012 remains OPEN.

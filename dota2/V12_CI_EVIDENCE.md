@@ -414,3 +414,14 @@
 - All three new calibration metric validation tests passed.
 - Container build and parquet-pyarrow: SUCCESS.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49001081301
+
+## V12 run #1341 — calibration metric integrity
+- Run ID: 49001202838
+- Exact SHA: 07cdea67969eee811f5f836d7b03175dc66dda31
+- Conclusion: SUCCESS
+- python-tests: 488 tests, 1 expected skip.
+- parquet-pyarrow: 488 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Calibration metric regressions: 3 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49001202838

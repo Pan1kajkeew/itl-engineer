@@ -105,7 +105,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Prevent boolean IDs/timestamps from being used as pagination cursors.
 - Added four regression tests.
 
-| V12-F-017 | Calibration metric integrity | High | _metrics silently truncated misaligned label/probability arrays via zip while dividing by full label count; invalid/non-finite probabilities and non-binary labels were not rejected, and bins=0 could divide by zero. | _metrics and _log_loss lacked aligned-input and domain validation | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-017 | Calibration metric integrity | High | _metrics silently truncated misaligned label/probability arrays via zip while dividing by full label count; invalid/non-finite probabilities and non-binary labels were not rejected, and bins=0 could divide by zero. | Three regression tests and exact-head run #1341 | FIXED + VERIFIED |
 
 ## V12-F-017 implementation
 - Validate aligned labels/probability lengths before any metric calculation.

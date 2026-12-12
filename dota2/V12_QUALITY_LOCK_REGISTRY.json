@@ -407,21 +407,19 @@
     {
       "component_id": "V12-020",
       "name": "Calibration metric integrity",
-      "status": "CI_VALIDATION",
-      "source_sha": "d505f16cbaa12de6c331c92ce8fa42cd4c8bd163",
-      "tested_sha": null,
+      "status": "PASS_LOCKED",
+      "source_sha": "07cdea67969eee811f5f836d7b03175dc66dda31",
+      "tested_sha": "07cdea67969eee811f5f836d7b03175dc66dda31",
       "test_names": [
         "test_metrics_rejects_misaligned_labels_and_probabilities",
         "test_metrics_rejects_non_finite_boolean_and_out_of_range_probabilities",
         "test_metrics_rejects_non_binary_labels_and_invalid_bin_count"
       ],
       "test_count": 3,
-      "ci_run_id": null,
-      "ci_conclusion": null,
-      "findings": [
-        "V12-F-017"
-      ],
-      "locked_at": null,
+      "ci_run_id": 49001202838,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T17:03:00Z",
       "reopen_reason": null
     }
   ]
