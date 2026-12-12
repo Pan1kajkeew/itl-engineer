@@ -48,19 +48,27 @@
       ]
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "72e79d4a5839e48a4a9ae9eb383d8b7df36c7a6b",
+      "findings": [
+        "V12-F-005"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-003",
       "name": "SQLite reliability",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_negative_schema_version_is_rejected_without_mutation"
+      ],
       "dependencies": [
         "SQLite connection policy",
         "migrations",
         "backup API"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 1,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

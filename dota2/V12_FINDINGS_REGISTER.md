@@ -22,6 +22,13 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Added two regression tests covering integer/boolean/blank generation IDs and non-string project SHA.
 - This is a confirmed builder/validator contract mismatch; exact-head CI must pass before closing it.
 
+| V12-F-005 | SQLite migrations | High | migrate_schema treated negative PRAGMA user_version as an older schema and silently migrated it to the current version instead of rejecting invalid metadata. | store.py migration gate only rejected versions above SCHEMA_VERSION | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-005 implementation
+- Reject negative schema versions before any migration transaction or schema mutation.
+- Added regression test proving user_version remains -1 and no application table is created.
+- This is a confirmed fail-closed migration validation defect; exact-head CI must pass before closing.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

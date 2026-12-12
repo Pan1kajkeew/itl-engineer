@@ -76,3 +76,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated Manifest tests: 24 passed, including both new builder input validation regressions.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996718589
+
+## V12 run #1311 — Manifest quality-lock documentation
+- Run ID: 48996818818
+- Exact SHA: 72e79d4a5839e48a4a9ae9eb383d8b7df36c7a6b
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996818818
+
+## Current change
+- SQLite migration now rejects negative PRAGMA user_version before any schema mutation.
+- One regression test added; exact-head CI pending.

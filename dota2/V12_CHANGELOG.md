@@ -29,3 +29,8 @@
 - Tightened build_checkpoint_manifest generation_id and project_git_sha input validation.
 - Added two regression tests; all 24 dedicated Manifest tests passed in exact-head run #1310.
 - Locked Manifest component V12-001. Reopen only on relevant source/contract changes or regression evidence.
+
+## V12-F-005 — implementation
+- Found migrate_schema silently treated negative PRAGMA user_version as an old schema.
+- Added a fail-closed negative-version guard and regression test that verifies no schema mutation.
+- Await exact-head CI before closing the finding or locking SQLite reliability.

@@ -41,7 +41,7 @@ rewrite existing rows. A version-1 database is upgraded in place to version
 
 Migrations run under `BEGIN IMMEDIATE`, or a SAVEPOINT if the caller already
 has a transaction. A failure rolls back the migration scope. A database whose
-schema version is newer than the running code is rejected rather than
+schema versions below zero or newer than the running code are rejected rather than
 downgraded. Future schema changes must add a new ordered migration and tests
 for both a fresh database and a copy of the prior schema.
 
