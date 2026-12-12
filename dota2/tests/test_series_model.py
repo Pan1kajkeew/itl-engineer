@@ -738,7 +738,7 @@ class SeriesModelTests(unittest.TestCase):
 
 
     def test_build_series_examples_ignores_malformed_persisted_observations(self):
-        series = select_completed_series(self._series_maps(), now="2026-12-10T00:00:00Z")
+        series = select_completed_series(self._series_maps(), now="1970-01-02T00:00:00Z")
         bad_rows = [
             None,
             "not-an-observation",
@@ -754,7 +754,7 @@ class SeriesModelTests(unittest.TestCase):
         self.assertGreaterEqual(skipped.get("FIRST_MAP_DETAILS_NOT_COLLECTED", 0), 1)
 
     def test_build_series_examples_sanitizes_malformed_players_and_non_finite_stats(self):
-        series = select_completed_series(self._series_maps(), now="2026-12-10T00:00:00Z")
+        series = select_completed_series(self._series_maps(), now="1970-01-02T00:00:00Z")
         observation = self._observation(
             series[0]["first_match_id"], series[0]["series_key"], series[0]["start_time"]
         )
@@ -777,7 +777,7 @@ class SeriesModelTests(unittest.TestCase):
         bad_label = dict(good, team_a_won=2)
         bad_time = dict(good, start_time=float("inf"))
         for bad in (bad_nan, bad_label, bad_time, None):
-            report = _fit_series_model([good, bad], now="2026-12-10T00:00:00Z")
+            report = _fit_series_model([good, bad], now="1970-01-02T00:00:00Z")
             self.assertEqual(report["model_status"], "INVALID_TRAINING_DATA")
             self.assertFalse(report["numeric_probabilities_allowed"])
             self.assertIsNone(report["model"])
