@@ -229,3 +229,9 @@
 - Cause: the test mock advanced the fake clock by four seconds for every request; with the new response-body deadline guard, the second response correctly arrived after the shared deadline and was rejected. The mock did not represent the intended one-slow-request scenario.
 - Correction: advance the fake clock only for the first request.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998434091
+
+## V12 run #1325 — shared HTTP body deadline enforcement
+- Run ID: PENDING
+- Exact SHA: pending after corrective commit.
+- Scope: OpenDota, PandaScore, GitHub scheduler-health and HTTP error response bodies use shared bounded streaming reads.
+- Tests: slow success body, slow PandaScore body, slow scheduler-health body, slow HTTP 429 body.

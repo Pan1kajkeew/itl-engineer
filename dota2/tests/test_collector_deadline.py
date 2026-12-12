@@ -143,8 +143,10 @@ class CollectorDeadlineTests(unittest.TestCase):
         clock = [100.0]
         self._activate(clock, 2.0)
         response = _FakeStreamingResponse(clock, 2.1)
-        with patch.dict("os.environ", {"PANDASCORE_TOKEN": "fixture-token"}), \\
-             patch("dota2.providers.pandascore.urllib.request.urlopen", return_value=response):
+        with (
+            patch.dict("os.environ", {"PANDASCORE_TOKEN": "fixture-token"}),
+            patch("dota2.providers.pandascore.urllib.request.urlopen", return_value=response),
+        ):
             result = fetch_upcoming_matches()
         self.assertEqual(result["status"], "DEADLINE_EXHAUSTED")
         self.assertEqual(response.fp.socket.timeouts, [2.0])
@@ -165,8 +167,10 @@ class CollectorDeadlineTests(unittest.TestCase):
         error = urllib.error.HTTPError(
             "https://api.opendota.com/api/live", 429, "Too Many Requests", {}, body
         )
-        with patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]), \\
-             patch("urllib.request.urlopen", side_effect=error):
+        with (
+            patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]),
+            patch("urllib.request.urlopen", side_effect=error),
+        ):
             payload, meta = get_json("https://api.opendota.com/api/live")
         self.assertIsNone(payload)
         self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")

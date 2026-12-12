@@ -97,3 +97,5 @@
 - Re-run exact-head CI before accepting the collector deadline fix.
 
 - Run #1323 then exposed a test-fixture mismatch: the sequential-request mock advanced the fake clock by four seconds on both requests, so the new deadline guard correctly rejected the second response. Updated the mock to model latency only on the first request; production deadline behavior was retained.
+
+- Shared response reader follow-up: fixed a stale private exception-class reference and rewrote the new test context managers with parenthesized syntax before the first CI run.

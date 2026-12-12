@@ -215,7 +215,7 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
                 response_body = read_response_body(response, deadline)
                 payload = json.loads(response_body.decode("utf-8"))
                 if deadline is not None and deadline.exhausted:
-                    raise _CollectorDeadlineExceeded()
+                    raise CollectorDeadlineExceeded()
                 meta = {
                     "status": "OK",
                     "http_status": http_status,
