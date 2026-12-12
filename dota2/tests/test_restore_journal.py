@@ -946,5 +946,57 @@ class DurableRestoreJournalTests(unittest.TestCase):
                 self.assertEqual(list(root.glob("*.restore.*.backup")), [])
                 self.assertEqual(list(root.glob("*.restore.*.stage")), [])
 
+
+    def test_rollback_restart_after_removing_new_file_without_previous_generation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first = root / "new-history.json"
+            second = root / "new-model.json"
+            journal = root / "file-only.restore-journal.json"
+            payloads = {
+                "history.json": b"new-history-generation",
+                "model.json": b"new-model-generation",
+            }
+            destinations = {"history.json": first, "model.json": second}
+            real_replace = restore_journal.os.replace
+
+            def crash_after_first_install(source, target):
+                result = real_replace(source, target)
+                if Path(target) == first:
+                    raise SystemExit("simulated crash after installing previously absent file")
+                return result
+
+            with patch.object(restore_journal.os, "replace", side_effect=crash_after_first_install):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(
+                        payloads, destinations, database_name=None, journal_path=journal
+                    )
+
+            real_unlink = Path.unlink
+
+            def crash_after_new_target_removal(path, *args, **kwargs):
+                result = real_unlink(path, *args, **kwargs)
+                if Path(path) == first:
+                    raise SystemExit("simulated crash after removing newly created target")
+                return result
+
+            with patch.object(Path, "unlink", crash_after_new_target_removal):
+                with self.assertRaises(SystemExit):
+                    restore_journal.recover_pending_restore(journal)
+
+            self.assertTrue(journal.is_file())
+            self.assertFalse(first.exists())
+            self.assertEqual(restore_journal._read_journal(journal)["state"], "ROLLBACK_REQUIRED")
+
+            self.assertEqual(
+                restore_journal.recover_pending_restore(journal),
+                "ROLLED_BACK_INTERRUPTED_RESTORE",
+            )
+            self.assertFalse(journal.exists())
+            self.assertFalse(first.exists())
+            self.assertFalse(second.exists())
+            self.assertEqual(list(root.glob("*.restore.*.stage")), [])
+            self.assertEqual(list(root.glob("*.restore.*.backup")), [])
+
 if __name__ == "__main__":
     unittest.main()
