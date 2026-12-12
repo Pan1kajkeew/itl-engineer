@@ -7,6 +7,7 @@ import json
 from datetime import datetime, timezone
 
 from ..collector_deadline import current_deadline, emit_collector_event
+from .http import read_response_body
 
 
 BASE = "https://api.pandascore.co/dota2/matches"
@@ -27,7 +28,9 @@ def _fetch_page(path: str, page: int, per_page: int, token: str):
         raise TimeoutError("Collector execution deadline exhausted")
     timeout = min(25.0, deadline.remaining) if deadline is not None else 25
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+        payload = json.loads(read_response_body(response, deadline).decode("utf-8"))
+        if deadline is not None and deadline.exhausted:
+            raise TimeoutError("Collector execution deadline exhausted")
         return payload, response.status, response.headers.get("X-Rate-Limit-Remaining")
 
 

@@ -11,6 +11,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 from .collector_deadline import current_deadline
+from .providers.http import read_response_body
 
 from .quality import parse_time
 from .scheduler_health import evaluate_scheduler_health
@@ -204,7 +205,9 @@ def _fetch_workflow_runs(repository, workflow_id, env, opener):
             request_timeout = timeout
         response_context = opener(request, timeout=request_timeout)
         with response_context as response:
-            payload = json.loads(response.read().decode("utf-8"))
+            payload = json.loads(read_response_body(response, deadline).decode("utf-8"))
+            if deadline is not None and deadline.exhausted:
+                raise TimeoutError("Collector execution deadline exhausted")
         if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
             raise ValueError("GitHub Actions API returned an invalid workflow run payload")
         for row in payload["workflow_runs"]:

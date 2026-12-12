@@ -44,3 +44,17 @@
 
 ### Scope boundary
 GitHub-only. No VDS/SSH, production mutation, deployment or secret access. Production filesystem inventory remains out of scope. The production-readonly-audit job was skipped and is not represented as a successful audit.
+
+## V12 run #1324 — collector deadline test fixture correction
+- Run ID: 48998526199
+- Exact SHA: b5587c8912994f60547166bf2d272b3c268ae183
+- Conclusion: SUCCESS
+- python-tests: 469 tests, 1 expected skip.
+- parquet-pyarrow: 469 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998526199
+
+## Current change
+- Bounded streaming response reader now shared by OpenDota, PandaScore and scheduler health, including HTTP error bodies.
+- Three additional deadline regression tests added; exact-head CI pending.

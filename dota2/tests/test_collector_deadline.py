@@ -138,6 +138,40 @@ class CollectorDeadlineTests(unittest.TestCase):
         self.assertEqual(rows, [])
         self.assertEqual(opener.call_args.kwargs["timeout"], 1.75)
 
+
+    def test_slow_pandascore_response_body_is_rejected_after_deadline(self):
+        clock = [100.0]
+        self._activate(clock, 2.0)
+        response = _FakeStreamingResponse(clock, 2.1)
+        with patch.dict("os.environ", {"PANDASCORE_TOKEN": "fixture-token"}), \\
+             patch("dota2.providers.pandascore.urllib.request.urlopen", return_value=response):
+            result = fetch_upcoming_matches()
+        self.assertEqual(result["status"], "DEADLINE_EXHAUSTED")
+        self.assertEqual(response.fp.socket.timeouts, [2.0])
+
+    def test_slow_scheduler_health_response_body_is_rejected_after_deadline(self):
+        clock = [100.0]
+        self._activate(clock, 2.0)
+        response = _FakeStreamingResponse(clock, 2.1, b'{"workflow_runs":[]}')
+        opener = MagicMock(return_value=response)
+        with self.assertRaises(TimeoutError):
+            _fetch_workflow_runs("owner/repo", "123", {}, opener)
+        self.assertEqual(response.fp.socket.timeouts, [2.0])
+
+    def test_slow_http_error_body_is_rejected_after_deadline(self):
+        clock = [100.0]
+        self._activate(clock, 2.0)
+        body = _FakeStreamingBody(clock, 2.1, b"rate limited")
+        error = urllib.error.HTTPError(
+            "https://api.opendota.com/api/live", 429, "Too Many Requests", {}, body
+        )
+        with patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]), \\
+             patch("urllib.request.urlopen", side_effect=error):
+            payload, meta = get_json("https://api.opendota.com/api/live")
+        self.assertIsNone(payload)
+        self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")
+        self.assertEqual(body.socket.timeouts, [2.0])
+
     def test_cancellation_does_not_schedule_retry(self):
         clock = [100.0]
         self._activate(clock, 10.0)
@@ -197,6 +231,44 @@ class CollectorDeadlineTests(unittest.TestCase):
         self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")
         self.assertEqual(response.fp.socket.timeouts, [2.0])
         self.assertTrue(deadline.exhausted)
+
+
+class _FakeDeadlineSocket:
+    def __init__(self):
+        self.timeouts = []
+
+    def settimeout(self, value):
+        self.timeouts.append(value)
+
+
+class _FakeStreamingBody:
+    def __init__(self, clock, advance, payload=b"[]"):
+        from types import SimpleNamespace
+        self.clock = clock
+        self.advance = advance
+        self.payload = payload
+        self.socket = _FakeDeadlineSocket()
+        self.fp = SimpleNamespace(raw=SimpleNamespace(_sock=self.socket))
+
+    def read1(self, size):
+        self.clock[0] += self.advance
+        payload, self.payload = self.payload[:size], self.payload[size:]
+        return payload
+
+
+class _FakeStreamingResponse:
+    status = 200
+    headers = {}
+
+    def __init__(self, clock, advance, payload=b"[]"):
+        self.fp = _FakeStreamingBody(clock, advance, payload)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -73,3 +73,9 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.
+
+## V12-F-012 — expanded implementation
+- Promoted the bounded streaming reader to a shared helper.
+- Applied it to OpenDota success responses, HTTP error bodies, PandaScore and GitHub scheduler-health responses.
+- Added three additional streaming deadline tests for PandaScore, scheduler health and HTTP 429 error bodies.
+- Await exact-head CI before locking Collector Deadlines.

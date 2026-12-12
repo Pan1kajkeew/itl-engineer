@@ -66,13 +66,13 @@ def _retry_sleep_budget_seconds() -> float:
     return min(120.0, max(0.0, value))
 
 
-class _CollectorDeadlineExceeded(Exception):
+class CollectorDeadlineExceeded(TimeoutError):
     """Raised when a response body cannot be completed within the active deadline."""
 
 
-def _read_response_body(response, deadline) -> bytes:
+def read_response_body(response, deadline, *, max_bytes: int | None = None) -> bytes:
     if deadline is None:
-        return response.read()
+        return response.read(max_bytes) if max_bytes is not None else response.read()
 
     # urllib's addinfourl wraps an http.client.HTTPResponse in .fp. Prefer
     # read1() so a streaming response is checked between socket reads.
@@ -83,27 +83,32 @@ def _read_response_body(response, deadline) -> bytes:
             stream = candidate
 
     if not callable(getattr(type(stream), "read1", None)):
-        payload = response.read()
+        payload = response.read(max_bytes) if max_bytes is not None else response.read()
         if deadline.exhausted:
-            raise _CollectorDeadlineExceeded()
+            raise CollectorDeadlineExceeded()
         return payload
 
     chunks = []
+    total = 0
     while True:
         remaining = deadline.remaining
         if remaining <= 0:
-            raise _CollectorDeadlineExceeded()
+            raise CollectorDeadlineExceeded()
+        read_size = 64 * 1024 if max_bytes is None else min(64 * 1024, max_bytes - total)
+        if read_size <= 0:
+            break
         inner = getattr(stream, "fp", None)
         raw = getattr(inner, "raw", None)
         sock = getattr(raw, "_sock", None)
         if sock is not None:
             sock.settimeout(max(0.001, remaining))
-        chunk = stream.read1(64 * 1024)
+        chunk = stream.read1(read_size)
         if deadline.exhausted:
-            raise _CollectorDeadlineExceeded()
+            raise CollectorDeadlineExceeded()
         if not chunk:
             break
         chunks.append(chunk)
+        total += len(chunk)
     return b"".join(chunks)
 
 
@@ -207,7 +212,7 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
         try:
             with urllib.request.urlopen(request, timeout=effective_timeout) as response:
                 http_status = response.status
-                response_body = _read_response_body(response, deadline)
+                response_body = read_response_body(response, deadline)
                 payload = json.loads(response_body.decode("utf-8"))
                 if deadline is not None and deadline.exhausted:
                     raise _CollectorDeadlineExceeded()
@@ -218,7 +223,7 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
                     "rate_limit_remaining": response.headers.get("X-Rate-Limit-Remaining"),
                     "retry_count": retry_count,
                 }
-        except _CollectorDeadlineExceeded:
+        except CollectorDeadlineExceeded:
             error_category = "COLLECTOR_DEADLINE_EXHAUSTED"
             meta = _deadline_failure(
                 retry_count, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED"
@@ -226,22 +231,31 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
         except urllib.error.HTTPError as exc:
             http_status = exc.code
             try:
-                body = exc.read(1024).decode("utf-8", errors="replace").strip()
+                body = read_response_body(exc, deadline, max_bytes=1024).decode(
+                    "utf-8", errors="replace"
+                ).strip()
+            except CollectorDeadlineExceeded:
+                meta = _deadline_failure(
+                    retry_count, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED"
+                )[1]
+                error_category = meta["error_category"]
+                body = ""
             except Exception:
                 body = ""
-            safe_body = " ".join(body.split())[:240]
-            retry_after_seconds = _retry_after(exc.headers)
-            error_category = _error_category(exc, http_status)
-            meta = {
-                "status": "ERROR",
-                "http_status": http_status,
-                "fetched_at_utc": fetched_at,
-                "retry_after_seconds": retry_after_seconds,
-                "rate_limit_remaining": (exc.headers or {}).get("X-Rate-Limit-Remaining"),
-                "error_category": error_category,
-                "retry_count": retry_count,
-                "error": f"HTTP {http_status}" + (f": {safe_body}" if safe_body else ""),
-            }
+            if meta.get("status") != "DEADLINE_EXHAUSTED":
+                safe_body = " ".join(body.split())[:240]
+                retry_after_seconds = _retry_after(exc.headers)
+                error_category = _error_category(exc, http_status)
+                meta = {
+                    "status": "ERROR",
+                    "http_status": http_status,
+                    "fetched_at_utc": fetched_at,
+                    "retry_after_seconds": retry_after_seconds,
+                    "rate_limit_remaining": (exc.headers or {}).get("X-Rate-Limit-Remaining"),
+                    "error_category": error_category,
+                    "retry_count": retry_count,
+                    "error": f"HTTP {http_status}" + (f": {safe_body}" if safe_body else ""),
+                }
         except (urllib.error.URLError, TimeoutError, socket.timeout, ValueError, UnicodeDecodeError) as exc:
             error_category = _error_category(exc)
             meta = {
@@ -313,4 +327,4 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
     return None, last_meta
 
 
-__all__ = ["get_json", "utc_now"]
+__all__ = ["get_json", "read_response_body", "CollectorDeadlineExceeded", "utc_now"]

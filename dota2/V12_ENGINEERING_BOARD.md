@@ -10,7 +10,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-004 | Historical integrity / inventory | P0 | PASS_LOCKED | 37 dedicated tests; strict JSON/GZIP duplicate-key rejection and manifest metadata validation; exact-head run #1316 |
 | V12-005 | Production backup format compatibility | P0 | BLOCKED | Current accessible production artifacts are Fernet; real historical AES-GCM artifact not confirmed; GitHub-only scope excludes VDS scan |
 | V12-006 | ZIP and path validation | P0 | PASS_LOCKED | 8 dedicated ZIP preflight tests; drive paths, collisions, symlink, special files, encrypted flags; exact-head run #1320 |
-| V12-007 | Collector deadlines | P1 | CI_VALIDATION | Streaming HTTP response body could complete after deadline and still be accepted; bounded read1 loop and regression test added; await CI |
+| V12-007 | Collector deadlines | P1 | CI_VALIDATION | Shared bounded response-body reader applied to OpenDota, PandaScore and scheduler health; deadline tests include success/error streaming bodies; await CI |
 | V12-008 | Provider adapters / quota | P1 | OPEN | Audit rate limits, retries, timeouts and provider contracts |
 | V12-009 | Scheduler / single poller | P1 | OPEN | Audit concurrency, cancellation and duplicate dispatch |
 | V12-010 | Data normalization / quality | P1 | OPEN | Audit schema, provenance and invalid inputs |
