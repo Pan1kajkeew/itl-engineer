@@ -273,5 +273,38 @@ class CheckpointManifestTests(unittest.TestCase):
                 required_members=self.required, optional_members=self.optional,
             )
 
+
+    def test_sqlite_logical_digest_detects_row_change_with_recomputed_file_fingerprint(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="sqlite-logical-tamper",
+            required_members=self.required, optional_members=self.optional,
+        )
+        manifest = json.loads(raw)
+        changed_db = sqlite3.connect(":memory:")
+        changed_db.deserialize(self.sqlite_payload)
+        changed_db.execute(
+            "UPDATE state SET value='92' WHERE key='telegram_update_offset'"
+        )
+        changed_db.commit()
+        changed_payload = changed_db.serialize()
+        changed_db.close()
+        self.assertEqual(len(changed_payload), len(self.sqlite_payload))
+
+        changed_members = dict(self.members)
+        changed_members["dota2.sqlite3"] = changed_payload
+        entry = next(
+            item for item in manifest["files"]
+            if item["relative_path"] == "dota2.sqlite3"
+        )
+        entry["sha256"] = hashlib.sha256(changed_payload).hexdigest()
+        entry["file_size"] = len(changed_payload)
+        forged_manifest = self._refingerprint(manifest)
+
+        with self.assertRaisesRegex(ValueError, "validation metadata mismatch"):
+            validate_checkpoint_manifest(
+                forged_manifest, changed_members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
 if __name__ == "__main__":
     unittest.main()
