@@ -144,7 +144,10 @@ class CheckpointManifestTests(unittest.TestCase):
             self.members, generation_id="generation-path-validation",
             required_members=self.required, optional_members=self.optional,
         ))
-        entry = manifest["files"][0]
+        entry = next(
+            item for item in manifest["files"]
+            if item["relative_path"] == "historical/map.json.gz"
+        )
         original_name = entry["relative_path"]
         unsafe_name = "history//matches.json"
         entry["relative_path"] = unsafe_name
@@ -228,16 +231,18 @@ class CheckpointManifestTests(unittest.TestCase):
             )
 
     def test_manifest_rejects_casefold_and_unicode_normalization_collisions(self):
-        for members in (
-            {"latest.json": b"a", "LATEST.JSON": b"b"},
-            {"caf\u00e9.json": b"a", "cafe\u0301.json": b"b"},
-        ):
-            with self.subTest(members=list(members)):
-                with self.assertRaisesRegex(ValueError, "colliding"):
-                    build_checkpoint_manifest(
-                        members, generation_id="path-collision",
-                        required_members=set(), optional_members=set(members),
-                    )
+        with self.assertRaisesRegex(ValueError, "colliding"):
+            build_checkpoint_manifest(
+                {"latest.json": b"a", "LATEST.JSON": b"b"},
+                generation_id="case-collision",
+                required_members=set(), optional_members={"latest.json", "LATEST.JSON"},
+            )
+        with self.assertRaisesRegex(ValueError, "Unicode"):
+            build_checkpoint_manifest(
+                {"caf\u00e9.json": b"a", "cafe\u0301.json": b"b"},
+                generation_id="unicode-normalization",
+                required_members=set(), optional_members={"caf\u00e9.json", "cafe\u0301.json"},
+            )
 
     def test_manifest_rejects_windows_drive_paths(self):
         with self.assertRaisesRegex(ValueError, "Unsafe"):
