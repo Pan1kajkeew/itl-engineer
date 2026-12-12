@@ -393,3 +393,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated historical calibration ingestion regressions: 4 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000753476
+
+## V12 run #1339 — historical calibration input integrity quality-lock documentation
+- Run ID: 49000834840
+- Exact SHA: d505f16cbaa12de6c331c92ce8fa42cd4c8bd163
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000834840
+
+## Current change
+- Calibration metrics now reject misaligned labels/probabilities, non-binary labels, invalid probabilities and invalid bin counts.
+- Three regression tests added; exact-head CI pending.

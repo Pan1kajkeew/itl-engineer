@@ -37,6 +37,7 @@
 - [x] V12-018 series-model input normalization; 3 dedicated regressions pass and subcomponent is PASS_LOCKED.
 - [ ] V12-011 overall prediction engine feature correctness/leakage/inference audit remains OPEN.
 - [x] V12-019 historical calibration input integrity; 4 dedicated ingestion tests pass and component is PASS_LOCKED.
+- [ ] V12-020 calibration metric input validation; exact-head CI pending.
 - [ ] Remaining V12 component audits and additional locks.
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.

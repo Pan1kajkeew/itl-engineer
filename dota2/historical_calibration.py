@@ -732,16 +732,61 @@ def fit_logistic(features, labels, l2=0.1, max_iterations=80):
     return weights
 
 
+def _validated_metric_inputs(labels, probabilities):
+    try:
+        labels = list(labels)
+        probabilities = list(probabilities)
+    except TypeError as exc:
+        raise ValueError("Labels and probabilities must be iterable") from exc
+    if len(labels) != len(probabilities):
+        raise ValueError("Labels and probabilities must be aligned")
+
+    clean_labels = []
+    for label in labels:
+        if isinstance(label, bool):
+            clean_labels.append(int(label))
+            continue
+        try:
+            numeric_label = float(label)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Labels must be binary 0/1 values") from exc
+        if not math.isfinite(numeric_label) or numeric_label not in (0.0, 1.0):
+            raise ValueError("Labels must be binary 0/1 values")
+        clean_labels.append(int(numeric_label))
+
+    clean_probabilities = []
+    for probability in probabilities:
+        if isinstance(probability, bool):
+            raise ValueError("Probabilities must be finite numbers in [0, 1]")
+        try:
+            numeric_probability = float(probability)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Probabilities must be finite numbers in [0, 1]") from exc
+        if (
+            not math.isfinite(numeric_probability)
+            or not 0.0 <= numeric_probability <= 1.0
+        ):
+            raise ValueError("Probabilities must be finite numbers in [0, 1]")
+        clean_probabilities.append(numeric_probability)
+    return clean_labels, clean_probabilities
+
+
 def _log_loss(labels, probabilities):
+    labels, probabilities = _validated_metric_inputs(labels, probabilities)
+    if not labels:
+        return 0.0
     eps = 1e-12
     return -sum(
         y * math.log(max(eps, min(1.0 - eps, p))) +
         (1 - y) * math.log(max(eps, min(1.0 - eps, 1.0 - p)))
         for y, p in zip(labels, probabilities)
-    ) / max(1, len(labels))
+    ) / len(labels)
 
 
 def _metrics(labels, probabilities, bins=10):
+    if isinstance(bins, bool) or not isinstance(bins, int) or bins <= 0:
+        raise ValueError("bins must be a positive integer")
+    labels, probabilities = _validated_metric_inputs(labels, probabilities)
     if not labels:
         return {"count": 0}
     count = len(labels)

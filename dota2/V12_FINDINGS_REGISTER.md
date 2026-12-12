@@ -105,6 +105,16 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Prevent boolean IDs/timestamps from being used as pagination cursors.
 - Added four regression tests.
 
+| V12-F-017 | Calibration metric integrity | High | _metrics silently truncated misaligned label/probability arrays via zip while dividing by full label count; invalid/non-finite probabilities and non-binary labels were not rejected, and bins=0 could divide by zero. | _metrics and _log_loss lacked aligned-input and domain validation | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-017 implementation
+- Validate aligned labels/probability lengths before any metric calculation.
+- Accept only binary labels (bool is permitted for actual win/loss labels).
+- Reject boolean, non-finite and out-of-range probabilities.
+- Require a positive integer bin count.
+- Apply the same validated inputs to log-loss.
+- Added three regression tests.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

@@ -766,5 +766,25 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(result["stop_reason"], "INVALID_CURSOR")
         self.assertEqual(pages, [None])
 
+
+    def test_metrics_rejects_misaligned_labels_and_probabilities(self):
+        from dota2.historical_calibration import _metrics
+        with self.assertRaisesRegex(ValueError, "aligned"):
+            _metrics([0, 1], [0.2])
+
+    def test_metrics_rejects_non_finite_boolean_and_out_of_range_probabilities(self):
+        from dota2.historical_calibration import _metrics
+        for probability in (float("nan"), float("inf"), -0.01, 1.01, True):
+            with self.subTest(probability=probability):
+                with self.assertRaisesRegex(ValueError, "Probabilities"):
+                    _metrics([0], [probability])
+
+    def test_metrics_rejects_non_binary_labels_and_invalid_bin_count(self):
+        from dota2.historical_calibration import _metrics
+        with self.assertRaisesRegex(ValueError, "binary"):
+            _metrics([2], [0.5])
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            _metrics([0], [0.5], bins=0)
+
 if __name__ == "__main__":
     unittest.main()

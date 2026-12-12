@@ -166,3 +166,8 @@
 - Boolean IDs/timestamps cannot advance the OpenDota pagination cursor.
 - Four dedicated tests passed in exact-head run #1338; 485 Python tests (1 expected skip), 485 PyArrow tests and container build passed.
 - Locked historical calibration input integrity component V12-019. Temporal split/leakage and calibration metrics remain under V12-012.
+
+## V12-F-017 — implementation
+- Found silent metric truncation when labels/probabilities lengths differed and permissive invalid metric inputs.
+- Added strict alignment, binary label, finite [0,1] probability and positive bin-count validation.
+- Added three regression tests; await exact-head CI before locking calibration metric integrity.
