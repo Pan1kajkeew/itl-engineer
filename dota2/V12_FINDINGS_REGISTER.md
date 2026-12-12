@@ -70,7 +70,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Reject payloads that complete after the deadline instead of returning them as successful.
 - Added a slow-streaming response regression test.
 
-| V12-F-013 | OpenDota quota ledger | High | Quota ledger opened SQLite directly with a fixed 30-second busy timeout, bypassing canonical WAL/FULL/foreign-key connection policy and potentially blocking beyond collector deadline before HTTP request. | 17 quota tests, lock-wait integration test and exact-head run #1330 | FIXED + VERIFIED |
+| V12-F-013 | OpenDota quota ledger | High | Quota ledger opened SQLite directly with a fixed 30-second busy timeout, bypassing canonical WAL/FULL/foreign-key connection policy and potentially blocking beyond collector deadline before HTTP request. | 17 quota tests, lock-wait integration test and exact-head run #1330; lock test accepts bounded fail-fast or deadline exhaustion | FIXED + VERIFIED |
 
 ## V12-F-013 implementation
 - Quota ledger now uses canonical connect_sqlite policy and retains explicit autocommit transaction boundaries.

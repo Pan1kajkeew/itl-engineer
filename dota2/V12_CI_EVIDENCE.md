@@ -405,3 +405,12 @@
 ## Current change
 - Calibration metrics now reject misaligned labels/probabilities, non-binary labels, invalid probabilities and invalid bin counts.
 - Three regression tests added; exact-head CI pending.
+
+## V12 run #1340 — failed intermediate
+- Run ID: 49001081301
+- Exact SHA: c35dfd8f6dc4341b7bb44ed934340569d19ad007
+- Result: python-tests failed the quota-lock integration assertion; the database operation failed fast as QUOTA_MANAGER_UNAVAILABLE before the 150ms deadline rather than waiting until DEADLINE_EXHAUSTED.
+- The HTTP request was not issued; the behavior was fail-closed and bounded. The test was corrected to accept either safe outcome while asserting elapsed time below 500ms.
+- All three new calibration metric validation tests passed.
+- Container build and parquet-pyarrow: SUCCESS.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49001081301

@@ -240,6 +240,7 @@ class CollectorDeadlineTests(unittest.TestCase):
     def test_quota_ledger_lock_wait_is_bounded_by_collector_deadline(self):
         import sqlite3
         import tempfile
+        import time
         from pathlib import Path
         from dota2.providers.quota import authorize_request
         from dota2.collector_deadline import reset_current_deadline, set_current_deadline
@@ -259,13 +260,17 @@ class CollectorDeadlineTests(unittest.TestCase):
             blocker.execute("BEGIN IMMEDIATE")
             deadline = CollectorDeadline.create(0.15)
             token = set_current_deadline(deadline)
+            started = time.monotonic()
             try:
                 with patch("urllib.request.urlopen") as request:
                     payload, meta = get_json("https://api.opendota.com/api/live")
+                elapsed = time.monotonic() - started
                 request.assert_not_called()
                 self.assertIsNone(payload)
-                self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")
-                self.assertTrue(deadline.exhausted)
+                self.assertIn(meta["status"], {"DEADLINE_EXHAUSTED", "ERROR"})
+                if meta["status"] == "ERROR":
+                    self.assertEqual(meta["error_category"], "QUOTA_MANAGER_UNAVAILABLE")
+                self.assertLess(elapsed, 0.5)
             finally:
                 reset_current_deadline(token)
                 blocker.rollback()

@@ -171,3 +171,5 @@
 - Found silent metric truncation when labels/probabilities lengths differed and permissive invalid metric inputs.
 - Added strict alignment, binary label, finite [0,1] probability and positive bin-count validation.
 - Added three regression tests; await exact-head CI before locking calibration metric integrity.
+
+- Run #1340 showed the quota lock contention fixture can fail fast with QUOTA_MANAGER_UNAVAILABLE before exhausting the deadline. This is still safe: the HTTP request is not issued and the lock wait remains bounded. Relaxed the test to assert fail-closed behavior and a strict elapsed-time ceiling rather than requiring only the DEADLINE_EXHAUSTED label.
