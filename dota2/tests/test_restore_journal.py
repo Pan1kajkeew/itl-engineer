@@ -456,5 +456,38 @@ class DurableRestoreJournalTests(unittest.TestCase):
                 self.assertEqual(restore_journal.recover_pending_restore(journal), "ROLLED_BACK_INTERRUPTED_RESTORE")
             self.assertFalse(journal.exists())
 
+
+    def test_restore_journal_uses_checkpoint_generation_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            observed = {}
+
+            def verify_generation():
+                document = restore_journal._read_journal(journal)
+                observed["state"] = document["state"]
+                observed["generation_id"] = document["generation_id"]
+
+            result = restore_journal.atomic_restore_files(
+                payloads, destinations, journal_path=journal,
+                generation_id="manifest-generation-2026-12-12",
+                post_install_validator=verify_generation,
+            )
+            self.assertEqual(result, "manifest-generation-2026-12-12")
+            self.assertEqual(observed["state"], "COMMITTING")
+            self.assertEqual(observed["generation_id"], result)
+            self.assertFalse(journal.exists())
+
+    def test_restore_journal_rejects_empty_generation_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            _database, _fixtures, _latest, destinations, payloads, journal = self._fixture(root)
+            with self.assertRaisesRegex(RuntimeError, "generation_id"):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=journal,
+                    generation_id="",
+                )
+            self.assertFalse(journal.exists())
+
 if __name__ == "__main__":
     unittest.main()
