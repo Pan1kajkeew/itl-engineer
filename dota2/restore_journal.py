@@ -93,9 +93,141 @@ def _write_journal(path: Path, document: dict) -> None:
     _fsync_directory(path.parent)
 
 
+def _journal_json_object(pairs):
+    """Reject duplicate keys so journal bytes have one unambiguous meaning."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate restore journal key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _validate_journal_document(document: dict) -> None:
+    required = {
+        "version", "transaction_id", "generation_id", "state",
+        "database", "entries",
+    }
+    if set(document) != required:
+        raise RuntimeError("Restore journal document fields are invalid")
+    if (
+        isinstance(document["version"], bool)
+        or not isinstance(document["version"], int)
+        or document["version"] != JOURNAL_VERSION
+    ):
+        raise RuntimeError("Unsupported restore journal version")
+    if document["state"] not in VALID_STATES:
+        raise RuntimeError("Unknown restore journal state")
+    transaction_id = document["transaction_id"]
+    generation_id = document["generation_id"]
+    if (
+        not isinstance(transaction_id, str)
+        or len(transaction_id) != 32
+        or any(char not in "0123456789abcdef" for char in transaction_id)
+    ):
+        raise RuntimeError("Restore journal transaction_id is invalid")
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise RuntimeError("Restore journal generation_id is invalid")
+    database = document["database"]
+    if database is not None and (not isinstance(database, str) or not database):
+        raise RuntimeError("Restore journal database path is invalid")
+    entries = document["entries"]
+    if not isinstance(entries, list) or not entries:
+        raise RuntimeError("Restore journal entries are invalid")
+
+    seen_targets = set()
+    database_entries = []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {
+            "name", "role", "action", "target", "staged", "backup",
+            "existed", "old_sha256", "new_sha256", "status",
+        }:
+            raise RuntimeError("Restore journal participant fields are invalid")
+        name, role, action = entry["name"], entry["role"], entry["action"]
+        target_text = entry["target"]
+        if not isinstance(name, str) or not name:
+            raise RuntimeError("Restore journal participant name is invalid")
+        if role not in {"database", "runtime_file", "sqlite_sidecar"}:
+            raise RuntimeError("Restore journal participant role is invalid")
+        if action not in {"replace", "remove"}:
+            raise RuntimeError("Restore journal participant action is invalid")
+        if (role == "sqlite_sidecar") != (action == "remove"):
+            raise RuntimeError("Restore journal sidecar action is invalid")
+        if role == "database" and action != "replace":
+            raise RuntimeError("Restore journal database action is invalid")
+        if role == "runtime_file" and action != "replace":
+            raise RuntimeError("Restore journal runtime action is invalid")
+        if not isinstance(target_text, str) or not target_text:
+            raise RuntimeError("Restore journal target path is invalid")
+        target = Path(target_text)
+        target_key = os.path.normcase(os.path.abspath(target_text))
+        if target_key in seen_targets:
+            raise RuntimeError("Restore journal contains duplicate target paths")
+        seen_targets.add(target_key)
+
+        existed = entry["existed"]
+        if not isinstance(existed, bool):
+            raise RuntimeError("Restore journal existed flag is invalid")
+        status = entry["status"]
+        if status not in {
+            "PENDING", "STAGED", "BACKED_UP", "READY", "REMOVED",
+            "INSTALLED", "ROLLED_BACK",
+        }:
+            raise RuntimeError("Restore journal participant status is invalid")
+
+        staged_text, backup_text = entry["staged"], entry["backup"]
+        if action == "replace":
+            expected_stage = target.with_name(
+                target.name + f".restore.{transaction_id}.stage"
+            )
+            if not isinstance(staged_text, str) or Path(staged_text) != expected_stage:
+                raise RuntimeError("Restore journal staging path is invalid")
+            new_hash = entry["new_sha256"]
+            if not isinstance(new_hash, str) or len(new_hash) != 64 or any(
+                char not in "0123456789abcdef" for char in new_hash
+            ):
+                raise RuntimeError("Restore journal new SHA-256 is invalid")
+        elif staged_text is not None or entry["new_sha256"] is not None:
+            raise RuntimeError("Restore journal removal participant metadata is invalid")
+        if existed:
+            expected_backup = target.with_name(
+                target.name + f".restore.{transaction_id}.backup"
+            )
+            if not isinstance(backup_text, str) or Path(backup_text) != expected_backup:
+                raise RuntimeError("Restore journal backup path is invalid")
+            old_hash = entry["old_sha256"]
+            if not isinstance(old_hash, str) or len(old_hash) != 64 or any(
+                char not in "0123456789abcdef" for char in old_hash
+            ):
+                raise RuntimeError("Restore journal old SHA-256 is invalid")
+        elif backup_text is not None or entry["old_sha256"] is not None:
+            raise RuntimeError("Restore journal unexpected backup metadata")
+        if role == "database":
+            database_entries.append(target_text)
+
+    if len(database_entries) > 1:
+        raise RuntimeError("Restore journal contains multiple database participants")
+    if database is None and database_entries:
+        raise RuntimeError("Restore journal database participant is undeclared")
+    if database is not None and database_entries != [database]:
+        raise RuntimeError("Restore journal database participant does not match declaration")
+    if database is not None:
+        expected_sidecars = {database + "-wal", database + "-shm"}
+        actual_sidecars = {
+            entry["target"] for entry in entries if entry["role"] == "sqlite_sidecar"
+        }
+        if actual_sidecars != expected_sidecars:
+            raise RuntimeError("Restore journal SQLite sidecar participants are incomplete")
+
+
 def _read_journal(path: Path) -> dict:
     try:
-        envelope = json.loads(path.read_text(encoding="utf-8"))
+        envelope = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_journal_json_object,
+        )
+        if not isinstance(envelope, dict) or set(envelope) != {"document", "sha256"}:
+            raise ValueError("Invalid journal envelope")
         document = envelope["document"]
         supplied = envelope["sha256"]
         payload = json.dumps(
@@ -103,18 +235,9 @@ def _read_journal(path: Path) -> dict:
         ).encode("utf-8")
     except Exception as exc:
         raise RuntimeError("Restore journal is unreadable") from exc
-    if not isinstance(document, dict) or supplied != _sha256_bytes(payload):
+    if not isinstance(document, dict) or not isinstance(supplied, str) or supplied != _sha256_bytes(payload):
         raise RuntimeError("Restore journal checksum validation failed")
-    if document.get("version") != JOURNAL_VERSION:
-        raise RuntimeError("Unsupported restore journal version")
-    if document.get("state") not in VALID_STATES:
-        raise RuntimeError("Unknown restore journal state")
-    if not isinstance(document.get("transaction_id"), str) or not document["transaction_id"]:
-        raise RuntimeError("Restore journal transaction_id is invalid")
-    if not isinstance(document.get("generation_id"), str) or not document["generation_id"]:
-        raise RuntimeError("Restore journal generation_id is invalid")
-    if not isinstance(document.get("entries"), list):
-        raise RuntimeError("Restore journal entries are invalid")
+    _validate_journal_document(document)
     return document
 
 
