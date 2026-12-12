@@ -297,6 +297,7 @@ def _atomic_restore_files(
     restored_files: dict,
     destinations: dict,
     *,
+    generation_id: str | None = None,
     post_install_validator=None,
 ) -> None:
     """Install and semantically verify a generation before journal COMMITTED."""
@@ -305,6 +306,7 @@ def _atomic_restore_files(
         destinations,
         database_name="dota2.sqlite3",
         journal_path=_restore_journal_path(),
+        generation_id=generation_id,
         post_install_validator=post_install_validator,
     )
 
@@ -315,6 +317,7 @@ def _verify_installed_checkpoint_files(
     manifest_bytes: bytes | None = None,
     required_members: set[str] | None = None,
     optional_members: set[str] | None = None,
+    expected_generation_id: str | None = None,
 ) -> None:
     """Verify installed bytes and semantics before the journal may commit."""
     installed = {}
@@ -329,12 +332,14 @@ def _verify_installed_checkpoint_files(
         installed[name] = actual
     _validate_sqlite_database(installed["dota2.sqlite3"], "post-restore installed database")
     if manifest_bytes is not None:
-        validate_checkpoint_manifest(
+        verified = validate_checkpoint_manifest(
             manifest_bytes,
             installed,
             required_members=set(required_members or ()),
             optional_members=set(optional_members or ()),
         )
+        if expected_generation_id is not None and verified["generation_id"] != expected_generation_id:
+            raise RuntimeError("Post-restore manifest generation_id does not match restore journal generation")
 
 
 def restore_runtime_state() -> bool:
@@ -478,12 +483,14 @@ def restore_runtime_state() -> bool:
     _atomic_restore_files(
         restored_files,
         destinations,
+        generation_id=manifest_metrics.get("generation_id"),
         post_install_validator=lambda: _verify_installed_checkpoint_files(
             restored_files,
             destinations,
             manifest_bytes=selected_manifest_bytes,
             required_members=required_members,
             optional_members=optional_members,
+            expected_generation_id=manifest_metrics.get("generation_id"),
         ),
     )
 
@@ -747,12 +754,14 @@ def restore_local_runtime_state_artifact() -> bool:
     _atomic_restore_files(
         restored_files,
         destinations,
+        generation_id=manifest_metrics.get("generation_id"),
         post_install_validator=lambda: _verify_installed_checkpoint_files(
             restored_files,
             destinations,
             manifest_bytes=manifest_bytes,
             required_members=required_members,
             optional_members=optional_members,
+            expected_generation_id=manifest_metrics.get("generation_id"),
         ),
     )
 
