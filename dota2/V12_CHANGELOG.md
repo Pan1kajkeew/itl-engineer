@@ -179,3 +179,12 @@
 - Labels must be binary; probabilities must be finite and within [0,1]; boolean probabilities are rejected; ECE bin count must be a positive integer.
 - Three focused metric regressions passed in exact-head run #1341; 488 Python tests (1 expected skip), 488 PyArrow tests and container build passed.
 - Locked metric integrity component V12-020. The broader calibration/leakage audit V12-012 remains OPEN.
+
+## V12-012 / V12-020 — verified
+- Confirmed chronological 70/15/15 split operates on unique timestamps and never divides equal-timestamp maps.
+- Walk-forward features are built before applying each timestamp group's Elo changes, preventing within-timestamp outcome leakage.
+- Platt regularization selection uses expanding chronological folds only inside the calibration window; test rows remain holdout-only for final metrics.
+- History completeness is an independent quality gate; numeric probabilities remain blocked unless every gate passes.
+- Calibration metrics now validate aligned labels/probabilities, binary outcomes, finite [0,1] probabilities and positive bin count.
+- 34 HistoricalCalibrationTests passed in exact-head run #1341; 488 Python tests (1 expected skip), 488 PyArrow tests and container build passed.
+- Locked V12-012 calibration/temporal leakage and V12-020 metric integrity. Overall prediction engine V12-011 remains OPEN.

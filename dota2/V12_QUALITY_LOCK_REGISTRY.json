@@ -260,19 +260,31 @@
       "ci_conclusion": null
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "source_sha": "c585af15438f8719f9865b1b8fd0418abfee7a06",
       "findings": [],
-      "locked_at": null,
+      "locked_at": "2026-12-12T17:05:20Z",
       "reopen_reason": null,
       "component_id": "V12-012",
       "name": "Calibration / prediction audit",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_chronological_split_never_divides_equal_timestamps",
+        "test_future_results_do_not_change_earlier_features",
+        "test_simultaneous_maps_use_pre_timestamp_state",
+        "test_platt_regularization_is_selected_by_expanding_time_cv",
+        "test_history_completeness_is_an_independent_quality_gate",
+        "test_prediction_is_blocked_without_calibrated_model",
+        "34 HistoricalCalibrationTests covering temporal split, CV, holdout diagnostics, completeness and model gating"
+      ],
       "dependencies": [
         "dataset splits",
         "calibration",
         "audit"
-      ]
+      ],
+      "tested_sha": "c585af15438f8719f9865b1b8fd0418abfee7a06",
+      "test_count": 34,
+      "ci_run_id": 49001202838,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
