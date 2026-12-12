@@ -6,8 +6,10 @@ import io
 import json
 import os
 import shutil
+import stat
 import tempfile
 import time
+import unicodedata
 import uuid
 import urllib.error
 import urllib.parse
@@ -28,7 +30,7 @@ from .live import tracked_live_games
 from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
-from .store import Store
+from .store import SCHEMA_VERSION, Store
 from .checkpoint_manifest import (
     MANIFEST_MEMBER, build_checkpoint_manifest, validate_checkpoint_manifest,
 )
@@ -73,6 +75,21 @@ CALIBRATION_REPORT_PATH = RUNTIME_DIR / REPORT_FILENAME
 SERIES_PLAYER_HISTORY_PATH = RUNTIME_DIR / SERIES_PLAYER_HISTORY_FILENAME
 SERIES_MODEL_PATH = RUNTIME_DIR / SERIES_MODEL_FILENAME
 SERIES_REPORT_PATH = RUNTIME_DIR / SERIES_REPORT_FILENAME
+
+
+def _runtime_restore_destinations() -> dict[str, Path]:
+    """Return the only runtime paths permitted in a production restore journal."""
+    return {
+        "dota2.sqlite3": DB_PATH,
+        "fixtures.json": FIXTURES_PATH,
+        "latest.json": LATEST_PATH,
+        HISTORY_FILENAME: HISTORY_PATH,
+        MODEL_FILENAME: CALIBRATION_MODEL_PATH,
+        REPORT_FILENAME: CALIBRATION_REPORT_PATH,
+        SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
+        SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
+        SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
+    }
 
 
 class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -177,6 +194,46 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
     raise RuntimeError("GitHub request failed after transient retries") from last_error
 
 
+def _validated_zip_infos(
+    archive: zipfile.ZipFile,
+    context: str,
+    *,
+    allow_directories: bool,
+) -> list[zipfile.ZipInfo]:
+    """Reject ambiguous paths and non-regular ZIP members before reading payloads."""
+    infos = archive.infolist()
+    seen = set()
+    for info in infos:
+        name = info.filename
+        if (
+            not isinstance(name, str) or not name or "\x00" in name
+            or name.startswith("/") or "\\" in name
+        ):
+            raise RuntimeError(f"{context}: unsafe ZIP member path")
+        raw = name[:-1] if info.is_dir() and name.endswith("/") else name
+        parts = raw.split("/")
+        if not raw or any(part in {"", ".", ".."} for part in parts):
+            raise RuntimeError(f"{context}: unsafe ZIP member path")
+        normalized = unicodedata.normalize("NFC", raw).casefold()
+        if normalized in seen:
+            raise RuntimeError(f"{context}: duplicate or colliding ZIP member path")
+        seen.add(normalized)
+
+        if info.flag_bits & 0x1:
+            raise RuntimeError(f"{context}: encrypted ZIP members are not supported")
+        mode = (info.external_attr >> 16) & 0xFFFF
+        kind = stat.S_IFMT(mode)
+        if kind not in {0, stat.S_IFREG, stat.S_IFDIR}:
+            raise RuntimeError(f"{context}: non-regular ZIP member type is forbidden")
+        if kind == stat.S_IFDIR and not info.is_dir():
+            raise RuntimeError(f"{context}: ZIP directory metadata/name mismatch")
+        if info.is_dir() and kind == stat.S_IFREG:
+            raise RuntimeError(f"{context}: ZIP file metadata/name mismatch")
+        if info.is_dir() and not allow_directories:
+            raise RuntimeError(f"{context}: directory entries are not allowed")
+    return infos
+
+
 def _validate_sqlite_database(payload: bytes, context: str) -> dict:
     """Validate SQLite bytes via a temporary file so checkpointed WAL databases work."""
     import sqlite3
@@ -197,6 +254,12 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
             integrity = result[0] if result else "no_result"
             if integrity != "ok":
                 raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
+            schema_version = int(db.execute("PRAGMA user_version").fetchone()[0])
+            if schema_version < 0 or schema_version > SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"{context}: SQLite schema version {schema_version} is outside "
+                    f"the supported range 0..{SCHEMA_VERSION}"
+                )
 
             table_names = [
                 str(row[0])
@@ -225,6 +288,7 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
                 )
             return {
                 "integrity": integrity,
+                "schema_version": schema_version,
                 "foreign_key_violations": len(foreign_key_violations),
                 "state_rows": table_counts.get("state", 0),
                 "sent_event_rows": table_counts.get("sent_events", 0),
@@ -289,7 +353,9 @@ def _restore_journal_path() -> Path:
 def _recover_pending_runtime_restore() -> None:
     journal = _restore_journal_path()
     if journal.is_file():
-        outcome = recover_pending_restore(journal)
+        allowed_targets = set(_runtime_restore_destinations().values())
+        allowed_targets.update({Path(str(DB_PATH) + "-wal"), Path(str(DB_PATH) + "-shm")})
+        outcome = recover_pending_restore(journal, allowed_targets=allowed_targets)
         print("RUNTIME RESTORE JOURNAL RECOVERY:", outcome)
 
 
@@ -297,6 +363,7 @@ def _atomic_restore_files(
     restored_files: dict,
     destinations: dict,
     *,
+    generation_id: str | None = None,
     post_install_validator=None,
 ) -> None:
     """Install and semantically verify a generation before journal COMMITTED."""
@@ -305,6 +372,7 @@ def _atomic_restore_files(
         destinations,
         database_name="dota2.sqlite3",
         journal_path=_restore_journal_path(),
+        generation_id=generation_id,
         post_install_validator=post_install_validator,
     )
 
@@ -315,6 +383,7 @@ def _verify_installed_checkpoint_files(
     manifest_bytes: bytes | None = None,
     required_members: set[str] | None = None,
     optional_members: set[str] | None = None,
+    expected_generation_id: str | None = None,
 ) -> None:
     """Verify installed bytes and semantics before the journal may commit."""
     installed = {}
@@ -329,12 +398,14 @@ def _verify_installed_checkpoint_files(
         installed[name] = actual
     _validate_sqlite_database(installed["dota2.sqlite3"], "post-restore installed database")
     if manifest_bytes is not None:
-        validate_checkpoint_manifest(
+        verified = validate_checkpoint_manifest(
             manifest_bytes,
             installed,
             required_members=set(required_members or ()),
             optional_members=set(optional_members or ()),
         )
+        if expected_generation_id is not None and verified["generation_id"] != expected_generation_id:
+            raise RuntimeError("Post-restore manifest generation_id does not match restore journal generation")
 
 
 def restore_runtime_state() -> bool:
@@ -389,22 +460,26 @@ def restore_runtime_state() -> bool:
                 accept="application/vnd.github+json",
             )
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
+                outer_infos = _validated_zip_infos(
+                    outer, "Outer runtime artifact ZIP", allow_directories=True
+                )
                 bad_member = outer.testzip()
                 if bad_member is not None:
                     raise RuntimeError(f"Outer runtime artifact ZIP CRC failed: {bad_member}")
-                members = [name for name in outer.namelist() if name.endswith("runtime-state.enc")]
+                members = [info.filename for info in outer_infos if not info.is_dir() and info.filename.endswith("runtime-state.enc")]
                 if len(members) != 1:
                     raise RuntimeError("Artifact does not contain exactly one encrypted state file")
                 encrypted = outer.read(members[0])
 
             plain = _decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                inner_infos = _validated_zip_infos(
+                    archive, "Encrypted runtime archive ZIP", allow_directories=False
+                )
                 bad_member = archive.testzip()
                 if bad_member is not None:
                     raise RuntimeError(f"Inner runtime archive ZIP CRC failed: {bad_member}")
-                archive_names = archive.namelist()
-                if len(archive_names) != len(set(archive_names)):
-                    raise RuntimeError("Encrypted runtime archive contains duplicate member paths")
+                archive_names = [info.filename for info in inner_infos]
                 if MANIFEST_MEMBER in archive_names:
                     candidate_manifest_bytes = archive.read(MANIFEST_MEMBER)
                     archive_members = {
@@ -464,26 +539,18 @@ def restore_runtime_state() -> bool:
         raise RuntimeError("No complete, decryptable runtime state artifact is available") from last_error
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    destinations = {
-        "dota2.sqlite3": DB_PATH,
-        "fixtures.json": FIXTURES_PATH,
-        "latest.json": LATEST_PATH,
-        HISTORY_FILENAME: HISTORY_PATH,
-        MODEL_FILENAME: CALIBRATION_MODEL_PATH,
-        REPORT_FILENAME: CALIBRATION_REPORT_PATH,
-        SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
-        SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
-        SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
-    }
+    destinations = _runtime_restore_destinations()
     _atomic_restore_files(
         restored_files,
         destinations,
+        generation_id=manifest_metrics.get("generation_id"),
         post_install_validator=lambda: _verify_installed_checkpoint_files(
             restored_files,
             destinations,
             manifest_bytes=selected_manifest_bytes,
             required_members=required_members,
             optional_members=optional_members,
+            expected_generation_id=manifest_metrics.get("generation_id"),
         ),
     )
 
@@ -702,12 +769,13 @@ def restore_local_runtime_state_artifact() -> bool:
 
     manifest_bytes = None
     with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        inner_infos = _validated_zip_infos(
+            archive, "Local runtime archive ZIP", allow_directories=False
+        )
         bad_member = archive.testzip()
         if bad_member is not None:
             raise RuntimeError(f"Local runtime archive ZIP CRC failed: {bad_member}")
-        archive_names = archive.namelist()
-        if len(archive_names) != len(set(archive_names)):
-            raise RuntimeError("Local runtime archive contains duplicate member paths")
+        archive_names = [info.filename for info in inner_infos]
         if MANIFEST_MEMBER in archive_names:
             manifest_bytes = archive.read(MANIFEST_MEMBER)
             archive_members = {
@@ -747,12 +815,14 @@ def restore_local_runtime_state_artifact() -> bool:
     _atomic_restore_files(
         restored_files,
         destinations,
+        generation_id=manifest_metrics.get("generation_id"),
         post_install_validator=lambda: _verify_installed_checkpoint_files(
             restored_files,
             destinations,
             manifest_bytes=manifest_bytes,
             required_members=required_members,
             optional_members=optional_members,
+            expected_generation_id=manifest_metrics.get("generation_id"),
         ),
     )
 

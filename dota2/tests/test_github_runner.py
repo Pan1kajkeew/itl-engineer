@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import stat
 import tempfile
 import unittest
 import urllib.error
@@ -865,6 +866,22 @@ class RuntimeStateSaveTests(unittest.TestCase):
             self.assertEqual(artifact_path.read_bytes(), b"previous-good-checkpoint")
 
 
+    def test_validation_rejects_negative_and_newer_sqlite_schema_versions(self):
+        import sqlite3
+
+        for version in (-1, 999):
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute(f"PRAGMA user_version={version}")
+            payload = db.serialize()
+            db.close()
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(RuntimeError, "outside the supported range"):
+                    github_runner._validate_sqlite_database(
+                        payload, f"unsupported schema version {version}"
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -998,6 +1015,7 @@ class SQLiteCheckpointTableInventoryTests(unittest.TestCase):
         metrics = github_runner._validate_sqlite_database(payload, "table inventory fixture")
 
         self.assertEqual(metrics["integrity"], "ok")
+        self.assertEqual(metrics["schema_version"], 0)
         self.assertEqual(metrics["foreign_key_violations"], 0)
         self.assertEqual(metrics["table_counts"]["state"], 2)
         self.assertEqual(metrics["table_counts"]["sent_events"], 1)
@@ -1006,3 +1024,56 @@ class SQLiteCheckpointTableInventoryTests(unittest.TestCase):
         self.assertEqual(metrics["state_key_count"], 2)
         self.assertTrue(metrics["state_key_presence"]["telegram_update_offset"])
         self.assertTrue(metrics["state_key_presence"]["scheduler_last_success"])
+
+
+    def test_zip_validator_rejects_unix_symlink_member(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            link = zipfile.ZipInfo("runtime/link")
+            link.create_system = 3
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(link, "target.txt")
+
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            with self.assertRaisesRegex(RuntimeError, "non-regular ZIP member"):
+                github_runner._validated_zip_infos(
+                    archive, "symlink fixture", allow_directories=False
+                )
+
+    def test_zip_validator_rejects_traversal_and_backslash_paths(self):
+        for member in ("../outside.txt", "safe/../../outside.txt", "safe\\\\outside.txt"):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(member, b"payload")
+            with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+                with self.subTest(member=member):
+                    with self.assertRaisesRegex(RuntimeError, "unsafe ZIP member path"):
+                        github_runner._validated_zip_infos(
+                            archive, "path fixture", allow_directories=False
+                        )
+
+    def test_zip_validator_rejects_directory_entries_in_inner_checkpoint(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("historical/", b"")
+            archive.writestr("latest.json", b"{}")
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            with self.assertRaisesRegex(RuntimeError, "directory entries are not allowed"):
+                github_runner._validated_zip_infos(
+                    archive, "inner fixture", allow_directories=False
+                )
+
+    def test_zip_validator_accepts_regular_files_and_outer_directories(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("artifact/", b"")
+            archive.writestr("artifact/runtime-state.enc", b"ciphertext")
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            infos = github_runner._validated_zip_infos(
+                archive, "outer fixture", allow_directories=True
+            )
+            self.assertEqual(len(infos), 2)
+            self.assertEqual(
+                [info.filename for info in infos if not info.is_dir()],
+                ["artifact/runtime-state.enc"],
+            )

@@ -105,14 +105,16 @@ class IsolatedRecoveryEndToEndTests(unittest.TestCase):
                  patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
                 generation = restore_journal.atomic_restore_files(
                     restored_files, destinations, journal_path=journal,
+                    generation_id=verified["generation_id"],
                     post_install_validator=lambda: github_runner._verify_installed_checkpoint_files(
                         restored_files, destinations,
                         manifest_bytes=restored_manifest,
                         required_members=required, optional_members=optional,
+                        expected_generation_id=verified["generation_id"],
                     ),
                 )
 
-            self.assertTrue(generation)
+            self.assertEqual(generation, verified["generation_id"])
             self.assertEqual(observed_commit_states, ["COMMITTED"])
             self.assertFalse(journal.exists())
             for name, expected in restored_files.items():

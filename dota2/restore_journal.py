@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import uuid
 from pathlib import Path
 from typing import Callable, Mapping
@@ -19,6 +20,27 @@ VALID_STATES = {
     "PREPARING", "PREPARED", "COMMITTING",
     "ROLLBACK_REQUIRED", "COMMITTED",
 }
+
+
+def _reject_symlink_components(path: Path | str, *, label: str = "restore path") -> None:
+    """Reject symlinks in every existing component, including the leaf.
+
+    This closes pre-existing symlink redirection for restore targets, journals,
+    staging files and backups. It does not eliminate hostile concurrent path
+    replacement; production callers must also protect runtime directories with
+    filesystem permissions and quiesce competing writers.
+    """
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current = current / part
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            # Descendants cannot exist below a missing component.
+            break
+        if stat.S_ISLNK(mode):
+            raise RuntimeError(f"Symlink component is not permitted in {label}: {current}")
 
 
 def _sha256_bytes(value: bytes) -> str:
@@ -93,9 +115,163 @@ def _write_journal(path: Path, document: dict) -> None:
     _fsync_directory(path.parent)
 
 
+def _journal_json_object(pairs):
+    """Reject duplicate keys so journal bytes have one unambiguous meaning."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate restore journal key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _validate_journal_document(document: dict) -> None:
+    required = {
+        "version", "transaction_id", "generation_id", "state",
+        "database", "entries",
+    }
+    if set(document) != required:
+        raise RuntimeError("Restore journal document fields are invalid")
+    if (
+        isinstance(document["version"], bool)
+        or not isinstance(document["version"], int)
+        or document["version"] != JOURNAL_VERSION
+    ):
+        raise RuntimeError("Unsupported restore journal version")
+    if not isinstance(document["state"], str) or document["state"] not in VALID_STATES:
+        raise RuntimeError("Unknown restore journal state")
+    transaction_id = document["transaction_id"]
+    generation_id = document["generation_id"]
+    if (
+        not isinstance(transaction_id, str)
+        or len(transaction_id) != 32
+        or any(char not in "0123456789abcdef" for char in transaction_id)
+    ):
+        raise RuntimeError("Restore journal transaction_id is invalid")
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise RuntimeError("Restore journal generation_id is invalid")
+    database = document["database"]
+    if database is not None and (not isinstance(database, str) or not database):
+        raise RuntimeError("Restore journal database path is invalid")
+    entries = document["entries"]
+    if not isinstance(entries, list) or not entries:
+        raise RuntimeError("Restore journal entries are invalid")
+
+    seen_targets = set()
+    database_entries = []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {
+            "name", "role", "action", "target", "staged", "backup",
+            "existed", "old_sha256", "new_sha256", "status",
+        }:
+            raise RuntimeError("Restore journal participant fields are invalid")
+        name, role, action = entry["name"], entry["role"], entry["action"]
+        target_text = entry["target"]
+        if not isinstance(name, str) or not name:
+            raise RuntimeError("Restore journal participant name is invalid")
+        if not isinstance(role, str) or role not in {"database", "runtime_file", "sqlite_sidecar"}:
+            raise RuntimeError("Restore journal participant role is invalid")
+        if not isinstance(action, str) or action not in {"replace", "remove"}:
+            raise RuntimeError("Restore journal participant action is invalid")
+        if (role == "sqlite_sidecar") != (action == "remove"):
+            raise RuntimeError("Restore journal sidecar action is invalid")
+        if role == "database" and action != "replace":
+            raise RuntimeError("Restore journal database action is invalid")
+        if role == "runtime_file" and action != "replace":
+            raise RuntimeError("Restore journal runtime action is invalid")
+        if not isinstance(target_text, str) or not target_text:
+            raise RuntimeError("Restore journal target path is invalid")
+        target = Path(target_text)
+        target_key = os.path.normcase(os.path.abspath(target_text))
+        if target_key in seen_targets:
+            raise RuntimeError("Restore journal contains duplicate target paths")
+        seen_targets.add(target_key)
+
+        existed = entry["existed"]
+        if not isinstance(existed, bool):
+            raise RuntimeError("Restore journal existed flag is invalid")
+        status = entry["status"]
+        if not isinstance(status, str) or status not in {
+            "PENDING", "STAGED", "BACKED_UP", "READY", "REMOVED",
+            "INSTALLED", "ROLLED_BACK",
+        }:
+            raise RuntimeError("Restore journal participant status is invalid")
+
+        staged_text, backup_text = entry["staged"], entry["backup"]
+        if action == "replace":
+            expected_stage = target.with_name(
+                target.name + f".restore.{transaction_id}.stage"
+            )
+            if not isinstance(staged_text, str) or Path(staged_text) != expected_stage:
+                raise RuntimeError("Restore journal staging path is invalid")
+            new_hash = entry["new_sha256"]
+            if not isinstance(new_hash, str) or len(new_hash) != 64 or any(
+                char not in "0123456789abcdef" for char in new_hash
+            ):
+                raise RuntimeError("Restore journal new SHA-256 is invalid")
+        elif staged_text is not None or entry["new_sha256"] is not None:
+            raise RuntimeError("Restore journal removal participant metadata is invalid")
+        if existed:
+            expected_backup = target.with_name(
+                target.name + f".restore.{transaction_id}.backup"
+            )
+            if not isinstance(backup_text, str) or Path(backup_text) != expected_backup:
+                raise RuntimeError("Restore journal backup path is invalid")
+            old_hash = entry["old_sha256"]
+            if not isinstance(old_hash, str) or len(old_hash) != 64 or any(
+                char not in "0123456789abcdef" for char in old_hash
+            ):
+                raise RuntimeError("Restore journal old SHA-256 is invalid")
+        elif backup_text is not None or entry["old_sha256"] is not None:
+            raise RuntimeError("Restore journal unexpected backup metadata")
+        if role == "database":
+            database_entries.append(target_text)
+
+    if len(database_entries) > 1:
+        raise RuntimeError("Restore journal contains multiple database participants")
+    if database is None and database_entries:
+        raise RuntimeError("Restore journal database participant is undeclared")
+    if database is not None and database_entries != [database]:
+        raise RuntimeError("Restore journal database participant does not match declaration")
+    if database is not None:
+        expected_sidecars = {database + "-wal", database + "-shm"}
+        actual_sidecars = {
+            entry["target"] for entry in entries if entry["role"] == "sqlite_sidecar"
+        }
+        if actual_sidecars != expected_sidecars:
+            raise RuntimeError("Restore journal SQLite sidecar participants are incomplete")
+
+    state = document["state"]
+    for entry in entries:
+        status = entry["status"]
+        if entry["action"] == "replace" and status == "REMOVED":
+            raise RuntimeError("Restore journal replacement participant has removal status")
+        if entry["action"] == "remove" and status in {"STAGED", "INSTALLED"}:
+            raise RuntimeError("Restore journal removal participant has replacement status")
+        if state == "PREPARING" and status in {"INSTALLED", "REMOVED", "ROLLED_BACK"}:
+            raise RuntimeError("PREPARING journal contains a live-install progress status")
+        if state == "PREPARED" and status != "READY":
+            raise RuntimeError("PREPARED journal contains an incomplete participant")
+        if state == "COMMITTING" and status not in {"READY", "INSTALLED", "REMOVED"}:
+            raise RuntimeError("COMMITTING journal contains an invalid participant status")
+        if state == "ROLLBACK_REQUIRED" and status not in {
+            "READY", "INSTALLED", "REMOVED", "ROLLED_BACK",
+        }:
+            raise RuntimeError("ROLLBACK_REQUIRED journal contains an invalid participant status")
+        if state == "COMMITTED":
+            expected_status = "INSTALLED" if entry["action"] == "replace" else "REMOVED"
+            if status != expected_status:
+                raise RuntimeError("COMMITTED journal contains an incomplete participant")
+
+
 def _read_journal(path: Path) -> dict:
     try:
-        envelope = json.loads(path.read_text(encoding="utf-8"))
+        envelope = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_journal_json_object,
+        )
+        if not isinstance(envelope, dict) or set(envelope) != {"document", "sha256"}:
+            raise ValueError("Invalid journal envelope")
         document = envelope["document"]
         supplied = envelope["sha256"]
         payload = json.dumps(
@@ -103,14 +279,9 @@ def _read_journal(path: Path) -> dict:
         ).encode("utf-8")
     except Exception as exc:
         raise RuntimeError("Restore journal is unreadable") from exc
-    if not isinstance(document, dict) or supplied != _sha256_bytes(payload):
+    if not isinstance(document, dict) or not isinstance(supplied, str) or supplied != _sha256_bytes(payload):
         raise RuntimeError("Restore journal checksum validation failed")
-    if document.get("version") != JOURNAL_VERSION:
-        raise RuntimeError("Unsupported restore journal version")
-    if document.get("state") not in VALID_STATES:
-        raise RuntimeError("Unknown restore journal state")
-    if not isinstance(document.get("entries"), list):
-        raise RuntimeError("Restore journal entries are invalid")
+    _validate_journal_document(document)
     return document
 
 
@@ -182,9 +353,20 @@ def _rollback_entries(entries: list[dict], journal_path: Path, document: dict) -
     _cleanup_entries(entries)
 
 
-def recover_pending_restore(journal_path: Path | str) -> str:
-    """Recover or clean an interrupted restore before any runtime file is used."""
+def recover_pending_restore(
+    journal_path: Path | str,
+    *,
+    allowed_targets: set[Path | str] | None = None,
+) -> str:
+    """Recover an interrupted restore, optionally restricting its target set.
+
+    Production callers must provide the destinations permitted by the active
+    runtime configuration. The journal checksum detects accidental corruption;
+    it is not an authentication mechanism, so journal paths are not trusted
+    merely because their envelope checksum is valid.
+    """
     path = Path(journal_path)
+    _reject_symlink_components(path, label="restore journal path")
     if not path.exists():
         # A crash while writing the atomic journal temp cannot have changed
         # any target because the PREPARING journal is the first transaction step.
@@ -196,6 +378,27 @@ def recover_pending_restore(journal_path: Path | str) -> str:
         return "NO_PENDING_RESTORE"
 
     document = _read_journal(path)
+    # Validate all mutation paths before cleanup or rollback starts.
+    for entry in document["entries"]:
+        target, staged, backup = _entry_paths(entry)
+        _reject_symlink_components(target, label="restore target")
+        if staged is not None:
+            _reject_symlink_components(staged, label="restore staging path")
+        if backup is not None:
+            _reject_symlink_components(backup, label="restore backup path")
+    if allowed_targets is not None:
+        permitted = {
+            os.path.normcase(os.path.abspath(os.fspath(target)))
+            for target in allowed_targets
+        }
+        unexpected = sorted({
+            os.path.normcase(os.path.abspath(entry["target"]))
+            for entry in document["entries"]
+        } - permitted)
+        if unexpected:
+            raise RuntimeError(
+                "Restore journal contains target outside the trusted destination set"
+            )
     state = document["state"]
     entries = document["entries"]
 
@@ -204,6 +407,13 @@ def recover_pending_restore(journal_path: Path | str) -> str:
         _cleanup_entries(entries)
         result = "DISCARDED_UNCOMMITTED_RESTORE"
     elif state in {"COMMITTING", "ROLLBACK_REQUIRED"}:
+        # Persist the rollback phase before changing any target. If recovery
+        # itself crashes, the next process must accept per-entry ROLLED_BACK
+        # progress and continue idempotently rather than treating it as a
+        # malformed COMMITTING transaction.
+        if state == "COMMITTING":
+            document["state"] = "ROLLBACK_REQUIRED"
+            _write_journal(path, document)
         _rollback_entries(entries, path, document)
         result = "ROLLED_BACK_INTERRUPTED_RESTORE"
     elif state == "COMMITTED":
@@ -225,6 +435,7 @@ def atomic_restore_files(
     *,
     database_name: str = "dota2.sqlite3",
     journal_path: Path | str | None = None,
+    generation_id: str | None = None,
     post_install_validator: Callable[[], None] | None = None,
 ) -> str:
     """Install files as one crash-recoverable generation.
@@ -256,10 +467,44 @@ def atomic_restore_files(
     else:
         first_target = Path(destinations[next(iter(restored_files))])
         journal = first_target.with_name(".dota2ty-file-restore-journal.json")
-    recover_pending_restore(journal)
+    # Reject aliases before creating directories, staging files, or reading
+    # existing targets. Two archive members must never share one live path.
+    def _normalized_target(value: Path | str) -> str:
+        return os.path.normcase(os.path.abspath(os.fspath(value)))
+
+    _reject_symlink_components(journal, label="restore journal path")
+    for name in restored_files:
+        _reject_symlink_components(destinations[name], label=f"restore destination {name!r}")
+    destination_keys = {
+        name: _normalized_target(destinations[name]) for name in restored_files
+    }
+    if len(set(destination_keys.values())) != len(destination_keys):
+        raise RuntimeError("Restore destinations must be unique")
+
+    allowed_targets = {Path(value) for value in destinations.values()}
+    sidecar_targets: set[Path] = set()
+    if database_target is not None:
+        sidecar_targets = {
+            Path(str(database_target) + "-wal"),
+            Path(str(database_target) + "-shm"),
+        }
+        sidecar_keys = {_normalized_target(value) for value in sidecar_targets}
+        if sidecar_keys & set(destination_keys.values()):
+            raise RuntimeError("Restore destination collides with a SQLite sidecar")
+        allowed_targets.update(sidecar_targets)
+
+    journal_key = _normalized_target(journal)
+    if journal_key in set(destination_keys.values()) | {
+        _normalized_target(value) for value in sidecar_targets
+    }:
+        raise RuntimeError("Restore journal path collides with a runtime destination")
+
+    recover_pending_restore(journal, allowed_targets=allowed_targets)
 
     transaction_id = uuid.uuid4().hex
-    generation_id = uuid.uuid4().hex
+    generation_id = uuid.uuid4().hex if generation_id is None else generation_id
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise RuntimeError("Restore generation_id must be a non-empty string")
     entries: list[dict] = []
 
     for name, payload in restored_files.items():
