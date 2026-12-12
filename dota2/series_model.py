@@ -888,6 +888,7 @@ def _clean_series_model_observation(row):
         return None
     raw_players = row.get("players")
     players_by_id = {}
+    duplicate_account_ids = set()
     conflicting_account_ids = set()
     numeric_fields = (
         "rank_tier", "mmr", "gold_per_min", "xp_per_min", "kills",
@@ -928,6 +929,7 @@ def _clean_series_model_observation(row):
         )
         existing = players_by_id.get(account_id)
         if existing is not None:
+            duplicate_account_ids.add(account_id)
             if existing["team_name"].casefold() != team_name.casefold():
                 conflicting_account_ids.add(account_id)
             continue
@@ -942,9 +944,7 @@ def _clean_series_model_observation(row):
         "series_key": series_key,
         "start_time": int(start_time),
         "players": players,
-        "duplicate_account_ids_removed": len(
-            [account_id for account_id in conflicting_account_ids]
-        ),
+        "duplicate_account_ids_removed": len(duplicate_account_ids),
     }
 
 

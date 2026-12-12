@@ -821,7 +821,9 @@ class SeriesModelTests(unittest.TestCase):
         self.assertIsNotNone(cleaned)
         ids = [row["account_id"] for row in cleaned["players"]]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertNotIn("2", ids)
+        self.assertIn("1", ids)
+        self.assertNotIn("6", ids)
+        self.assertEqual(cleaned["duplicate_account_ids_removed"], 2)
         self.assertEqual(len(ids), 9)
 
     def test_series_model_fit_rejects_future_training_examples(self):
