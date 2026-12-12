@@ -107,3 +107,9 @@
 - 13 dedicated deadline tests passed in exact-head run #1327; 472 Python tests (1 expected skip), 472 PyArrow tests, container build successful.
 - No ignored test-fixture destructor warnings remained in #1327.
 - Locked collector deadline component V12-007. Reopen only on relevant code/contract changes or regression evidence.
+
+## V12-F-013 — implementation
+- Found quota ledger bypassed connect_sqlite, used a fixed 30-second SQLite lock wait, and did not receive collector remaining budget.
+- Centralized quota ledger connections through connect_sqlite while preserving explicit transaction mode.
+- Propagated remaining deadline to authorization and finish ledger writes.
+- Added PRAGMA policy and real database-lock deadline tests; await exact-head CI.

@@ -161,8 +161,16 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
         reservation = None
         if is_opendota:
             try:
-                reservation = authorize_request(url, retry_count=retry_count)
+                reservation = authorize_request(
+                    url,
+                    retry_count=retry_count,
+                    timeout_seconds=deadline.remaining if deadline is not None else 30.0,
+                )
             except Exception:
+                if deadline is not None and deadline.exhausted:
+                    return _deadline_failure(
+                        retry_count, "COLLECTOR_EXECUTION_DEADLINE_EXHAUSTED"
+                    )
                 return None, {
                     "status": "ERROR", "error": "OpenDota quota ledger unavailable",
                     "error_category": "QUOTA_MANAGER_UNAVAILABLE",
@@ -273,6 +281,7 @@ def get_json(url: str, headers: dict | None = None, timeout: int = 20) -> tuple[
                     reservation["request_id"], http_status,
                     meta.get("status", "ERROR"), duration_ms,
                     retry_count=retry_count, error_category=error_category,
+                    timeout_seconds=deadline.remaining if deadline is not None else 30.0,
                 )
             except Exception:
                 meta["ledger_update_error"] = True

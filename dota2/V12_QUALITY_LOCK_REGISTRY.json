@@ -168,18 +168,27 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "13cc455e0a93f0cc6ec6a4955f77d695f8b4ce71",
+      "findings": [
+        "V12-F-013"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-008",
       "name": "Provider adapters / quota",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_quota_ledger_uses_canonical_sqlite_connection_policy",
+        "test_quota_ledger_lock_wait_is_bounded_by_collector_deadline"
+      ],
       "dependencies": [
         "providers",
         "quota manager"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 2,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

@@ -258,3 +258,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated collector deadline tests: 13 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998951157
+
+## V12 run #1328 — collector deadline quality-lock documentation
+- Run ID: 48999069646
+- Exact SHA: 13cc455e0a93f0cc6ec6a4955f77d695f8b4ce71
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999069646
+
+## Current change
+- OpenDota quota ledger now uses canonical SQLite connection policy and receives remaining collector deadline for lock waits.
+- Exact-head CI pending.

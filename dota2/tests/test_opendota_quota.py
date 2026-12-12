@@ -220,5 +220,19 @@ class OpenDotaQuotaTests(unittest.TestCase):
         request.assert_not_called()
 
 
+
+    def test_quota_ledger_uses_canonical_sqlite_connection_policy(self):
+        from dota2.providers.quota import _connect
+
+        db = _connect()
+        try:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
+            self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA busy_timeout").fetchone()[0], 30000)
+            self.assertIsNone(db.isolation_level)
+        finally:
+            db.close()
+
 if __name__ == "__main__":
     unittest.main()

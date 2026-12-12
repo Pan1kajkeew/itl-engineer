@@ -70,6 +70,14 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Reject payloads that complete after the deadline instead of returning them as successful.
 - Added a slow-streaming response regression test.
 
+| V12-F-013 | OpenDota quota ledger | High | Quota ledger opened SQLite directly with a fixed 30-second busy timeout, bypassing canonical WAL/FULL/foreign-key connection policy and potentially blocking beyond collector deadline before HTTP request. | quota._connect used sqlite3.connect(timeout=30) independently; get_json did not pass remaining budget | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-013 implementation
+- Quota ledger now uses canonical connect_sqlite policy and retains explicit autocommit transaction boundaries.
+- authorize_request and finish_request accept a bounded timeout; get_json passes remaining collector budget.
+- If the quota ledger lock wait exhausts the collector deadline, get_json returns DEADLINE_EXHAUSTED and does not issue the HTTP request.
+- Added tests for canonical PRAGMAs and a real SQLite write-lock deadline integration scenario.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

@@ -11,7 +11,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-005 | Production backup format compatibility | P0 | BLOCKED | Current accessible production artifacts are Fernet; real historical AES-GCM artifact not confirmed; GitHub-only scope excludes VDS scan |
 | V12-006 | ZIP and path validation | P0 | PASS_LOCKED | 8 dedicated ZIP preflight tests; drive paths, collisions, symlink, special files, encrypted flags; exact-head run #1320 |
 | V12-007 | Collector deadlines | P1 | PASS_LOCKED | 13 dedicated tests; shared bounded response reader covers OpenDota, PandaScore, scheduler health and HTTP errors; exact-head run #1327 |
-| V12-008 | Provider adapters / quota | P1 | OPEN | Audit rate limits, retries, timeouts and provider contracts |
+| V12-008 | Provider adapters / quota | P1 | CI_VALIDATION | Quota ledger bypassed canonical SQLite connection policy and used a fixed 30s lock wait outside collector deadline; centralized and bounded; await CI |
 | V12-009 | Scheduler / single poller | P1 | OPEN | Audit concurrency, cancellation and duplicate dispatch |
 | V12-010 | Data normalization / quality | P1 | OPEN | Audit schema, provenance and invalid inputs |
 | V12-011 | Prediction engine | P1 | OPEN | Audit feature correctness, leakage and deterministic inference |
