@@ -575,6 +575,52 @@ class DurableRestoreJournalTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "PREPARED journal"):
                 restore_journal._read_journal(journal)
 
+    def test_recovery_crash_mid_rollback_from_committing_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            real_write = restore_journal._write_journal
+
+            def stop_after_committing(path, document):
+                real_write(path, document)
+                if document["state"] == "COMMITTING":
+                    raise SystemExit("simulated process death after COMMITTING")
+
+            with patch.object(restore_journal, "_write_journal", side_effect=stop_after_committing):
+                with self.assertRaises(SystemExit):
+                    restore_journal.atomic_restore_files(
+                        payloads, destinations, journal_path=journal
+                    )
+
+            real_replace = restore_journal.os.replace
+
+            def crash_after_first_rollback_replace(source, target):
+                result = real_replace(source, target)
+                if str(source).endswith(".backup") and Path(target) == database:
+                    raise SystemExit("simulated process death during recovery rollback")
+                return result
+
+            with patch.object(
+                restore_journal.os, "replace",
+                side_effect=crash_after_first_rollback_replace,
+            ):
+                with self.assertRaises(SystemExit):
+                    restore_journal.recover_pending_restore(journal)
+
+            self.assertEqual(
+                restore_journal._read_journal(journal)["state"],
+                "ROLLBACK_REQUIRED",
+            )
+            self.assertEqual(
+                restore_journal.recover_pending_restore(journal),
+                "ROLLED_BACK_INTERRUPTED_RESTORE",
+            )
+            self.assertFalse(journal.exists())
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+
     def test_recovery_rejects_journal_target_outside_trusted_destination_set(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
