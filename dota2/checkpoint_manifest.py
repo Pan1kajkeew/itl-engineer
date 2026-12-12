@@ -104,6 +104,7 @@ def _sqlite_metadata(payload: bytes, name: str) -> dict:
         return {
             "integrity_check": "ok",
             "foreign_key_check": "empty",
+            "user_version": int(db.execute("PRAGMA user_version").fetchone()[0]),
             "schema_fingerprint": _sha256(_canonical(schema)),
             "table_counts": table_counts,
             "logical_row_digest": logical.hexdigest(),
@@ -113,6 +114,21 @@ def _sqlite_metadata(payload: bytes, name: str) -> dict:
         raise ValueError(f"Invalid SQLite checkpoint member: {name}") from exc
     finally:
         db.close()
+
+
+def _logical_metadata_matches(stored: object, computed: dict, status: str) -> bool:
+    """Compare semantic metadata while retaining compatibility with early v2 manifests.
+
+    Early Manifest v2 SQLite entries did not record PRAGMA user_version. New
+    manifests include it; older entries remain readable only when every
+    previously defined metadata field still matches exactly.
+    """
+    if stored == computed:
+        return True
+    if status == "SQLITE_VERIFIED" and isinstance(stored, dict):
+        legacy = {key: value for key, value in computed.items() if key != "user_version"}
+        return stored == legacy
+    return False
 
 
 def _validate_payload(name: str, payload: bytes) -> tuple[str, dict | None]:
@@ -338,7 +354,10 @@ def validate_checkpoint_manifest(
         if file_size != len(payload) or digest != _sha256(payload):
             raise ValueError(f"Checkpoint member integrity mismatch: {name}")
         status, metadata = _validate_payload(name, payload)
-        if entry.get("verification_status") != status or entry.get("logical_metadata") != metadata:
+        if (
+            entry.get("verification_status") != status
+            or not _logical_metadata_matches(entry.get("logical_metadata"), metadata, status)
+        ):
             raise ValueError(f"Checkpoint member validation metadata mismatch: {name}")
         expected_type = (
             "sqlite" if status == "SQLITE_VERIFIED" else
