@@ -1,0 +1,82 @@
+# DOTA2TY V11 — Engineering Execution Contract
+
+**Purpose:** Continue implementation, not produce recommendations only.  
+**Repository:** Pan1kajkeew/itl-engineer  
+**Scope:** `dota2/`  
+**Working branch:** `fix/dota2ty-v11-manifest-generation-integrity-20261212`  
+**Stacked base:** V10 PR #112 branch `fix/dota2ty-v10-checkpoint-path-validation-20261212`
+
+## Mission and priority order
+
+1. Preserve all historical and production data.
+2. Prove checkpoint, Manifest, archive, journal and installed files belong to one generation.
+3. Prove crash-safe rollback and idempotent recovery.
+4. Prove SQLite physical and logical integrity on isolated copies.
+5. Preserve encryption compatibility and accurately distinguish synthetic tests from real historical artifacts.
+6. Verify collector deadlines and analytics auditability after P0 reliability gates.
+
+## Mandatory operating rules
+
+- Refresh branch, PR, base SHA, HEAD SHA, CI and review state before each significant change.
+- Read current implementation and call sites before editing.
+- Confirm each suspected defect with a minimal regression test or explain why it is not a defect.
+- Implement only on the dedicated V11 branch. Never push to main or integration.
+- Keep PR #113 Draft and unmerged. Do not modify or retarget PRs #110–#112 without explicit approval.
+- Never run destructive operations against production data or live runtime paths.
+- Use temporary directories and copied fixtures for recovery, SQLite and fault-injection tests.
+- Do not delete historical data, change retention, fabricate historical backup artifacts, or describe synthetic fixtures as production evidence.
+- Every change must have a regression test, documentation update where material, and CI on the exact resulting HEAD.
+- Do not claim a test, CI, audit, artifact, or compatibility result without tool evidence.
+
+## Engineering sequence
+
+### Gate 0 — Baseline
+Verify the exact V11 HEAD, PR #113 base/head, all upstream stacked PRs, latest CI and review threads. Preserve the baseline SHA in the report.
+
+### Gate 1 — Manifest and generation
+Audit Manifest schema, canonical serialization, duplicate JSON keys, required/optional contract, archive/member equality, fingerprints, path normalization, archive metadata, generation and transaction binding. Ensure the builder and restore validator use one trusted contract.
+
+### Gate 2 — Restore Journal
+Audit journal envelope checksum, transaction/generation identity, participant paths, participant hashes, state transitions, staging, durable backups, fsync, partial progress, rollback and recovery. Reject unsafe/duplicate participants and impossible state transitions. COMMITTED must require complete installation plus post-install semantic validation.
+
+### Gate 3 — Crash proof
+Exercise each documented crash boundary in temporary roots. For each case assert previous generation remains recoverable, no mixed generation is accepted, journal state is truthful, backup remains valid, recovery is repeatable and COMMITTED is never premature.
+
+### Gate 4 — SQLite
+Use isolated copies only. Verify integrity_check, foreign_key_check, user_version, schema fingerprint, table/index/trigger/FK inventory, WAL/SHM handling, logical identity and stable digest. Exercise backup/restore and migration compatibility without production access.
+
+### Gate 5 — Encryption and history
+Test Fernet and AES-GCM code paths. Report separately: synthetic AES-GCM tests; AES-GCM rewrap of a real decrypted legacy payload; real historical AES-GCM artifact. If the third is unavailable, state exactly: `PARTIAL — NO REAL HISTORICAL AES-GCM ARTIFACT AVAILABLE`. Inventory only the explicitly accessible scope.
+
+### Gate 6 — Collector and analytics
+Verify one monotonic collector deadline propagates through nested providers, HTTP, retries, cancellation and scheduler. Audit prediction snapshots, model versions, temporal separation, leakage, calibration and reproducibility without bookmaker-derived features.
+
+### Gate 7 — Delivery
+Run all required tests, compile checks, dashboard validation, PyArrow-enabled tests and container build. Confirm CI on exact HEAD. Update evidence-based reports. Keep PR #113 Draft and do not merge.
+
+## Per-defect proof record
+
+For each defect record:
+- identifier and severity;
+- file/function and exact call path;
+- reproducing scenario and failing test;
+- root cause and impact;
+- minimal fix;
+- regression test;
+- adjacent compatibility checks;
+- exact commit/HEAD and CI run;
+- residual limitations.
+
+## Required status vocabulary
+
+Use only: PASS, FAIL, PARTIAL, NOT VERIFIED, BLOCKED, NOT APPLICABLE. Never use COMPLETE while any mandatory criterion is unresolved.
+
+## Current baseline at continuation
+
+- V10 base: `308e227bc63300b1235a6c37e3ef3532d09efd5f`.
+- V11 HEAD: `acef7aff273b1bdb2cf84dcf960cdb103039cf9b`.
+- PR #113: open, Draft, unmerged.
+- CI run #48946554269: Python, PyArrow and container jobs PASS; production read-only audit SKIPPED.
+- No production data was accessed or modified by this V11 work.
+
+**Execution instruction:** Continue from the current branch and immediately inspect the next highest-risk unverified P0 path. Do not stop after writing this contract.
