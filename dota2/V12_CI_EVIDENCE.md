@@ -213,3 +213,11 @@
 ## Current change
 - HTTP response body reads now enforce the shared collector deadline across streaming chunks.
 - Exact-head CI pending.
+
+## V12 run #1322 — failed intermediate
+- Run ID: 48998332414
+- Exact SHA: 9c38164741ab55017d8fa2e861eebb4d0f17592c
+- Result: FAILURE in python-tests and parquet-pyarrow because test_collector_deadline.py had a SyntaxError in the newly added with statement.
+- Container build: SUCCESS.
+- Corrective change: rewrite the test with parenthesized context managers.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998332414

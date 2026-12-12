@@ -90,3 +90,8 @@
 - Found that response.read() could return a slowly streamed body after the monotonic deadline and get_json() would still report success.
 - Added bounded read1() body consumption, per-read socket timeout updates, and late-payload rejection.
 - Added a slow-streaming response fault test; await exact-head CI.
+
+## V12-F-012 — test harness correction
+- Initial exact-head run #1322 failed before test execution because the newly added multi-context with statement contained an invalid escaped line continuation.
+- Rewrote the test using parenthesized context managers; no application-code rollback was needed.
+- Re-run exact-head CI before accepting the collector deadline fix.

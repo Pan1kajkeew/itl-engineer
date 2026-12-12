@@ -183,8 +183,10 @@ class CollectorDeadlineTests(unittest.TestCase):
                 return False
 
         response = StreamingResponse()
-        with patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]), \\
-             patch("urllib.request.urlopen", return_value=response):
+        with (
+            patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]),
+            patch("urllib.request.urlopen", return_value=response),
+        ):
             payload, meta = get_json("https://api.opendota.com/api/live")
 
         self.assertIsNone(payload)
