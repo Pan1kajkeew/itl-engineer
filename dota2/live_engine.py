@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from .identity import canonical_team
 from .quality import parse_time
 
@@ -17,7 +19,11 @@ MAX_LIVE_AGE_SECONDS = 60
 def _number(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def assess_live_game(
@@ -61,13 +67,15 @@ def assess_live_game(
 
     age = _number(game.get("data_age_seconds"))
     delay = _number(game.get("source_delay_seconds"))
+    raw_delay = game.get("source_delay_seconds")
     if (
         game.get("signal_eligible") is not True
         or game.get("freshness") != "FRESH"
         or age is None
         or age < 0
         or age > MAX_LIVE_AGE_SECONDS
-        or (delay is not None and delay > MAX_LIVE_AGE_SECONDS)
+        or (raw_delay is not None and delay is None)
+        or (delay is not None and (delay < 0 or delay > MAX_LIVE_AGE_SECONDS))
     ):
         result["reason"].append("Live source is not confirmed fresh (maximum age 60 seconds).")
         return result
@@ -78,7 +86,11 @@ def assess_live_game(
     gold_lead = _number(game.get("radiant_lead"))
     if clock is None or radiant_score is None or dire_score is None or gold_lead is None:
         result["status"] = "WAIT"
-        result["reason"].append("Required game clock, kill score, or net-worth lead is unknown.")
+        result["reason"].append("Required game clock, kill score, or net-worth lead is unknown or invalid.")
+        return result
+    if radiant_score < 0 or dire_score < 0:
+        result["status"] = "WAIT"
+        result["reason"].append("Live kill scores must be non-negative.")
         return result
 
     if clock < MIN_SIGNAL_GAME_TIME_SECONDS:
