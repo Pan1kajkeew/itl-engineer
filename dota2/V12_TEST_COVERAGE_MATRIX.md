@@ -17,3 +17,5 @@
 | CI workflow trigger | Trigger observed on research branch | Regex validation passed | N/A | Push workflow execution | #1305 all required jobs green | PASS_LOCKED |
 
 CI green alone does not establish complete component correctness. Record exact test identifiers during each component-specific audit.
+
+| Series model input normalization | 3 dedicated tests | Bool-as-int, infinite numeric values, account ID, player slot, BO format | Malformed match detail payloads | Historical feature construction | #1336: 481 tests, 1 skip | PASS_LOCKED |

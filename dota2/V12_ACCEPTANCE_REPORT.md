@@ -34,7 +34,8 @@
 - [x] V12-007 streaming HTTP response deadline fix; 13 dedicated tests pass and component is PASS_LOCKED.
 - [x] V12-008 quota ledger connection/deadline fix; 17 quota tests and lock-wait integration pass; component is PASS_LOCKED.
 - [x] V12-010 data normalization/cache validation; 20 focused tests pass and component is PASS_LOCKED.
-- [ ] V12-011 series-model input normalization; exact-head CI pending.
+- [x] V12-018 series-model input normalization; 3 dedicated regressions pass and subcomponent is PASS_LOCKED.
+- [ ] V12-011 overall prediction engine feature correctness/leakage/inference audit remains OPEN.
 - [ ] Remaining V12 component audits and additional locks.
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
@@ -47,6 +48,7 @@
 - [x] V12-008 OpenDota quota manager PASS_LOCKED for canonical SQLite policy, bounded reservation lock waits and budget accounting.
 - [x] V12-009 scheduler/single-poller PASS_LOCKED for dispatch ownership, duplicate suppression, watchdog and workflow serialization.
 - [x] V12-010 data normalization/quality PASS_LOCKED for timestamps, Top-150 counts and cache integrity.
+- [x] V12-018 series model input normalization PASS_LOCKED; broader prediction engine remains OPEN.
 - [x] V12-007 collector execution deadlines PASS_LOCKED for bounded streaming reads across OpenDota, PandaScore and scheduler health.
 
 ### Scope boundary

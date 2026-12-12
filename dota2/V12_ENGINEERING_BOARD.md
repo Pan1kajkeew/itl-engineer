@@ -20,6 +20,6 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-014 | API / Dashboard / Telegram | P2 | OPEN | Audit contracts, rendering and duplicate notifications |
 | V12-015 | Monitoring / operations | P2 | OPEN | Audit diagnostics, health and failure reporting |
 | V12-016 | GitHub Actions branch trigger | P1 | PASS_LOCKED | research/** push trigger verified by exact-head run #1305 |
-| V12-017 | Runtime encryption envelope implementation | P0 | CI_VALIDATION | Tightened AES-GCM/legacy Fernet failure assertions; await exact-head CI |
+| V12-017 | Runtime encryption envelope implementation | P0 | PASS_LOCKED | 4 AES-GCM/Fernet tests; exact InvalidTag/InvalidToken failures; exact-head run #1318 |
 
 PASS_LOCKED items are not subjected to repeated full audits while their relevant source and dependency contracts remain unchanged and no regression evidence exists. Required integration compatibility checks still run when dependencies change. Reopen only on relevant changes or new evidence.

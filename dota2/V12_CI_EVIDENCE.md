@@ -352,3 +352,21 @@
 - Correction: reject bool and catch OverflowError in _direct_position_field as well.
 - Container build: SUCCESS.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000295755
+
+## V12 run #1335 — failed intermediate
+- Run ID: 49000295755
+- Exact SHA: fd608b622f020660b691f8e057cd2f6a3b8524e1
+- Result: python-tests failed because _direct_position_field still accepted bool as an integer position source.
+- Correction: added bool and OverflowError guards to the companion provenance parser.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000295755
+
+## V12 run #1336 — series model input normalization
+- Run ID: 49000408281
+- Exact SHA: fc986caacb6fcd74605d47eccf466bbbd1579715
+- Conclusion: SUCCESS
+- python-tests: 481 tests, 1 expected skip.
+- parquet-pyarrow: 481 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Series model input normalization regressions: 3 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000408281

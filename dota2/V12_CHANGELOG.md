@@ -147,3 +147,9 @@
 - Added three regression tests; await exact-head CI before locking Prediction Engine.
 
 - Run #1335 caught one missed companion parser: _direct_position rejected boolean position values, but _direct_position_field still recorded the boolean field as direct provenance. Added the matching guard and OverflowError handling there.
+
+## V12-F-015 — verified
+- Series-model numeric helpers now reject bool and catch OverflowError for IDs, features, BO format, positions and lane roles.
+- Boolean account IDs/player slots and boolean series_type are rejected before historical feature construction.
+- Three focused regression tests passed in exact-head run #1336; 481 Python tests (1 expected skip), 481 PyArrow tests and container build passed.
+- Locked subcomponent V12-018. The overall prediction engine V12-011 remains OPEN for feature correctness, leakage and deterministic inference.

@@ -361,6 +361,29 @@
         "Fernet compatibility",
         "RUNTIME_STATE_MAGIC"
       ]
+    },
+    {
+      "component_id": "V12-018",
+      "name": "Series model input normalization",
+      "status": "PASS_LOCKED",
+      "source_sha": "fc986caacb6fcd74605d47eccf466bbbd1579715",
+      "tested_sha": "fc986caacb6fcd74605d47eccf466bbbd1579715",
+      "test_names": [
+        "test_boolean_and_infinite_values_are_not_numeric_series_features",
+        "test_boolean_account_id_and_player_slot_are_rejected",
+        "test_boolean_series_type_is_not_interpreted_as_bo3"
+      ],
+      "test_count": 3,
+      "ci_run_id": 49000408281,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T16:54:40Z",
+      "reopen_reason": null,
+      "dependencies": [
+        "series_model.py",
+        "OpenDota match details",
+        "historical player features"
+      ]
     }
   ]
 }
