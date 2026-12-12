@@ -176,3 +176,8 @@ Those require post-merge runtime evidence and must be reported separately.
 V9 adds an isolated end-to-end restore test using a real temporary SQLite database, with `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, exact member-byte checks, and Manifest v2 validation before the restore journal can become COMMITTED. The test uses synthetic generated fixtures; it is not evidence that any particular real historical production backup is compatible.
 
 The restore journal remains crash-recoverable across multi-file installation and rollback. Callers must stop/quiesce every external SQLite connection before replacing the canonical database. The journal cannot guarantee atomicity against uncontrolled external connections or application processes that continue writing during restore. Production restore remains unverified.
+
+
+## Checkpoint schema-version gate
+
+Checkpoint validation now reads SQLite `PRAGMA user_version` and rejects negative values or versions newer than the running application's `SCHEMA_VERSION` before a checkpoint can be installed. The validated schema version is returned in the SQLite validation metrics. Versions 0 through the current supported version remain eligible for the existing forward migrations; newer databases fail closed rather than being installed and rejected later during Store initialization.

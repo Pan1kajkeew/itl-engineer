@@ -48,3 +48,12 @@ The production recovery entry point now supplies the configured runtime destinat
 A second crash-window review found that recovery initiated from COMMITTING could begin restoring backups without first durably changing the journal state. If the recovery process itself died after replacing one target but before recording per-entry progress, the next reader could encounter ROLLED_BACK progress under COMMITTING and reject the journal. Recovery now persists ROLLBACK_REQUIRED before the first rollback mutation and accepts the explicit rollback progress state. A regression test kills recovery after the first backup replacement and verifies a subsequent recovery completes idempotently.
 
 The journal SHA-256 remains non-authenticating. The allowlist protects production targets from path substitution in a modified journal, but it does not replace filesystem permissions, process isolation, or protection against an attacker who can modify both runtime configuration and the running process.
+
+
+## SQLite schema-version and metadata compatibility
+
+New Manifest v2 SQLite logical metadata includes `PRAGMA user_version` alongside integrity, foreign-key, schema fingerprint, table counts and logical row digest. Validation rejects a changed user_version even if the archive member SHA-256 and Manifest fingerprints are recomputed. The schema fingerprint covers `sqlite_master` definitions, including indexes and triggers; regression coverage changes an index and trigger and verifies semantic metadata mismatch.
+
+The validator retains compatibility with early Manifest v2 SQLite entries that predate the user_version metadata field, but only when every previously defined logical metadata field matches exactly. New manifests always emit user_version. Runtime checkpoint validation independently rejects unsupported schema versions outside 0..SCHEMA_VERSION.
+
+Regression evidence: early-v2 metadata compatibility, user_version tampering, index/trigger schema tampering, negative schema version and too-new schema version are covered by isolated tests.

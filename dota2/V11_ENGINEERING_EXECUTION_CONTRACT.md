@@ -110,3 +110,12 @@ Use only: PASS, FAIL, PARTIAL, NOT VERIFIED, BLOCKED, NOT APPLICABLE. Never use 
 - Gates 6–7: NOT VERIFIED beyond existing baseline CI; collector/analytics audit and final exact-head acceptance review remain open.
 
 **Do not mark V11 complete.** Continue with the remaining SQLite and crash-proof gates; do not touch production data.
+
+
+## SQLite semantic schema gate and current CI
+
+- Manifest v2 SQLite metadata now records `PRAGMA user_version`; early-v2 entries without that additive field remain readable only if all prior metadata fields match exactly.
+- Runtime checkpoint validation rejects negative and newer-than-supported SQLite schema versions before installation; supported older versions remain eligible for forward migration.
+- Regression coverage verifies user_version tampering after recomputing file/Manifest fingerprints, schema fingerprint changes from index/trigger modifications, legacy metadata compatibility, and unsupported schema-version rejection.
+- Exact-head CI run `48950694120`, HEAD `dfc923ef4b6cc23dc55174d37b059963c7b7d0f6`: Python tests 437 PASS, PyArrow-enabled tests 437 PASS, compile/dashboard validation/container build PASS; production read-only audit SKIPPED.
+- No production data was accessed or modified. V11 remains NOT COMPLETE pending the remaining recovery, SQLite and collector/analytics gates.
