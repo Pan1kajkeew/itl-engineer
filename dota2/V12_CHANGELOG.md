@@ -145,3 +145,5 @@
 - Found bool-as-int coercion and unhandled OverflowError paths in series model ingestion.
 - Hardened numeric, ID, position, lane-role, player-slot and BO-format parsing.
 - Added three regression tests; await exact-head CI before locking Prediction Engine.
+
+- Run #1335 caught one missed companion parser: _direct_position rejected boolean position values, but _direct_position_field still recorded the boolean field as direct provenance. Added the matching guard and OverflowError handling there.

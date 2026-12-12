@@ -369,9 +369,11 @@ def _direct_position(player):
 def _direct_position_field(player):
     for key in ("position", "position_id", "positionId", "stratz_position"):
         value = player.get(key)
+        if isinstance(value, bool):
+            continue
         try:
             number = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if number in (1, 2, 3, 4, 5):
             return key

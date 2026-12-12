@@ -344,3 +344,11 @@
 ## Current change
 - Series model ingestion rejects bool-as-int and non-finite numeric conversions for IDs, features, positions and BO format.
 - Three regression tests added; exact-head CI pending.
+
+## V12 run #1335 — failed intermediate
+- Run ID: 49000295755
+- Exact SHA: fd608b622f020660b691f8e057cd2f6a3b8524e1
+- Result: python-tests failed one regression because _direct_position_field still accepted bool as an integer position source. Other new boolean account/slot and BO3 tests passed.
+- Correction: reject bool and catch OverflowError in _direct_position_field as well.
+- Container build: SUCCESS.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000295755
