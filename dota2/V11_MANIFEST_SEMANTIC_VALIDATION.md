@@ -39,3 +39,12 @@ Regression tests create valid-checksum tampered journals to exercise duplicate k
 ## SQLite logical integrity regression
 
 Manifest SQLite metadata already computes a schema fingerprint, table row counts and a deterministic logical row digest in addition to SQLite integrity and foreign-key checks. V11 adds a regression that changes a stored row while preserving payload byte length, then recomputes the member SHA-256 and Manifest fingerprints. Validation must still reject the archive because the recomputed logical metadata no longer matches the Manifest. This demonstrates that the SQLite logical digest contributes an independent semantic check rather than merely repeating the file hash.
+
+
+## Recovery hardening follow-up — trusted target set and rollback restart
+
+The production recovery entry point now supplies the configured runtime destination set to journal recovery. Recovery rejects any journal participant target outside that allowlist before it can unlink, replace or restore a file. The transaction writer derives the same allowlist from its destination mapping and includes only the configured database WAL/SHM sidecars. This is an exact destination allowlist, not a broad directory-prefix check, because configured artifacts may legitimately live in more than one directory.
+
+A second crash-window review found that recovery initiated from COMMITTING could begin restoring backups without first durably changing the journal state. If the recovery process itself died after replacing one target but before recording per-entry progress, the next reader could encounter ROLLED_BACK progress under COMMITTING and reject the journal. Recovery now persists ROLLBACK_REQUIRED before the first rollback mutation and accepts the explicit rollback progress state. A regression test kills recovery after the first backup replacement and verifies a subsequent recovery completes idempotently.
+
+The journal SHA-256 remains non-authenticating. The allowlist protects production targets from path substitution in a modified journal, but it does not replace filesystem permissions, process isolation, or protection against an attacker who can modify both runtime configuration and the running process.
