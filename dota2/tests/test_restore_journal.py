@@ -894,5 +894,57 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertEqual(list(root.glob("*.restore.*.backup")), [])
             self.assertEqual(list(root.glob("*.restore.*.stage")), [])
 
+
+    def test_recovery_restarts_after_each_durable_rollback_participant_progress(self):
+        for role in ("database", "runtime_file", "sqlite_sidecar"):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+                real_replace = restore_journal.os.replace
+
+                def crash_after_database_install(source, target):
+                    result = real_replace(source, target)
+                    if Path(target) == database:
+                        raise SystemExit("simulated crash after database install")
+                    return result
+
+                with patch.object(restore_journal.os, "replace", side_effect=crash_after_database_install):
+                    with self.assertRaises(SystemExit):
+                        restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+
+                real_write = restore_journal._write_journal
+                stopped = False
+
+                def crash_after_progress(path, document):
+                    nonlocal stopped
+                    real_write(path, document)
+                    if (
+                        not stopped
+                        and document["state"] == "ROLLBACK_REQUIRED"
+                        and any(entry["role"] == role and entry["status"] == "ROLLED_BACK"
+                                for entry in document["entries"])
+                    ):
+                        stopped = True
+                        raise SystemExit(f"simulated crash after {role} rollback progress")
+
+                with patch.object(restore_journal, "_write_journal", side_effect=crash_after_progress):
+                    with self.assertRaises(SystemExit):
+                        restore_journal.recover_pending_restore(journal)
+
+                self.assertTrue(stopped)
+                self.assertEqual(restore_journal._read_journal(journal)["state"], "ROLLBACK_REQUIRED")
+                self.assertEqual(
+                    restore_journal.recover_pending_restore(journal),
+                    "ROLLED_BACK_INTERRUPTED_RESTORE",
+                )
+                self.assertFalse(journal.exists())
+                self.assertEqual(database.read_bytes(), b"old-database-generation")
+                self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+                self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+                self.assertEqual(Path(str(database) + "-wal").read_bytes(), b"old-wal")
+                self.assertEqual(Path(str(database) + "-shm").read_bytes(), b"old-shm")
+                self.assertEqual(list(root.glob("*.restore.*.backup")), [])
+                self.assertEqual(list(root.glob("*.restore.*.stage")), [])
+
 if __name__ == "__main__":
     unittest.main()
