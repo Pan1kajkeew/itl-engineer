@@ -167,3 +167,14 @@
 - Tightened AES-GCM envelope tests to assert exact authentication/format exceptions.
 - Added ciphertext tampering to existing nonce/tag tampering checks.
 - Exact-head CI pending.
+
+## V12 run #1318 — runtime encryption test hardening
+- Run ID: 48997752677
+- Exact SHA: 575175981b831bda4ab8f6453e8d4ff527ba2d64
+- Conclusion: SUCCESS
+- python-tests: 464 tests, 1 expected skip.
+- parquet-pyarrow: 464 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated runtime encryption tests: 4 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997752677

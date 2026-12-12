@@ -52,7 +52,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Reuse strict duplicate-key JSON parsing when loading historical integrity manifests.
 - Added three regressions for duplicate manifest keys, invalid generation IDs and invalid project SHA values.
 
-| V12-F-009 | Runtime encryption tests | Medium | AES-GCM tamper and wrong-key tests used broad Exception assertions, so unrelated failures could satisfy the tests. | RuntimeStateAesGcmRestoreTests used assertRaises(Exception) | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-009 | Runtime encryption tests | Medium | AES-GCM tamper and wrong-key tests used broad Exception assertions, so unrelated failures could satisfy the tests. | Exact InvalidTag/InvalidToken assertions and exact-head run #1318 | FIXED + VERIFIED |
 | V12-F-010 | Production artifact compatibility | High | A real historical AES-GCM runtime artifact is not confirmed in inspected GitHub evidence; current accessible production artifact is Fernet. | V11_PRODUCTION_ARTIFACT_FORMAT_AUDIT.md | BLOCKED — external evidence unavailable under GitHub-only boundary |
 
 ## Workflow findings

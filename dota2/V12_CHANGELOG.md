@@ -68,3 +68,9 @@
 - Tightened AES-GCM envelope tests to require InvalidTag for nonce/ciphertext/tag tampering and wrong keys, and InvalidToken for unknown/corrupted headers.
 - Kept production artifact compatibility separate: current accessible production artifact is Fernet; real historical AES-GCM artifact remains NOT FOUND / NOT CONFIRMED in inspected GitHub evidence.
 - V12-005 remains BLOCKED; V12-017 covers only the implementation/test contract.
+
+## V12-F-009 — verified
+- Replaced broad exception assertions with exact InvalidTag and InvalidToken expectations.
+- Added ciphertext-byte tampering alongside nonce and tag tampering.
+- Four dedicated runtime encryption tests passed in exact-head run #1318; 464 Python tests (1 expected skip), 464 PyArrow tests and container build passed.
+- Locked V12-017 implementation behavior. V12-005 remains BLOCKED pending real historical AES-GCM artifact evidence.

@@ -278,21 +278,19 @@
     {
       "component_id": "V12-017",
       "name": "Runtime encryption envelope implementation",
-      "status": "CI_VALIDATION",
-      "source_sha": "eb5ee4d00fbaa174c458e8e5f78a20109ba7e74a",
-      "tested_sha": null,
+      "status": "PASS_LOCKED",
+      "source_sha": "575175981b831bda4ab8f6453e8d4ff527ba2d64",
+      "tested_sha": "575175981b831bda4ab8f6453e8d4ff527ba2d64",
       "test_names": [
         "test_aes_gcm_v2_rejects_nonce_and_tag_tampering_and_legacy_fernet_reads",
         "test_corrupted_or_unknown_version_header_fails_closed",
         "test_aes_gcm_v2_rejects_truncated_header_and_wrong_key"
       ],
       "test_count": 4,
-      "ci_run_id": null,
-      "ci_conclusion": null,
-      "findings": [
-        "V12-F-009"
-      ],
-      "locked_at": null,
+      "ci_run_id": 48997752677,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T16:28:52Z",
       "reopen_reason": null,
       "dependencies": [
         "AESGCM",
