@@ -1,10 +1,11 @@
 # V12 Findings Register
 
-No new V12 code-level finding has been confirmed yet. This is an initial register, not a clean-audit declaration.
-
 | ID | Component | Severity | Finding | Evidence | Status |
 |---|---|---|---|---|---|
-| V12-F-001 | Workflow/CI | Medium | PR-trigger filter only targets base branch main; V11 PR base is V10 branch, so exact-head push CI is the available evidence path for this chain. | .github/workflows/dota2-ci.yml to be re-audited in V12 | INVESTIGATING |
-| V12-F-002 | Restore Journal | — | No new V12 finding recorded; V11 fault-injection coverage exists but is not yet a V12 lock. | V11 exact-head CI #1303 | BASELINE_PENDING |
+| V12-F-001 | Workflow/CI | Medium | Push trigger omitted `research/**`; the V12 branch therefore had no workflow run after bootstrap commit. | `.github/workflows/dota2-ci.yml`; commit `0bd488be998fe4ee7236aedf915a13a3ba29889e`; commit workflow-runs query returned zero runs | FIXED — awaiting exact-head CI |
+| V12-F-002 | Restore Journal | — | No new V12 defect confirmed yet; V11 fault-injection coverage exists but is not a V12 lock. | V11 exact-head CI #1303 | BASELINE_PENDING |
+
+## V12-F-001 resolution
+Added `research/**` to the push branch filters. The workflow path filter already includes `.github/workflows/dota2-ci.yml`, so this change should trigger CI on the V12 branch. Verify by checking a push run on the resulting exact HEAD; do not mark resolved until it exists and completes.
 
 New findings must include reproduction, root cause, affected scope, severity and linked regression test or explicit reason no test is possible.
