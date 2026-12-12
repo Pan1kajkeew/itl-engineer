@@ -3,17 +3,20 @@
 ## Current result: IN PROGRESS
 
 ### Completed
-- [x] V11 run #1303 completed successfully on exact SHA.
-- [x] python-tests, parquet-pyarrow and container-build jobs succeeded.
-- [x] V12 branch created from confirmed V11 head.
-- [x] Initial engineering governance documents prepared.
+- [x] V11 exact-head CI run #1303 succeeded.
+- [x] V12 branch created from the verified V11 head.
+- [x] Draft PR #114 created against the V11 branch.
+- [x] Nine initial engineering governance documents committed.
+- [x] Found and fixed missing research/** push trigger.
+- [x] Found and fixed regex escaping regression in the workflow.
+- [x] V12 exact-head run #1305 succeeded: python-tests (452, one expected skip), parquet-pyarrow (452), container-build.
+- [x] V12-016 GitHub Actions branch trigger set to PASS_LOCKED.
 
-### Not yet accepted
-- [ ] V12 component baseline audits.
-- [ ] V12 component-level PASS_LOCKED evidence.
-- [ ] Findings remediation and regression tests.
-- [ ] Full V12 exact-head CI evidence.
-- [ ] Draft PR review.
+### In progress
+- [ ] Restore Journal role-matrix backup fault injection (V12-F-003).
+- [ ] V12 component audits and additional locks.
+- [ ] P0 data-integrity/recovery audit.
+- [ ] Full V12 acceptance and review.
 
 ### Scope boundary
-GitHub-only. No VDS/SSH, no production mutation, no deployment, no secret access. Production filesystem inventory remains out of scope.
+GitHub-only. No VDS/SSH, production mutation, deployment or secret access. Production filesystem inventory remains out of scope. The production-readonly-audit job was skipped and is not represented as a successful audit.

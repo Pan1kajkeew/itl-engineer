@@ -1,16 +1,17 @@
 # V12 Test Coverage Matrix
 
-| Component | Unit | Negative/adversarial | Fault injection | Integration/E2E | Backward compatibility | Exact-head CI | Status |
-|---|---|---|---|---|---|---|---|
-| Manifest | Pending V12 audit | Pending | N/A | Pending | Pending | Pending | OPEN |
-| Restore Journal | V11 tests exist; baseline pending | V11 coverage exists | V11 rollback/restart cases | V11 E2E exists | Pending | V11 #1303 PASS | OPEN |
-| SQLite | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
-| Historical integrity | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
-| Encryption | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
-| ZIP/path | V11 tests exist | V11 adversarial tests exist | N/A | Pending | Pending | V11 history | OPEN |
-| Collector/providers | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
-| Scheduler/bot | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
-| Prediction/calibration/live | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
-| API/dashboard/monitoring | Pending | Pending | Pending | Pending | Pending | Pending | OPEN |
+| Component | Unit | Negative/adversarial | Fault injection | Integration/E2E | Exact-head CI | Status |
+|---|---|---|---|---|---|---|
+| Manifest | Existing suite; V12 audit pending | Existing V11 adversarial coverage | N/A | Existing recovery E2E | #1305 suite green | OPEN |
+| Restore Journal | 41 dedicated tests pass | Journal schema, checksum, symlink, allowlist | Crash/restart/partial cleanup covered; backup role matrix gap | Recovery E2E passes | #1305: 452 tests, 1 skip | OPEN |
+| SQLite | Existing suite; V12 audit pending | Migration/integrity cases | Transaction rollback | Backup API tests | #1305 suite green | OPEN |
+| Historical integrity | Existing suite; V12 audit pending | Symlink inventory cases | N/A | Manifest checks | #1305 suite green | OPEN |
+| Encryption | Existing Fernet/AES-GCM tests | Tamper/truncation/wrong key | N/A | Encrypted restore E2E | #1305 suite green | OPEN |
+| ZIP/path | Existing ZIP/path tests | Traversal, symlink, metadata | N/A | Checkpoint restore | #1305 suite green | OPEN |
+| Collector/providers | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
+| Scheduler/bot | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
+| Prediction/calibration/live | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
+| API/dashboard/monitoring | Dashboard static check passed; broader audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
+| CI workflow trigger | Trigger observed on research branch | Regex validation passed | N/A | Push workflow execution | #1305 all required jobs green | PASS_LOCKED |
 
-Do not infer coverage from a module existing. Populate exact test identifiers and results during each component audit.
+CI green alone does not establish complete component correctness. Record exact test identifiers during each component-specific audit.

@@ -1,22 +1,252 @@
 {
   "format_version": 1,
   "project": "DOTA2TY",
-  "policy": "A lock is scoped to an exact source/dependency state and explicit evidence; inherited results are not V12 locks.",
+  "policy": "Locks are scoped to exact source/dependency state and explicit evidence. Inherited results alone do not create V12 locks.",
   "components": [
-    {"component_id":"V12-001","name":"Manifest semantic validation","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["checkpoint_manifest","restore contract"]},
-    {"component_id":"V12-002","name":"Restore Journal / rollback","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["restore_journal","filesystem semantics","SQLite sidecars"]},
-    {"component_id":"V12-003","name":"SQLite reliability","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["SQLite connection policy","migrations","backup API"]},
-    {"component_id":"V12-004","name":"Historical integrity / inventory","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["historical_integrity","manifest"]},
-    {"component_id":"V12-005","name":"Backup encryption compatibility","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["Fernet","AES-GCM envelope","artifact provenance"]},
-    {"component_id":"V12-006","name":"ZIP and path validation","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["github_runner","archive parser","path policy"]},
-    {"component_id":"V12-007","name":"Collector deadlines","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["collector","HTTP provider"]},
-    {"component_id":"V12-008","name":"Provider adapters / quota","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["providers","quota manager"]},
-    {"component_id":"V12-009","name":"Scheduler / single poller","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["scheduler","Telegram polling"]},
-    {"component_id":"V12-010","name":"Data normalization / quality","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["normalization","quality engine"]},
-    {"component_id":"V12-011","name":"Prediction engine","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["features","model inference"]},
-    {"component_id":"V12-012","name":"Calibration / prediction audit","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["dataset splits","calibration","audit"]},
-    {"component_id":"V12-013","name":"Live analytics","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["live event ingestion","state engine"]},
-    {"component_id":"V12-014","name":"API / Dashboard / Telegram","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["API","dashboard","bot"]},
-    {"component_id":"V12-015","name":"Monitoring / operations","status":"OPEN","source_sha":"157177bec2fffbb2ffb5d170e9c8f7cc1c074938","tested_sha":null,"test_names":[],"test_count":null,"ci_run_id":null,"ci_conclusion":null,"findings":[],"locked_at":null,"reopen_reason":null,"dependencies":["logging","health checks","diagnostics"]}
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-001",
+      "name": "Manifest semantic validation",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "checkpoint_manifest",
+        "restore contract"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [
+        "V12-F-003"
+      ],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-002",
+      "name": "Restore Journal / rollback",
+      "status": "OPEN",
+      "test_names": [
+        "41 dedicated DurableRestoreJournalTests passed in V12 CI; source review completed; role-matrix backup-failure coverage remains a follow-up"
+      ],
+      "test_count": 41,
+      "ci_run_id": 48996142484,
+      "ci_conclusion": "success",
+      "tested_sha": "85a6c05620109616e8b4888feab26c9712671500",
+      "dependencies": [
+        "restore_journal",
+        "filesystem semantics",
+        "SQLite sidecars"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-003",
+      "name": "SQLite reliability",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "SQLite connection policy",
+        "migrations",
+        "backup API"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-004",
+      "name": "Historical integrity / inventory",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "historical_integrity",
+        "manifest"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-005",
+      "name": "Backup encryption compatibility",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "Fernet",
+        "AES-GCM envelope",
+        "artifact provenance"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-006",
+      "name": "ZIP and path validation",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "github_runner",
+        "archive parser",
+        "path policy"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-007",
+      "name": "Collector deadlines",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "collector",
+        "HTTP provider"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-008",
+      "name": "Provider adapters / quota",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "providers",
+        "quota manager"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-009",
+      "name": "Scheduler / single poller",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "scheduler",
+        "Telegram polling"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-010",
+      "name": "Data normalization / quality",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "normalization",
+        "quality engine"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-011",
+      "name": "Prediction engine",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "features",
+        "model inference"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-012",
+      "name": "Calibration / prediction audit",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "dataset splits",
+        "calibration",
+        "audit"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-013",
+      "name": "Live analytics",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "live event ingestion",
+        "state engine"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-014",
+      "name": "API / Dashboard / Telegram",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "API",
+        "dashboard",
+        "bot"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-015",
+      "name": "Monitoring / operations",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "logging",
+        "health checks",
+        "diagnostics"
+      ]
+    },
+    {
+      "source_sha": "e7ab3bebc63ebc8d2f94c62e609a2c177d2d26c9",
+      "findings": [],
+      "locked_at": "2026-12-12T16:13:22Z",
+      "reopen_reason": null,
+      "component_id": "V12-016",
+      "name": "GitHub Actions branch trigger",
+      "status": "PASS_LOCKED",
+      "tested_sha": "85a6c05620109616e8b4888feab26c9712671500",
+      "test_names": [
+        "push on research/** observed; exact-head CI run #1305 succeeded"
+      ],
+      "test_count": 1,
+      "ci_run_id": 48996142484,
+      "ci_conclusion": "success",
+      "dependencies": [
+        ".github/workflows/dota2-ci.yml",
+        "push branch filters"
+      ]
+    }
   ]
 }

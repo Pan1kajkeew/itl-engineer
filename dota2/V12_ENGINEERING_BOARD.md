@@ -1,24 +1,24 @@
 # V12 Engineering Board
 
-Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_LOCKED, BLOCKED, REOPENED. No item is PASS_LOCKED until V12 evidence is recorded.
+Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_LOCKED, BLOCKED, REOPENED.
 
-| ID | Component | Priority | Initial status | Lock condition |
+| ID | Component | Priority | Status | Current evidence / next action |
 |---|---|---:|---|---|
-| V12-001 | Manifest semantic validation | P0 | OPEN | V12 baseline + targeted adversarial tests + exact-head CI |
-| V12-002 | Restore Journal / rollback | P0 | OPEN | Fault-injection matrix + recovery idempotence + exact-head CI |
-| V12-003 | SQLite reliability | P0 | OPEN | Connection policy, migrations, backup and integrity tests |
-| V12-004 | Historical integrity / inventory | P0 | OPEN | Manifest/inventory correctness and scope limitations documented |
-| V12-005 | Backup encryption compatibility | P0 | OPEN | Format evidence separated from synthetic roundtrip tests |
-| V12-006 | ZIP and path validation | P0 | OPEN | Adversarial archive/path tests and compatibility checks |
-| V12-007 | Collector deadlines | P1 | OPEN | Monotonic budget propagated through HTTP and retry paths |
-| V12-008 | Provider adapters / quota | P1 | OPEN | Rate-limit, timeout, retry and provider contract tests |
-| V12-009 | Scheduler / single poller | P1 | OPEN | Concurrency, cancellation and duplicate-run tests |
-| V12-010 | Data normalization / quality | P1 | OPEN | Schema, provenance and invalid-input tests |
-| V12-011 | Prediction engine | P1 | OPEN | Feature, leakage and deterministic prediction tests |
-| V12-012 | Calibration / prediction audit | P1 | OPEN | Split integrity, metrics and drift tests |
-| V12-013 | Live analytics | P1 | OPEN | Event ordering, stale data and state-transition tests |
-| V12-014 | API / Dashboard / Telegram | P2 | OPEN | Contract, rendering and duplicate-notification tests |
-| V12-015 | Monitoring / operations | P2 | OPEN | Diagnostics, health and failure-report tests |
+| V12-001 | Manifest semantic validation | P0 | OPEN | Audit builder/parser semantic invariants and adversarial cases |
+| V12-002 | Restore Journal / rollback | P0 | OPEN | 41 dedicated tests pass in V12 CI; next extend backup corruption/missing coverage across participant roles |
+| V12-003 | SQLite reliability | P0 | OPEN | Audit connection policy, migrations, backup and integrity boundaries |
+| V12-004 | Historical integrity / inventory | P0 | OPEN | Audit manifest/inventory correctness and scope limitations |
+| V12-005 | Backup encryption compatibility | P0 | OPEN | Separate artifact provenance from synthetic encryption roundtrips |
+| V12-006 | ZIP and path validation | P0 | OPEN | Audit archive metadata/path policy and compatibility |
+| V12-007 | Collector deadlines | P1 | OPEN | Audit monotonic deadline propagation through HTTP/retry |
+| V12-008 | Provider adapters / quota | P1 | OPEN | Audit rate limits, retries, timeouts and provider contracts |
+| V12-009 | Scheduler / single poller | P1 | OPEN | Audit concurrency, cancellation and duplicate dispatch |
+| V12-010 | Data normalization / quality | P1 | OPEN | Audit schema, provenance and invalid inputs |
+| V12-011 | Prediction engine | P1 | OPEN | Audit feature correctness, leakage and deterministic inference |
+| V12-012 | Calibration / prediction audit | P1 | OPEN | Audit dataset splits, metrics and drift |
+| V12-013 | Live analytics | P1 | OPEN | Audit event ordering, stale data and state transitions |
+| V12-014 | API / Dashboard / Telegram | P2 | OPEN | Audit contracts, rendering and duplicate notifications |
+| V12-015 | Monitoring / operations | P2 | OPEN | Audit diagnostics, health and failure reporting |
+| V12-016 | GitHub Actions branch trigger | P1 | PASS_LOCKED | research/** push trigger verified by exact-head run #1305 |
 
-## Queue rule
-Work the highest-priority actionable OPEN item. BLOCKED items remain visible but do not stop independent work. PASS_LOCKED items are not fully re-audited unless their lock invalidation conditions occur.
+PASS_LOCKED items are not subjected to repeated full audits while their relevant source and dependency contracts remain unchanged and no regression evidence exists. Required integration compatibility checks still run when dependencies change. Reopen only on relevant changes or new evidence.
