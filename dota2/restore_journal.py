@@ -109,6 +109,10 @@ def _read_journal(path: Path) -> dict:
         raise RuntimeError("Unsupported restore journal version")
     if document.get("state") not in VALID_STATES:
         raise RuntimeError("Unknown restore journal state")
+    if not isinstance(document.get("transaction_id"), str) or not document["transaction_id"]:
+        raise RuntimeError("Restore journal transaction_id is invalid")
+    if not isinstance(document.get("generation_id"), str) or not document["generation_id"]:
+        raise RuntimeError("Restore journal generation_id is invalid")
     if not isinstance(document.get("entries"), list):
         raise RuntimeError("Restore journal entries are invalid")
     return document
@@ -225,6 +229,7 @@ def atomic_restore_files(
     *,
     database_name: str = "dota2.sqlite3",
     journal_path: Path | str | None = None,
+    generation_id: str | None = None,
     post_install_validator: Callable[[], None] | None = None,
 ) -> str:
     """Install files as one crash-recoverable generation.
