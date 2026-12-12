@@ -124,7 +124,7 @@ def _validate_payload(name: str, payload: bytes) -> tuple[str, dict | None]:
         except (OSError, EOFError) as exc:
             raise ValueError(f"Invalid GZIP checkpoint member: {name}") from exc
         try:
-            value = json.loads(raw.decode("utf-8"))
+            value = _json_loads_strict(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"Invalid GZIP/JSON checkpoint member: {name}") from exc
         if not isinstance(value, (dict, list)):
@@ -132,7 +132,7 @@ def _validate_payload(name: str, payload: bytes) -> tuple[str, dict | None]:
         return "GZIP_JSON_VERIFIED", {"decompressed_sha256": _sha256(raw), "record_count": len(value) if isinstance(value, list) else None}
     if name.endswith(".json"):
         try:
-            value = json.loads(payload.decode("utf-8"))
+            value = _json_loads_strict(payload.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"Invalid JSON checkpoint member: {name}") from exc
         if not isinstance(value, (dict, list)):
@@ -159,6 +159,9 @@ def build_checkpoint_manifest(
         raise ValueError("Manifest cannot include itself")
     for name in members:
         _validate_member_name(name)
+    folded_names = [unicodedata.normalize("NFC", name).casefold() for name in members]
+    if len(folded_names) != len(set(folded_names)):
+        raise ValueError("Checkpoint members contain case/Unicode-colliding paths")
     available = set(members)
     missing_required = sorted(required - available)
     if missing_required:
