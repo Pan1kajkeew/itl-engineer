@@ -883,6 +883,62 @@ class RuntimeStateSaveTests(unittest.TestCase):
                     )
 
 
+
+    def test_zip_validator_rejects_windows_drive_paths(self):
+        for member in ("C:/outside.txt", "C:relative.txt"):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(member, b"payload")
+            with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+                with self.subTest(member=member):
+                    with self.assertRaisesRegex(RuntimeError, "unsafe ZIP member path"):
+                        github_runner._validated_zip_infos(
+                            archive, "drive path fixture", allow_directories=False
+                        )
+
+    def test_zip_validator_rejects_casefold_and_unicode_collisions(self):
+        pairs = (
+            ("A.json", "a.JSON"),
+            ("caf\u00e9.json", "cafe\u0301.json"),
+        )
+        for first, second in pairs:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(first, b"one")
+                archive.writestr(second, b"two")
+            with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+                with self.subTest(first=first, second=second):
+                    with self.assertRaisesRegex(RuntimeError, "duplicate or colliding"):
+                        github_runner._validated_zip_infos(
+                            archive, "collision fixture", allow_directories=False
+                        )
+
+    def test_zip_validator_rejects_special_unix_file_types(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            fifo = zipfile.ZipInfo("runtime/fifo")
+            fifo.create_system = 3
+            fifo.external_attr = (stat.S_IFIFO | 0o600) << 16
+            archive.writestr(fifo, b"")
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            with self.assertRaisesRegex(RuntimeError, "non-regular ZIP member"):
+                github_runner._validated_zip_infos(
+                    archive, "FIFO fixture", allow_directories=False
+                )
+
+    def test_zip_validator_rejects_encrypted_member_flag(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("runtime/state.enc", b"ciphertext")
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            info = archive.infolist()[0]
+            info.flag_bits |= 0x1
+            with patch.object(archive, "infolist", return_value=[info]):
+                with self.assertRaisesRegex(RuntimeError, "encrypted ZIP members"):
+                    github_runner._validated_zip_infos(
+                        archive, "encrypted fixture", allow_directories=False
+                    )
+
 if __name__ == "__main__":
     unittest.main()
 

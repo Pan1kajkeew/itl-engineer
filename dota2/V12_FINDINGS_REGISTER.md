@@ -55,6 +55,13 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 | V12-F-009 | Runtime encryption tests | Medium | AES-GCM tamper and wrong-key tests used broad Exception assertions, so unrelated failures could satisfy the tests. | Exact InvalidTag/InvalidToken assertions and exact-head run #1318 | FIXED + VERIFIED |
 | V12-F-010 | Production artifact compatibility | High | A real historical AES-GCM runtime artifact is not confirmed in inspected GitHub evidence; current accessible production artifact is Fernet. | V11_PRODUCTION_ARTIFACT_FORMAT_AUDIT.md | BLOCKED — external evidence unavailable under GitHub-only boundary |
 
+| V12-F-011 | ZIP path validation | Medium | ZIP preflight accepted Windows drive-prefixed member names such as C:/path despite the checkpoint Manifest rejecting drive paths. | _validated_zip_infos path guard lacked drive-prefix check | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-011 implementation
+- Reject ASCII drive-letter prefixes before path segmentation.
+- Added tests for absolute/drive-relative Windows paths, casefold and Unicode collisions, Unix special files, and encrypted-member flags.
+- Existing symlink/traversal/directory tests remain in place.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

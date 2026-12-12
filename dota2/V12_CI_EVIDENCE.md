@@ -178,3 +178,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated runtime encryption tests: 4 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997752677
+
+## V12 run #1319 — runtime encryption quality-lock documentation
+- Run ID: 48997846756
+- Exact SHA: e5ad670ca7aac4151c0a1ee88f226b4247b23ac3
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997846756
+
+## Current change
+- ZIP preflight rejects Windows drive-prefixed names and adds adversarial coverage for collisions, special file types and encrypted flags.
+- Exact-head CI pending.

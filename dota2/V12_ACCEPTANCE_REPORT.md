@@ -29,6 +29,7 @@
 - [x] V12-004 historical JSON/GZIP duplicate-key rejection; verified by run #1315.
 - [x] V12-004 manifest loader/builder strictness; 37 dedicated tests pass and component is PASS_LOCKED.
 - [x] V12-017 encryption envelope test hardening; 4 dedicated tests pass and component is PASS_LOCKED.
+- [ ] V12-006 ZIP drive-prefix guard and adversarial matrix; exact-head CI pending.
 - [ ] Remaining V12 component audits and additional locks.
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.

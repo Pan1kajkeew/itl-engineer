@@ -8,7 +8,7 @@
 | Historical integrity | 37 dedicated tests, including 5 strict JSON/manifest regressions | JSON/GZIP parsing, SQLite read-only checks, symlink inventory | N/A | Manifest checks | #1316: 464 tests, 1 skip | PASS_LOCKED |
 | Runtime encryption envelope | 4 dedicated tests | Nonce/ciphertext/tag tampering, truncation, wrong key, unknown header, legacy Fernet read | N/A | Encrypted restore E2E | #1318: 464 tests, 1 skip | PASS_LOCKED |
 | Production backup format compatibility | GitHub artifact header evidence | Fernet header inspected; real AES-GCM artifact not found | N/A | Partial artifact provenance | V11 artifact audit | BLOCKED |
-| ZIP/path | Existing ZIP/path tests | Traversal, symlink, metadata | N/A | Checkpoint restore | #1305 suite green | OPEN |
+| ZIP/path | Existing tests + 4 adversarial regressions | Traversal, drive paths, casefold/Unicode collisions, symlink, special files, encrypted flags | N/A | Checkpoint restore | #1319 suite green; current fix pending | CI_VALIDATION |
 | Collector/providers | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
 | Scheduler/bot | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
 | Prediction/calibration/live | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |

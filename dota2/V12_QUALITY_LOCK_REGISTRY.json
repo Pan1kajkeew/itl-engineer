@@ -112,19 +112,30 @@
       ]
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "e5ad670ca7aac4151c0a1ee88f226b4247b23ac3",
+      "findings": [
+        "V12-F-011"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-006",
       "name": "ZIP and path validation",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_zip_validator_rejects_windows_drive_paths",
+        "test_zip_validator_rejects_casefold_and_unicode_collisions",
+        "test_zip_validator_rejects_special_unix_file_types",
+        "test_zip_validator_rejects_encrypted_member_flag"
+      ],
       "dependencies": [
         "github_runner",
         "archive parser",
         "path policy"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 4,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

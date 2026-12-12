@@ -208,6 +208,10 @@ def _validated_zip_infos(
         if (
             not isinstance(name, str) or not name or "\x00" in name
             or name.startswith("/") or "\\" in name
+            or (
+                len(name) >= 2 and name[0].isascii()
+                and name[0].isalpha() and name[1] == ":"
+            )
         ):
             raise RuntimeError(f"{context}: unsafe ZIP member path")
         raw = name[:-1] if info.is_dir() and name.endswith("/") else name

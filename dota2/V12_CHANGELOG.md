@@ -74,3 +74,8 @@
 - Added ciphertext-byte tampering alongside nonce and tag tampering.
 - Four dedicated runtime encryption tests passed in exact-head run #1318; 464 Python tests (1 expected skip), 464 PyArrow tests and container build passed.
 - Locked V12-017 implementation behavior. V12-005 remains BLOCKED pending real historical AES-GCM artifact evidence.
+
+## V12-F-011 — implementation
+- Found that ZIP preflight did not reject Windows drive-prefixed names although the Manifest path contract does.
+- Added drive-prefix rejection and four adversarial tests for drive paths, casefold/Unicode collisions, special Unix file types and encrypted-member flags.
+- Await exact-head CI before closing the finding or locking ZIP/path validation.
