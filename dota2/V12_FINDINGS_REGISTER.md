@@ -95,6 +95,16 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Reject boolean start_time and series_id.
 - Added three regression tests covering helper conversions, player identity/slot and BO format selection.
 
+| V12-F-016 | Historical calibration ingestion | High | Normalizers accepted bool as match IDs/timestamps, deduplicate_matches could raise on malformed timestamps, and duplicate match IDs with conflicting team IDs were not rejected. | normalize_team_match/pro_match used int() without bool guard; deduplicate_matches converted start_time without validation and conflict fields omitted team IDs | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-016 implementation
+- Reject bool match IDs and timestamps in team/pro match normalizers.
+- Catch malformed/non-finite start_time in deduplicate_matches rather than aborting the batch.
+- Treat contradictory non-empty radiant/dire team IDs as match identity conflicts and drop those IDs.
+- Enrich missing team IDs from a consistent duplicate source.
+- Prevent boolean IDs/timestamps from being used as pagination cursors.
+- Added four regression tests.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

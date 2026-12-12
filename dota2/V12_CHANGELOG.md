@@ -153,3 +153,8 @@
 - Boolean account IDs/player slots and boolean series_type are rejected before historical feature construction.
 - Three focused regression tests passed in exact-head run #1336; 481 Python tests (1 expected skip), 481 PyArrow tests and container build passed.
 - Locked subcomponent V12-018. The overall prediction engine V12-011 remains OPEN for feature correctness, leakage and deterministic inference.
+
+## V12-F-016 — implementation
+- Found permissive bool-as-int handling, unguarded malformed timestamp conversion and incomplete duplicate-match identity conflict checks.
+- Hardened team/pro match normalizers, pagination cursor handling and deduplication.
+- Added four regression tests; await exact-head CI before locking historical calibration input integrity.

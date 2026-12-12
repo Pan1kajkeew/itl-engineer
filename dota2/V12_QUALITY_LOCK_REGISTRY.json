@@ -384,6 +384,27 @@
         "OpenDota match details",
         "historical player features"
       ]
+    },
+    {
+      "component_id": "V12-019",
+      "name": "Historical calibration input integrity",
+      "status": "CI_VALIDATION",
+      "source_sha": "1372a1ab2ec339549920cfb006caf735a2019011",
+      "tested_sha": null,
+      "test_names": [
+        "test_normalizers_reject_boolean_match_ids_and_timestamps",
+        "test_deduplicate_matches_skips_invalid_start_times_and_rejects_team_id_conflicts",
+        "test_deduplicate_matches_merges_missing_team_ids_from_richer_source",
+        "test_paginated_history_does_not_use_boolean_values_as_cursor_ids"
+      ],
+      "test_count": 4,
+      "ci_run_id": null,
+      "ci_conclusion": null,
+      "findings": [
+        "V12-F-016"
+      ],
+      "locked_at": null,
+      "reopen_reason": null
     }
   ]
 }

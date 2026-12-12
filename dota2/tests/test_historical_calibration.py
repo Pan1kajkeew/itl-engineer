@@ -706,5 +706,65 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertEqual(result["stop_reason"], "SOURCE_EXHAUSTED")
 
 
+
+    def test_normalizers_reject_boolean_match_ids_and_timestamps(self):
+        team_row = {
+            "match_id": 1, "start_time": True, "radiant": True,
+            "radiant_win": True, "opposing_team_name": "Team Beta",
+        }
+        pro_row = {
+            "match_id": True, "start_time": 1000, "radiant_win": True,
+            "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+        }
+        self.assertIsNone(normalize_team_match(team_row, "Team Alpha"))
+        self.assertIsNone(normalize_pro_match(pro_row))
+        pro_row["match_id"] = 1
+        pro_row["start_time"] = True
+        self.assertIsNone(normalize_pro_match(pro_row))
+
+    def test_deduplicate_matches_skips_invalid_start_times_and_rejects_team_id_conflicts(self):
+        base = {
+            "match_id": "9001", "start_time": 1700000000,
+            "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+            "radiant_team_id": "10", "dire_team_id": "20",
+            "radiant_win": True,
+        }
+        invalid = dict(base, match_id="bad-time", start_time=float("inf"))
+        conflict = dict(base, radiant_team_id="99")
+        matches, conflicts = deduplicate_matches([invalid, base, conflict])
+        self.assertEqual(matches, [])
+        self.assertEqual(conflicts, 1)
+
+    def test_deduplicate_matches_merges_missing_team_ids_from_richer_source(self):
+        base = {
+            "match_id": "9002", "start_time": 1700000000,
+            "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+            "radiant_team_id": "", "dire_team_id": "",
+            "radiant_win": False,
+        }
+        richer = dict(base, radiant_team_id="10", dire_team_id="20")
+        matches, conflicts = deduplicate_matches([base, richer])
+        self.assertEqual(conflicts, 0)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["radiant_team_id"], "10")
+        self.assertEqual(matches[0]["dire_team_id"], "20")
+
+    def test_paginated_history_does_not_use_boolean_values_as_cursor_ids(self):
+        pages = []
+        def page_fetcher(cursor):
+            pages.append(cursor)
+            return [{
+                "match_id": True, "start_time": True, "radiant_win": True,
+                "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+            }]
+
+        result = collect_paginated_pro_history(
+            0, 2_000_000_000, page_fetcher=page_fetcher,
+            max_pages=2, pause_seconds=0, page_size=1,
+        )
+        self.assertEqual(result["matches"], [])
+        self.assertEqual(result["stop_reason"], "INVALID_CURSOR")
+        self.assertEqual(pages, [None])
+
 if __name__ == "__main__":
     unittest.main()

@@ -370,3 +370,15 @@
 - production-readonly-audit: SKIPPED.
 - Series model input normalization regressions: 3 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000408281
+
+## V12 run #1337 — series model input normalization quality-lock documentation
+- Run ID: 49000522852
+- Exact SHA: 1372a1ab2ec339549920cfb006caf735a2019011
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000522852
+
+## Current change
+- Historical calibration ingestion rejects bool IDs/timestamps, skips malformed start times, detects contradictory team IDs and safely merges missing team IDs.
+- Four regression tests added; exact-head CI pending.

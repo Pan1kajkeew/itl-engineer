@@ -66,7 +66,11 @@ def normalize_team_match(row, tracked_team):
     radiant_win = _as_bool(row.get("radiant_win"))
     opponent = _team_name(row.get("opposing_team_name"))
     tracked = _team_name(tracked_team)
-    if match_id is None or start_time is None or radiant is None or radiant_win is None:
+    if (
+        isinstance(match_id, bool) or isinstance(start_time, bool)
+        or match_id is None or start_time is None
+        or radiant is None or radiant_win is None
+    ):
         return None
     parsed_start = parse_time(start_time)
     if parsed_start is not None:
@@ -74,7 +78,7 @@ def normalize_team_match(row, tracked_team):
     else:
         try:
             start_time = int(start_time)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
     if not tracked or not opponent or tracked.casefold() == opponent.casefold():
         return None
@@ -100,11 +104,15 @@ def normalize_pro_match(row):
     radiant_win = _as_bool(row.get("radiant_win"))
     radiant = _team_name(row.get("radiant_name") or row.get("radiant_team"))
     dire = _team_name(row.get("dire_name") or row.get("dire_team"))
-    if match_id is None or start_time is None or radiant_win is None or not radiant or not dire:
+    if (
+        isinstance(match_id, bool) or isinstance(start_time, bool)
+        or match_id is None or start_time is None
+        or radiant_win is None or not radiant or not dire
+    ):
         return None
     try:
         start_time = int(start_time)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if radiant.casefold() == dire.casefold():
         return None
@@ -116,7 +124,12 @@ def normalize_pro_match(row):
         "radiant_team_id": str(row.get("radiant_team_id") or ""),
         "dire_team_id": str(row.get("dire_team_id") or ""),
         "radiant_win": radiant_win,
-        "series_id": str(row.get("series_id")) if row.get("series_id") not in (None, 0, "0") else None,
+        "series_id": (
+            str(row.get("series_id"))
+            if row.get("series_id") not in (None, 0, "0")
+            and not isinstance(row.get("series_id"), bool)
+            else None
+        ),
         "series_type": row.get("series_type"),
         "leagueid": row.get("leagueid"),
         "league_name": row.get("league_name"),
@@ -129,12 +142,20 @@ def deduplicate_matches(rows):
     selected = {}
     conflicts = set()
     for row in rows:
-        if not isinstance(row, dict) or not row.get("match_id"):
+        if (
+            not isinstance(row, dict) or not row.get("match_id")
+            or isinstance(row.get("match_id"), bool)
+            or isinstance(row.get("start_time"), bool)
+        ):
             continue
         key = str(row["match_id"])
+        try:
+            start_time = int(row.get("start_time"))
+        except (TypeError, ValueError, OverflowError):
+            continue
         normalized = {
             "match_id": key,
-            "start_time": int(row["start_time"]),
+            "start_time": start_time,
             "radiant_name": _team_name(row.get("radiant_name")),
             "dire_name": _team_name(row.get("dire_name")),
             "radiant_team_id": str(row.get("radiant_team_id") or ""),
@@ -160,11 +181,23 @@ def deduplicate_matches(rows):
         identity_fields = (
             "start_time", "radiant_name", "dire_name", "radiant_win"
         )
-        if any(current.get(field) != normalized.get(field) for field in identity_fields):
+        team_id_conflict = any(
+            current.get(field) and normalized.get(field)
+            and current.get(field) != normalized.get(field)
+            for field in ("radiant_team_id", "dire_team_id")
+        )
+        if (
+            any(current.get(field) != normalized.get(field) for field in identity_fields)
+            or team_id_conflict
+        ):
             conflicts.add(key)
         else:
-            # Merge optional metadata when one source has richer fields.
-            for field in ("series_id", "series_type", "leagueid", "league_name"):
+            # Merge optional identity and competition metadata when one source
+            # has richer fields, but never overwrite two conflicting IDs.
+            for field in (
+                "radiant_team_id", "dire_team_id",
+                "series_id", "series_type", "leagueid", "league_name",
+            ):
                 if current.get(field) in (None, "") and normalized.get(field) not in (None, ""):
                     current[field] = normalized[field]
     for key in conflicts:
@@ -291,16 +324,22 @@ def collect_paginated_pro_history(
         for raw in source_rows:
             if not isinstance(raw, dict):
                 continue
-            try:
-                stamp = int(raw.get("start_time"))
-            except (TypeError, ValueError):
+            raw_start_time = raw.get("start_time")
+            if isinstance(raw_start_time, bool):
                 stamp = None
+            else:
+                try:
+                    stamp = int(raw_start_time)
+                except (TypeError, ValueError, OverflowError):
+                    stamp = None
             if stamp is not None:
                 page_timestamps.append(stamp)
-            try:
-                numeric_ids.append(int(raw.get("match_id")))
-            except (TypeError, ValueError):
-                pass
+            raw_match_id = raw.get("match_id")
+            if not isinstance(raw_match_id, bool):
+                try:
+                    numeric_ids.append(int(raw_match_id))
+                except (TypeError, ValueError, OverflowError):
+                    pass
 
             normalized = normalize_pro_match(raw)
             if normalized and start_timestamp <= normalized["start_time"] <= end_timestamp:
