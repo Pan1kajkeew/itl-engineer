@@ -34,6 +34,7 @@ from dota2.series_model import (
     _lane_role,
     FEATURE_NAMES,
     predict_series_probability,
+    _fit_series_model,
 )
 
 
@@ -734,6 +735,54 @@ class SeriesModelTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "WAIT_INVALID_SERIES_MODEL")
         self.assertIsNone(result["probability"])
+
+
+    def test_build_series_examples_ignores_malformed_persisted_observations(self):
+        series = select_completed_series(self._series_maps(), now="2026-12-10T00:00:00Z")
+        bad_rows = [
+            None,
+            "not-an-observation",
+            {
+                "match_id": "101",
+                "series_key": series[0]["series_key"],
+                "start_time": float("inf"),
+                "players": [],
+            },
+        ]
+        examples, skipped = build_series_examples(series, bad_rows)
+        self.assertEqual(examples, [])
+        self.assertGreaterEqual(skipped.get("FIRST_MAP_DETAILS_NOT_COLLECTED", 0), 1)
+
+    def test_build_series_examples_sanitizes_malformed_players_and_non_finite_stats(self):
+        series = select_completed_series(self._series_maps(), now="2026-12-10T00:00:00Z")
+        observation = self._observation(
+            series[0]["first_match_id"], series[0]["series_key"], series[0]["start_time"]
+        )
+        observation["players"][0]["gold_per_min"] = float("nan")
+        observation["players"][1]["kills"] = float("inf")
+        observation["players"].extend([None, "bad-player", {"account_id": True, "team_name": "Team Alpha"}])
+        examples, skipped = build_series_examples(series, [observation])
+        self.assertEqual(examples, [])
+        self.assertGreaterEqual(skipped.get("NO_PRIOR_PLAYER_HISTORY_WARMUP", 0), 1)
+
+    def test_series_model_fit_rejects_malformed_or_non_finite_training_examples(self):
+        good = {
+            "start_time": 1000,
+            "team_a_won": 1,
+            "features": [0.0] * len(FEATURE_NAMES),
+            "match_id": "100",
+        }
+        bad_examples = []
+        bad_nan = dict(good, features=[float("nan")] + [0.0] * (len(FEATURE_NAMES) - 1))
+        bad_label = dict(good, team_a_won=2)
+        bad_time = dict(good, start_time=float("inf"))
+        for bad in (bad_nan, bad_label, bad_time, None):
+            report = _fit_series_model([good, bad], now="2026-12-10T00:00:00Z")
+            self.assertEqual(report["model_status"], "INVALID_TRAINING_DATA")
+            self.assertFalse(report["numeric_probabilities_allowed"])
+            self.assertIsNone(report["model"])
+            bad_examples.append(report["blockers"][0])
+        self.assertEqual(len(bad_examples), 4)
 
 if __name__ == "__main__":
     unittest.main()

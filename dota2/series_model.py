@@ -866,22 +866,135 @@ def _build_features_for_series(series, observation, player_history, roster_histo
     }, None
 
 
+def _clean_series_model_observation(row):
+    """Validate persisted observation identity, timestamps and numeric player features."""
+    if not isinstance(row, dict):
+        return None
+    match_id = _positive_id(row.get("match_id"))
+    series_key = str(row.get("series_key") or "").strip()
+    start_time = _number(row.get("start_time"))
+    if not match_id or not series_key or start_time is None or start_time <= 0 or not start_time.is_integer():
+        return None
+    raw_players = row.get("players")
+    players = []
+    numeric_fields = (
+        "rank_tier", "mmr", "gold_per_min", "xp_per_min", "kills",
+        "deaths", "assists", "last_hits", "net_worth",
+    )
+    for player in raw_players if isinstance(raw_players, list) else []:
+        if not isinstance(player, dict):
+            continue
+        account_id = _positive_id(player.get("account_id"))
+        team_name = _team(player.get("team_name"))
+        if not account_id or not team_name:
+            continue
+        normalized = dict(player)
+        normalized["account_id"] = account_id
+        normalized["team_name"] = team_name
+        normalized["start_time"] = int(start_time)
+        for field in numeric_fields:
+            normalized[field] = _number(player.get(field))
+        position = player.get("position")
+        position_number = _number(position)
+        normalized["position"] = (
+            int(position_number)
+            if position_number is not None and position_number.is_integer()
+            and int(position_number) in (1, 2, 3, 4, 5)
+            else None
+        )
+        normalized["won_map"] = (
+            player.get("won_map") if isinstance(player.get("won_map"), bool) else None
+        )
+        normalized["position_source"] = (
+            player.get("position_source")
+            if player.get("position_source") in {"DIRECT", "INFERRED", "INFERRED_LANE_GPM", "INFERRED_TEAM_FARM_ORDER", "INFERRED_ROAMING_FLAG"}
+            else "UNKNOWN"
+        )
+        players.append(normalized)
+    return {
+        **row,
+        "match_id": match_id,
+        "series_key": series_key,
+        "start_time": int(start_time),
+        "players": players,
+    }
+
+
+def _clean_series_training_row(row):
+    if not isinstance(row, dict):
+        return None
+    start_time = _number(row.get("start_time"))
+    label = row.get("team_a_won")
+    features = row.get("features")
+    if (
+        start_time is None
+        or start_time <= 0
+        or not start_time.is_integer()
+        or not isinstance(features, (list, tuple))
+        or len(features) != len(FEATURE_NAMES)
+        or isinstance(label, bool)
+        or label not in (0, 1)
+    ):
+        return None
+    normalized_features = [_number(value) for value in features]
+    if any(value is None for value in normalized_features):
+        return None
+    return {
+        **row,
+        "start_time": int(start_time),
+        "team_a_won": int(label),
+        "features": normalized_features,
+    }
+
+
 def build_series_examples(series_rows, observations):
     """Construct one no-leakage sample per completed series using only earlier player maps."""
-    observation_by_match = {
-        str(row.get("match_id")): row
-        for row in observations if isinstance(row, dict) and row.get("match_id")
-    }
+    clean_observations = []
+    for row in observations if isinstance(observations, list) else []:
+        normalized = _clean_series_model_observation(row)
+        if normalized is not None:
+            clean_observations.append(normalized)
+    observation_by_match = {row["match_id"]: row for row in clean_observations}
     by_series = defaultdict(list)
-    for observation in observations if isinstance(observations, list) else []:
-        by_series[observation.get("series_key")].append(observation)
+    for observation in clean_observations:
+        by_series[observation["series_key"]].append(observation)
     for rows in by_series.values():
-        rows.sort(key=lambda row: int(row.get("start_time") or 0))
+        rows.sort(key=lambda row: (row["start_time"], row["match_id"]))
+
+    clean_series_rows = []
+    skipped = Counter()
+    for item in series_rows if isinstance(series_rows, list) else []:
+        if not isinstance(item, dict):
+            skipped["INVALID_SERIES_ROW"] += 1
+            continue
+        start_time = _number(item.get("start_time"))
+        series_key = str(item.get("series_key") or "").strip()
+        first_match_id = _positive_id(item.get("first_match_id"))
+        radiant = _team(item.get("radiant_name"))
+        dire = _team(item.get("dire_name"))
+        winner = _team(item.get("winner_team"))
+        if (
+            start_time is None or start_time <= 0 or not start_time.is_integer()
+            or not series_key or not first_match_id or not radiant or not dire
+            or radiant.casefold() == dire.casefold()
+            or winner not in {radiant, dire}
+        ):
+            skipped["INVALID_SERIES_ROW"] += 1
+            continue
+        clean_series_rows.append({
+            **item,
+            "start_time": int(start_time),
+            "series_key": series_key,
+            "first_match_id": first_match_id,
+            "radiant_name": radiant,
+            "dire_name": dire,
+            "winner_team": winner,
+        })
 
     player_history = defaultdict(list)
     roster_history = defaultdict(list)
-    examples, skipped = [], Counter()
-    for series in sorted(series_rows, key=lambda item: (item["start_time"], item["series_key"])):
+    examples = []
+    for series in sorted(clean_series_rows, key=lambda item: (item["start_time"], item["series_key"])):
         observation = observation_by_match.get(str(series.get("first_match_id")))
         if not observation:
             skipped["FIRST_MAP_DETAILS_NOT_COLLECTED"] += 1
@@ -925,10 +1038,33 @@ def _fit_series_model(examples, now=None, history_complete=True):
     now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
     if now_dt is None:
         now_dt = datetime.now(timezone.utc)
-    rows = sorted(
-        [row for row in examples if isinstance(row, dict) and len(row.get("features") or []) == len(FEATURE_NAMES)],
-        key=lambda row: int(row.get("start_time") or 0),
-    )
+    raw_examples = examples if isinstance(examples, list) else []
+    rows = [_clean_series_training_row(row) for row in raw_examples]
+    invalid_examples = sum(row is None for row in rows)
+    if not isinstance(examples, list) or invalid_examples:
+        return {
+            "schema_version": 1,
+            "model_type": "HISTORICAL_PLAYER_ROSTER_SERIES_WINNER",
+            "trained_at_utc": now_dt.isoformat(),
+            "target": "series_winner_team_a",
+            "features": list(FEATURE_NAMES),
+            "method": "chronological_70_15_15_logistic_then_platt",
+            "sample_counts": {
+                "total": len(raw_examples), "train": 0,
+                "calibration": 0, "test": 0,
+            },
+            "history_complete": bool(history_complete),
+            "model_status": "INVALID_TRAINING_DATA",
+            "numeric_probabilities_allowed": False,
+            "metrics": {},
+            "quality_checks": {},
+            "model": None,
+            "blockers": [
+                f"Отклонены некорректные обучающие примеры: {invalid_examples or 'invalid_container'}."
+            ],
+            "bookmaker_data_used": False,
+        }
+    rows = sorted(rows, key=lambda row: (row["start_time"], str(row.get("match_id") or "")))
     train, calibration, test = split_by_timestamp(rows)
     report = {
         "schema_version": 1,
