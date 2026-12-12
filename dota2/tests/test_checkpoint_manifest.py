@@ -306,5 +306,84 @@ class CheckpointManifestTests(unittest.TestCase):
                 required_members=self.required, optional_members=self.optional,
             )
 
+    def test_sqlite_manifest_records_user_version_and_reads_legacy_v2_metadata(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="sqlite-user-version",
+            required_members=self.required, optional_members=self.optional,
+        )
+        manifest = json.loads(raw)
+        entry = next(
+            item for item in manifest["files"]
+            if item["relative_path"] == "dota2.sqlite3"
+        )
+        self.assertEqual(entry["logical_metadata"]["user_version"], 0)
+
+        # Early Manifest v2 files did not include user_version. Preserve their
+        # compatibility only when every previously defined metadata field matches.
+        entry["logical_metadata"].pop("user_version")
+        legacy_raw = self._refingerprint(manifest)
+        result = validate_checkpoint_manifest(
+            legacy_raw, self.members,
+            required_members=self.required, optional_members=self.optional,
+        )
+        self.assertEqual(result["generation_id"], "sqlite-user-version")
+
+    def test_sqlite_user_version_change_is_detected_after_file_refingerprinting(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="sqlite-version-tamper",
+            required_members=self.required, optional_members=self.optional,
+        )
+        manifest = json.loads(raw)
+        changed_db = sqlite3.connect(":memory:")
+        changed_db.deserialize(self.sqlite_payload)
+        changed_db.execute("PRAGMA user_version=2")
+        changed_payload = changed_db.serialize()
+        changed_db.close()
+
+        changed_members = dict(self.members)
+        changed_members["dota2.sqlite3"] = changed_payload
+        entry = next(
+            item for item in manifest["files"]
+            if item["relative_path"] == "dota2.sqlite3"
+        )
+        entry["sha256"] = hashlib.sha256(changed_payload).hexdigest()
+        entry["file_size"] = len(changed_payload)
+        with self.assertRaisesRegex(ValueError, "validation metadata mismatch"):
+            validate_checkpoint_manifest(
+                self._refingerprint(manifest), changed_members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
+    def test_sqlite_schema_fingerprint_detects_index_and_trigger_changes(self):
+        raw = build_checkpoint_manifest(
+            self.members, generation_id="sqlite-schema-tamper",
+            required_members=self.required, optional_members=self.optional,
+        )
+        manifest = json.loads(raw)
+        changed_db = sqlite3.connect(":memory:")
+        changed_db.deserialize(self.sqlite_payload)
+        changed_db.execute("CREATE INDEX idx_state_value ON state(value)")
+        changed_db.execute(
+            "CREATE TRIGGER state_value_guard BEFORE UPDATE ON state "
+            "BEGIN SELECT RAISE(ABORT, 'state update blocked'); END"
+        )
+        changed_payload = changed_db.serialize()
+        changed_db.close()
+
+        changed_members = dict(self.members)
+        changed_members["dota2.sqlite3"] = changed_payload
+        entry = next(
+            item for item in manifest["files"]
+            if item["relative_path"] == "dota2.sqlite3"
+        )
+        entry["sha256"] = hashlib.sha256(changed_payload).hexdigest()
+        entry["file_size"] = len(changed_payload)
+        with self.assertRaisesRegex(ValueError, "validation metadata mismatch"):
+            validate_checkpoint_manifest(
+                self._refingerprint(manifest), changed_members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
