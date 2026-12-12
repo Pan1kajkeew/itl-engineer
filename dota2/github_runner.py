@@ -75,6 +75,21 @@ SERIES_MODEL_PATH = RUNTIME_DIR / SERIES_MODEL_FILENAME
 SERIES_REPORT_PATH = RUNTIME_DIR / SERIES_REPORT_FILENAME
 
 
+def _runtime_restore_destinations() -> dict[str, Path]:
+    """Return the only runtime paths permitted in a production restore journal."""
+    return {
+        "dota2.sqlite3": DB_PATH,
+        "fixtures.json": FIXTURES_PATH,
+        "latest.json": LATEST_PATH,
+        HISTORY_FILENAME: HISTORY_PATH,
+        MODEL_FILENAME: CALIBRATION_MODEL_PATH,
+        REPORT_FILENAME: CALIBRATION_REPORT_PATH,
+        SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
+        SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
+        SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
+    }
+
+
 class _GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Do not forward GitHub credentials to the external artifact blob host."""
 
@@ -289,7 +304,9 @@ def _restore_journal_path() -> Path:
 def _recover_pending_runtime_restore() -> None:
     journal = _restore_journal_path()
     if journal.is_file():
-        outcome = recover_pending_restore(journal)
+        allowed_targets = set(_runtime_restore_destinations().values())
+        allowed_targets.update({Path(str(DB_PATH) + "-wal"), Path(str(DB_PATH) + "-shm")})
+        outcome = recover_pending_restore(journal, allowed_targets=allowed_targets)
         print("RUNTIME RESTORE JOURNAL RECOVERY:", outcome)
 
 
@@ -469,17 +486,7 @@ def restore_runtime_state() -> bool:
         raise RuntimeError("No complete, decryptable runtime state artifact is available") from last_error
 
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    destinations = {
-        "dota2.sqlite3": DB_PATH,
-        "fixtures.json": FIXTURES_PATH,
-        "latest.json": LATEST_PATH,
-        HISTORY_FILENAME: HISTORY_PATH,
-        MODEL_FILENAME: CALIBRATION_MODEL_PATH,
-        REPORT_FILENAME: CALIBRATION_REPORT_PATH,
-        SERIES_PLAYER_HISTORY_FILENAME: SERIES_PLAYER_HISTORY_PATH,
-        SERIES_MODEL_FILENAME: SERIES_MODEL_PATH,
-        SERIES_REPORT_FILENAME: SERIES_REPORT_PATH,
-    }
+    destinations = _runtime_restore_destinations()
     _atomic_restore_files(
         restored_files,
         destinations,
