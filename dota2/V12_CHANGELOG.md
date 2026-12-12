@@ -158,3 +158,11 @@
 - Found permissive bool-as-int handling, unguarded malformed timestamp conversion and incomplete duplicate-match identity conflict checks.
 - Hardened team/pro match normalizers, pagination cursor handling and deduplication.
 - Added four regression tests; await exact-head CI before locking historical calibration input integrity.
+
+## V12-F-016 — verified
+- Historical team/pro match normalizers reject boolean match IDs and timestamps.
+- deduplicate_matches skips malformed/non-finite start times rather than aborting the batch.
+- Duplicate match IDs with contradictory non-empty team IDs are rejected; missing IDs are enriched from a consistent duplicate.
+- Boolean IDs/timestamps cannot advance the OpenDota pagination cursor.
+- Four dedicated tests passed in exact-head run #1338; 485 Python tests (1 expected skip), 485 PyArrow tests and container build passed.
+- Locked historical calibration input integrity component V12-019. Temporal split/leakage and calibration metrics remain under V12-012.

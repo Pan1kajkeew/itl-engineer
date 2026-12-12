@@ -382,3 +382,14 @@
 ## Current change
 - Historical calibration ingestion rejects bool IDs/timestamps, skips malformed start times, detects contradictory team IDs and safely merges missing team IDs.
 - Four regression tests added; exact-head CI pending.
+
+## V12 run #1338 — historical calibration input integrity
+- Run ID: 49000753476
+- Exact SHA: b2520d58dffaf172663dd3f53c834a1c15cdbc1c
+- Conclusion: SUCCESS
+- python-tests: 485 tests, 1 expected skip.
+- parquet-pyarrow: 485 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated historical calibration ingestion regressions: 4 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000753476

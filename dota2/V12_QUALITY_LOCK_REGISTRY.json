@@ -388,9 +388,9 @@
     {
       "component_id": "V12-019",
       "name": "Historical calibration input integrity",
-      "status": "CI_VALIDATION",
-      "source_sha": "1372a1ab2ec339549920cfb006caf735a2019011",
-      "tested_sha": null,
+      "status": "PASS_LOCKED",
+      "source_sha": "b2520d58dffaf172663dd3f53c834a1c15cdbc1c",
+      "tested_sha": "b2520d58dffaf172663dd3f53c834a1c15cdbc1c",
       "test_names": [
         "test_normalizers_reject_boolean_match_ids_and_timestamps",
         "test_deduplicate_matches_skips_invalid_start_times_and_rejects_team_id_conflicts",
@@ -398,12 +398,10 @@
         "test_paginated_history_does_not_use_boolean_values_as_cursor_ids"
       ],
       "test_count": 4,
-      "ci_run_id": null,
-      "ci_conclusion": null,
-      "findings": [
-        "V12-F-016"
-      ],
-      "locked_at": null,
+      "ci_run_id": 49000753476,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T16:58:50Z",
       "reopen_reason": null
     }
   ]
