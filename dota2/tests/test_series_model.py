@@ -26,6 +26,12 @@ from dota2.series_model import (
     prioritize_owner_top10_series,
     opendota_series_detail_excluded_ids,
     _fit_series_model,
+    _number,
+    _positive_id,
+    _best_of,
+    _direct_position,
+    _direct_position_field,
+    _lane_role,
 )
 
 
@@ -597,6 +603,39 @@ class SeriesModelTests(unittest.TestCase):
             self.assertEqual(third["collection"]["detail_fetches_this_cycle"], 0)
             self.assertEqual(third["collection"]["first_map_queue_backoff"], 1)
             self.assertEqual(third["collection"]["additional_map_queue_backoff"], 2)
+
+
+    def test_boolean_and_infinite_values_are_not_numeric_series_features(self):
+        self.assertIsNone(_number(True))
+        self.assertIsNone(_number(False))
+        self.assertIsNone(_positive_id(True))
+        self.assertIsNone(_positive_id(float("inf")))
+        self.assertIsNone(_best_of(True))
+        self.assertIsNone(_best_of(float("inf")))
+        self.assertIsNone(_direct_position({"position": True}))
+        self.assertIsNone(_direct_position_field({"position": True}))
+        self.assertIsNone(_lane_role({"lane_role": True}))
+
+    def test_boolean_account_id_and_player_slot_are_rejected(self):
+        rows = _normalize_players(
+            {
+                "players": [
+                    {"account_id": True, "player_slot": 0},
+                    {"account_id": 12, "player_slot": True},
+                ]
+            },
+            {"radiant_name": "Team Alpha", "dire_name": "Team Beta"},
+        )
+        self.assertEqual(rows, [])
+
+    def test_boolean_series_type_is_not_interpreted_as_bo3(self):
+        rows = self._series_maps()
+        for row in rows:
+            row["series_type"] = True
+        selected = select_completed_series(
+            rows, now=datetime(2026, 12, 12, tzinfo=timezone.utc)
+        )
+        self.assertEqual(selected, [])
 
 if __name__ == "__main__":
     unittest.main()

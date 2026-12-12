@@ -206,18 +206,22 @@ def build_series_detail_queue(series_rows, observed_match_ids, fetch_attempts, n
 
 
 def _number(value):
+    if isinstance(value, bool):
+        return None
     try:
         result = float(value)
         return result if math.isfinite(result) else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
 def _positive_id(value):
+    if isinstance(value, bool):
+        return None
     try:
         result = int(value)
         return str(result) if result > 0 else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -228,7 +232,7 @@ def _team(value):
 
 def _series_key(row):
     series_id = row.get("series_id")
-    if series_id in (None, "", 0, "0"):
+    if isinstance(series_id, bool) or series_id in (None, "", 0, "0"):
         return None
     radiant = _team(row.get("radiant_name"))
     dire = _team(row.get("dire_name"))
@@ -240,9 +244,11 @@ def _series_key(row):
 
 
 def _best_of(value):
+    if isinstance(value, bool):
+        return None
     try:
         value = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return {1: 3, 2: 5}.get(value)
 
@@ -258,9 +264,12 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
         if not isinstance(row, dict):
             continue
         key = _series_key(row)
+        raw_start_time = row.get("start_time")
+        if isinstance(raw_start_time, bool):
+            continue
         try:
-            stamp = int(row.get("start_time"))
-        except (TypeError, ValueError):
+            stamp = int(raw_start_time)
+        except (TypeError, ValueError, OverflowError):
             continue
         if key and row.get("match_id") is not None and stamp >= cutoff:
             grouped[key].append(row)
@@ -347,9 +356,11 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
 def _direct_position(player):
     for key in ("position", "position_id", "positionId", "stratz_position"):
         value = player.get(key)
+        if isinstance(value, bool):
+            continue
         try:
             number = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if number in (1, 2, 3, 4, 5):
             return number
@@ -368,9 +379,12 @@ def _direct_position_field(player):
 
 
 def _lane_role(player):
+    raw_value = player.get("lane_role")
+    if isinstance(raw_value, bool):
+        return None
     try:
-        value = int(player.get("lane_role"))
-    except (TypeError, ValueError):
+        value = int(raw_value)
+    except (TypeError, ValueError, OverflowError):
         return None
     return value if value in (1, 2, 3, 4) else None
 
@@ -391,9 +405,12 @@ def _normalize_players(match, map_row):
         account_id = _positive_id(player.get(account_key)) if account_key else None
         if not account_id:
             continue
+        raw_slot = player.get("player_slot")
+        if isinstance(raw_slot, bool):
+            continue
         try:
-            slot = int(player.get("player_slot"))
-        except (TypeError, ValueError):
+            slot = int(raw_slot)
+        except (TypeError, ValueError, OverflowError):
             continue
         team_name = _team(map_row.get("radiant_name") if slot < 128 else map_row.get("dire_name"))
         if not team_name:

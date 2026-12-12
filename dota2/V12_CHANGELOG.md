@@ -140,3 +140,8 @@
 - Future-dated cache timestamps are not fresh hits; malformed cached team rows trigger refresh.
 - 20 focused quality/Top-150 tests passed in exact-head run #1333; 478 Python tests (1 expected skip), 478 PyArrow tests and container build passed.
 - Locked data normalization/quality component V12-010.
+
+## V12-F-015 — implementation
+- Found bool-as-int coercion and unhandled OverflowError paths in series model ingestion.
+- Hardened numeric, ID, position, lane-role, player-slot and BO-format parsing.
+- Added three regression tests; await exact-head CI before locking Prediction Engine.

@@ -236,18 +236,28 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "31daed13f710624167b1cfa6cc502090ef16ea61",
+      "findings": [
+        "V12-F-015"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-011",
       "name": "Prediction engine",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_boolean_and_infinite_values_are_not_numeric_series_features",
+        "test_boolean_account_id_and_player_slot_are_rejected",
+        "test_boolean_series_type_is_not_interpreted_as_bo3"
+      ],
       "dependencies": [
         "features",
         "model inference"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 3,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

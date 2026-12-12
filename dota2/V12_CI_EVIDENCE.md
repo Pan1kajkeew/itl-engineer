@@ -332,3 +332,15 @@
 - production-readonly-audit: SKIPPED.
 - Focused quality/Top-150 tests: 20 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999975724
+
+## V12 run #1334 — data normalization quality-lock documentation
+- Run ID: 49000112868
+- Exact SHA: 31daed13f710624167b1cfa6cc502090ef16ea61
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/49000112868
+
+## Current change
+- Series model ingestion rejects bool-as-int and non-finite numeric conversions for IDs, features, positions and BO format.
+- Three regression tests added; exact-head CI pending.

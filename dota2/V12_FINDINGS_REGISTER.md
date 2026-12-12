@@ -87,6 +87,14 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Compute cache age through age_seconds so materially future timestamps are not fresh cache hits.
 - Added four regression tests.
 
+| V12-F-015 | Series model input normalization | High | Python bool values were accepted as numeric IDs, MMR/player statistics, player positions and series_type; bool is an int subclass and could contaminate historical features or classify True as BO3. Infinite values could also raise uncaught OverflowError in integer conversions. | _number, _positive_id, _best_of, _direct_position, _lane_role and player slot parsing lacked bool/OverflowError guards | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-015 implementation
+- Reject bool from numeric feature, ID, best-of, position, lane-role and player-slot parsing.
+- Catch OverflowError for hostile/non-finite integer conversions.
+- Reject boolean start_time and series_id.
+- Added three regression tests covering helper conversions, player identity/slot and BO format selection.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.
