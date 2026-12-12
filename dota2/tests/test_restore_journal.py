@@ -726,5 +726,85 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertFalse(database.exists())
             self.assertFalse(fixtures.exists())
 
+
+    def test_restore_rejects_symlinked_destination_parent_before_mutation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            real_dir = root / "real"
+            real_dir.mkdir()
+            alias = root / "alias"
+            try:
+                alias.symlink_to(real_dir, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable")
+            database = real_dir / "dota2.sqlite3"
+            fixtures = alias / "fixtures.json"
+            payloads = {
+                "dota2.sqlite3": b"new-database",
+                "fixtures.json": b"new-fixtures",
+            }
+            destinations = {
+                "dota2.sqlite3": database,
+                "fixtures.json": fixtures,
+            }
+            journal = root / "restore-journal.json"
+
+            with self.assertRaisesRegex(RuntimeError, "Symlink component"):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=journal
+                )
+
+            self.assertFalse(database.exists())
+            self.assertFalse((real_dir / "fixtures.json").exists())
+            self.assertFalse(journal.exists())
+            self.assertEqual(list(real_dir.iterdir()), [])
+
+    def test_restore_rejects_symlinked_destination_leaf_before_mutation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database = root / "dota2.sqlite3"
+            real_file = root / "real-fixtures.json"
+            alias = root / "fixtures.json"
+            real_file.write_bytes(b"untouched")
+            try:
+                alias.symlink_to(real_file)
+            except (OSError, NotImplementedError):
+                self.skipTest("file symlinks are unavailable")
+            destinations = {
+                "dota2.sqlite3": database,
+                "fixtures.json": alias,
+            }
+            payloads = {
+                "dota2.sqlite3": b"new-database",
+                "fixtures.json": b"new-fixtures",
+            }
+            journal = root / "restore-journal.json"
+
+            with self.assertRaisesRegex(RuntimeError, "Symlink component"):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=journal
+                )
+
+            self.assertFalse(database.exists())
+            self.assertEqual(real_file.read_bytes(), b"untouched")
+            self.assertTrue(alias.is_symlink())
+            self.assertFalse(journal.exists())
+
+    def test_recovery_rejects_symlinked_journal_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            real_journal = root / "real-journal.json"
+            alias = root / "restore-journal.json"
+            real_journal.write_text("not a journal", encoding="utf-8")
+            try:
+                alias.symlink_to(real_journal)
+            except (OSError, NotImplementedError):
+                self.skipTest("file symlinks are unavailable")
+
+            with self.assertRaisesRegex(RuntimeError, "Symlink component"):
+                restore_journal.recover_pending_restore(alias)
+
+            self.assertEqual(real_journal.read_text(encoding="utf-8"), "not a journal")
+
 if __name__ == "__main__":
     unittest.main()
