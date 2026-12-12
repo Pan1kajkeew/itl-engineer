@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from dota2.live import normalize_live_game, tracked_live_games
 from dota2.live_engine import assess_live_game
 
 
@@ -100,6 +101,62 @@ class LiveEngineTests(unittest.TestCase):
         result = assess_live_game(live_game(), previous_state())
         self.assertNotIn("probability", result)
         self.assertNotIn("win_probability", result)
+
+    def test_non_finite_live_metrics_fail_closed(self):
+        invalid_values = (
+            ("data_age_seconds", float("nan")),
+            ("data_age_seconds", float("inf")),
+            ("source_delay_seconds", float("nan")),
+            ("source_delay_seconds", -1),
+            ("game_time_seconds", float("inf")),
+            ("game_time_seconds", float("nan")),
+            ("radiant_score", float("nan")),
+            ("radiant_score", float("inf")),
+            ("dire_score", float("-inf")),
+            ("radiant_lead", float("nan")),
+            ("radiant_lead", float("inf")),
+        )
+        for field, value in invalid_values:
+            with self.subTest(field=field, value=value):
+                result = assess_live_game(live_game(**{field: value}), previous_state())
+                self.assertNotIn(result["status"], {"LEAN", "STRONG_LEAN"})
+                self.assertIsNone(result.get("recommended_team"))
+                self.assertFalse(result.get("bet_allowed", False))
+
+    def test_live_normalizer_rejects_boolean_and_non_finite_timestamps(self):
+        captured = "2026-12-03T17:05:00+00:00"
+        game = {
+            "match_id": 123,
+            "radiant_name": "Team Yandex",
+            "dire_name": "Team Liquid",
+            "last_update_time": captured,
+            "game_time_seconds": float("inf"),
+            "start_time": float("nan"),
+        }
+        normalized = normalize_live_game(game, captured)
+        self.assertIsNone(normalized["game_time_seconds"])
+        self.assertIsNone(normalized["source_start_time"])
+        self.assertFalse(normalized["signal_eligible"])
+
+        game["game_time_seconds"] = True
+        normalized = normalize_live_game(game, captured)
+        self.assertIsNone(normalized["game_time_seconds"])
+
+    def test_tracked_live_games_fails_closed_on_malformed_payload(self):
+        captured = "2026-12-03T17:05:00+00:00"
+        self.assertEqual(tracked_live_games(None, captured), [])
+        self.assertEqual(tracked_live_games({"matches": None}, captured), [])
+        self.assertEqual(tracked_live_games({"matches": {}}, captured), [])
+        self.assertEqual(tracked_live_games({"matches": [None, "invalid"]}, captured), [])
+
+    def test_negative_kill_scores_do_not_create_live_signal(self):
+        result = assess_live_game(
+            live_game(radiant_score=-1, dire_score=0),
+            previous_state(),
+        )
+        self.assertEqual(result["status"], "WAIT")
+        self.assertIsNone(result.get("recommended_team"))
+        self.assertFalse(result.get("bet_allowed", False))
 
 
 if __name__ == "__main__":

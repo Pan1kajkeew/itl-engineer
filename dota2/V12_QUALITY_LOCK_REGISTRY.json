@@ -1,0 +1,456 @@
+{
+  "format_version": 1,
+  "project": "DOTA2TY",
+  "policy": "Locks are scoped to exact source/dependency state and explicit evidence. Inherited results alone do not create V12 locks.",
+  "components": [
+    {
+      "source_sha": "6d174feab04fdbf640a55b33f4c4dc35376d01d4",
+      "findings": [],
+      "locked_at": "2026-12-12T16:19:00Z",
+      "reopen_reason": null,
+      "component_id": "V12-001",
+      "name": "Manifest semantic validation",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_builder_rejects_non_string_or_blank_generation_id",
+        "test_builder_rejects_non_string_project_git_sha"
+      ],
+      "dependencies": [
+        "checkpoint_manifest",
+        "restore contract"
+      ],
+      "tested_sha": "6d174feab04fdbf640a55b33f4c4dc35376d01d4",
+      "test_count": 24,
+      "ci_run_id": 48996718589,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": "2026-12-12T16:16:13Z",
+      "reopen_reason": null,
+      "component_id": "V12-002",
+      "name": "Restore Journal / rollback",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "41 existing DurableRestoreJournalTests passed",
+        "test_missing_non_database_backup_blocks_rollback_and_preserves_journal",
+        "test_corrupt_non_database_backup_blocks_rollback_and_preserves_journal"
+      ],
+      "test_count": 43,
+      "ci_run_id": 48996428138,
+      "ci_conclusion": "success",
+      "tested_sha": "049f4ce61b4a51843e4003812540b25eb57410a8",
+      "dependencies": [
+        "restore_journal",
+        "filesystem semantics",
+        "SQLite sidecars"
+      ]
+    },
+    {
+      "source_sha": "eba9ad2159f332d21dec2e711e5edeff05ada0e2",
+      "findings": [],
+      "locked_at": "2026-12-12T16:22:35Z",
+      "reopen_reason": null,
+      "component_id": "V12-003",
+      "name": "SQLite reliability",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_negative_schema_version_is_rejected_without_mutation",
+        "test_checkpoint_backup_rejects_missing_source_without_creating_database",
+        "test_checkpoint_backup_rejects_empty_source_without_replacing_existing_backup"
+      ],
+      "dependencies": [
+        "SQLite connection policy",
+        "migrations",
+        "backup API"
+      ],
+      "tested_sha": "eba9ad2159f332d21dec2e711e5edeff05ada0e2",
+      "test_count": 14,
+      "ci_run_id": 48997105417,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "e4004ef6afa9605a01b0bc495f76aaddacb6f9b8",
+      "findings": [],
+      "locked_at": "2026-12-12T16:26:00Z",
+      "reopen_reason": null,
+      "component_id": "V12-004",
+      "name": "Historical integrity / inventory",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_duplicate_json_object_keys_are_reported_as_parse_failure",
+        "test_duplicate_nested_gzip_json_object_keys_are_reported_as_parse_failure",
+        "test_manifest_loader_rejects_duplicate_json_object_keys",
+        "test_manifest_builder_rejects_non_string_or_blank_generation_id",
+        "test_manifest_builder_rejects_non_string_project_git_sha"
+      ],
+      "dependencies": [
+        "historical_integrity",
+        "manifest"
+      ],
+      "tested_sha": "e4004ef6afa9605a01b0bc495f76aaddacb6f9b8",
+      "test_count": 37,
+      "ci_run_id": 48997457033,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [
+        "V12-F-010"
+      ],
+      "locked_at": null,
+      "reopen_reason": "Real historical AES-GCM runtime artifact is not present in the inspected GitHub evidence; accessible current artifact is Fernet. GitHub-only boundary forbids VDS filesystem inspection.",
+      "component_id": "V12-005",
+      "name": "Backup encryption compatibility",
+      "status": "BLOCKED",
+      "test_names": [],
+      "dependencies": [
+        "Fernet",
+        "AES-GCM envelope",
+        "artifact provenance"
+      ]
+    },
+    {
+      "source_sha": "2e5e2a030e3431d07930ab50deb25054b5503296",
+      "findings": [],
+      "locked_at": "2026-12-12T16:31:12Z",
+      "reopen_reason": null,
+      "component_id": "V12-006",
+      "name": "ZIP and path validation",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_zip_validator_rejects_windows_drive_paths",
+        "test_zip_validator_rejects_casefold_and_unicode_collisions",
+        "test_zip_validator_rejects_special_unix_file_types",
+        "test_zip_validator_rejects_encrypted_member_flag"
+      ],
+      "dependencies": [
+        "github_runner",
+        "archive parser",
+        "path policy"
+      ],
+      "tested_sha": "2e5e2a030e3431d07930ab50deb25054b5503296",
+      "test_count": 8,
+      "ci_run_id": 48997977987,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "23d4c6375dc4c03696c3ae448a5d9621e4ef905d",
+      "findings": [],
+      "locked_at": "2026-12-12T16:40:23Z",
+      "reopen_reason": null,
+      "component_id": "V12-007",
+      "name": "Collector deadlines",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_cancellation_does_not_schedule_retry",
+        "test_http_timeout_is_capped_by_shared_remaining_budget",
+        "test_pandascore_http_timeout_is_capped_by_collector_deadline",
+        "test_remaining_budget_is_monotonic_and_never_negative",
+        "test_retry_sleep_cannot_cross_collector_deadline",
+        "test_scheduler_health_http_timeout_is_capped_by_collector_deadline",
+        "test_sequential_requests_share_one_execution_budget",
+        "test_slow_http_error_body_is_rejected_after_deadline",
+        "test_slow_pandascore_response_body_is_rejected_after_deadline",
+        "test_slow_scheduler_health_response_body_is_rejected_after_deadline",
+        "test_slow_streaming_response_body_is_rejected_after_deadline",
+        "test_snapshot_collector_creates_and_clears_one_shared_deadline",
+        "test_zero_and_negative_budget_prevent_request"
+      ],
+      "dependencies": [
+        "collector",
+        "HTTP provider"
+      ],
+      "tested_sha": "23d4c6375dc4c03696c3ae448a5d9621e4ef905d",
+      "test_count": 13,
+      "ci_run_id": 48998951157,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "06b526fbf4adf597bb5b5201b74191119876e66f",
+      "findings": [],
+      "locked_at": "2026-12-12T16:44:34Z",
+      "reopen_reason": null,
+      "component_id": "V12-008",
+      "name": "Provider adapters / quota",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_quota_ledger_uses_canonical_sqlite_connection_policy",
+        "test_quota_ledger_lock_wait_is_bounded_by_collector_deadline",
+        "17 OpenDotaQuotaTests covering budget, retry, concurrency, persistence and cache accounting"
+      ],
+      "dependencies": [
+        "providers",
+        "quota manager"
+      ],
+      "tested_sha": "06b526fbf4adf597bb5b5201b74191119876e66f",
+      "test_count": 18,
+      "ci_run_id": 48999362407,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "3721ab7f52dff2d3ffd752800d75a511bcc64c6c",
+      "findings": [],
+      "locked_at": "2026-12-12T16:47:20Z",
+      "reopen_reason": null,
+      "component_id": "V12-009",
+      "name": "Scheduler / single poller",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "21 scheduler_chain tests",
+        "8 scheduler_watchdog tests",
+        "2 Telegram single-owner tests",
+        "dota2-five-minute-pipeline concurrency group cancel-in-progress=false"
+      ],
+      "dependencies": [
+        "scheduler",
+        "Telegram polling"
+      ],
+      "tested_sha": "3721ab7f52dff2d3ffd752800d75a511bcc64c6c",
+      "test_count": 31,
+      "ci_run_id": 48999514600,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "ebea123f3acc6a3bf9bfc86cd62382b00c1f024e",
+      "findings": [],
+      "locked_at": "2026-12-12T16:50:30Z",
+      "reopen_reason": null,
+      "component_id": "V12-010",
+      "name": "Data normalization / quality",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_parse_time_rejects_boolean_numeric_timestamps",
+        "test_malformed_win_loss_counts_do_not_abort_top_team_normalization",
+        "test_future_cache_timestamp_is_not_treated_as_fresh",
+        "test_malformed_cached_team_rows_trigger_refresh_instead_of_crashing"
+      ],
+      "dependencies": [
+        "normalization",
+        "quality engine"
+      ],
+      "tested_sha": "ebea123f3acc6a3bf9bfc86cd62382b00c1f024e",
+      "test_count": 20,
+      "ci_run_id": 48999975724,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "31daed13f710624167b1cfa6cc502090ef16ea61",
+      "findings": [
+        "V12-F-015"
+      ],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-011",
+      "name": "Prediction engine",
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_boolean_and_infinite_values_are_not_numeric_series_features",
+        "test_boolean_account_id_and_player_slot_are_rejected",
+        "test_boolean_series_type_is_not_interpreted_as_bo3"
+      ],
+      "dependencies": [
+        "features",
+        "model inference"
+      ],
+      "tested_sha": null,
+      "test_count": 3,
+      "ci_run_id": null,
+      "ci_conclusion": null
+    },
+    {
+      "source_sha": "c585af15438f8719f9865b1b8fd0418abfee7a06",
+      "findings": [],
+      "locked_at": "2026-12-12T17:05:20Z",
+      "reopen_reason": null,
+      "component_id": "V12-012",
+      "name": "Calibration / prediction audit",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_chronological_split_never_divides_equal_timestamps",
+        "test_future_results_do_not_change_earlier_features",
+        "test_simultaneous_maps_use_pre_timestamp_state",
+        "test_platt_regularization_is_selected_by_expanding_time_cv",
+        "test_history_completeness_is_an_independent_quality_gate",
+        "test_prediction_is_blocked_without_calibrated_model",
+        "34 HistoricalCalibrationTests covering temporal split, CV, holdout diagnostics, completeness and model gating"
+      ],
+      "dependencies": [
+        "dataset splits",
+        "calibration",
+        "audit"
+      ],
+      "tested_sha": "c585af15438f8719f9865b1b8fd0418abfee7a06",
+      "test_count": 34,
+      "ci_run_id": 49001202838,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "4146bb75633c07c5504f91c743540cda64c87eb0",
+      "findings": [
+        "V12-F-018",
+        "V12-F-019"
+      ],
+      "locked_at": "2026-12-12T19:22:17Z",
+      "reopen_reason": null,
+      "component_id": "V12-013",
+      "name": "Live analytics",
+      "status": "PASS_LOCKED",
+      "test_names": [
+        "test_non_finite_live_metrics_fail_closed",
+        "test_live_normalizer_rejects_boolean_and_non_finite_timestamps",
+        "test_tracked_live_games_fails_closed_on_malformed_payload",
+        "test_negative_kill_scores_do_not_create_live_signal",
+        "test_external_id_is_reduced_to_a_single_safe_filename_component",
+        "test_live_checkpoint_cannot_escape_live_output_directory"
+      ],
+      "dependencies": [
+        "live.py",
+        "live_engine.py",
+        "live_worker.py",
+        "quality.py",
+        "store.py",
+        "OpenDota live provider"
+      ],
+      "tested_sha": "4146bb75633c07c5504f91c743540cda64c87eb0",
+      "test_count": 14,
+      "ci_run_id": 49015698294,
+      "ci_conclusion": "success"
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-014",
+      "name": "API / Dashboard / Telegram",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "API",
+        "dashboard",
+        "bot"
+      ]
+    },
+    {
+      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
+      "findings": [],
+      "locked_at": null,
+      "reopen_reason": null,
+      "component_id": "V12-015",
+      "name": "Monitoring / operations",
+      "status": "OPEN",
+      "test_names": [],
+      "dependencies": [
+        "logging",
+        "health checks",
+        "diagnostics"
+      ]
+    },
+    {
+      "source_sha": "e7ab3bebc63ebc8d2f94c62e609a2c177d2d26c9",
+      "findings": [],
+      "locked_at": "2026-12-12T16:13:22Z",
+      "reopen_reason": null,
+      "component_id": "V12-016",
+      "name": "GitHub Actions branch trigger",
+      "status": "PASS_LOCKED",
+      "tested_sha": "85a6c05620109616e8b4888feab26c9712671500",
+      "test_names": [
+        "push on research/** observed; exact-head CI run #1305 succeeded"
+      ],
+      "test_count": 1,
+      "ci_run_id": 48996142484,
+      "ci_conclusion": "success",
+      "dependencies": [
+        ".github/workflows/dota2-ci.yml",
+        "push branch filters"
+      ]
+    },
+    {
+      "component_id": "V12-017",
+      "name": "Runtime encryption envelope implementation",
+      "status": "PASS_LOCKED",
+      "source_sha": "575175981b831bda4ab8f6453e8d4ff527ba2d64",
+      "tested_sha": "575175981b831bda4ab8f6453e8d4ff527ba2d64",
+      "test_names": [
+        "test_aes_gcm_v2_rejects_nonce_and_tag_tampering_and_legacy_fernet_reads",
+        "test_corrupted_or_unknown_version_header_fails_closed",
+        "test_aes_gcm_v2_rejects_truncated_header_and_wrong_key"
+      ],
+      "test_count": 4,
+      "ci_run_id": 48997752677,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T16:28:52Z",
+      "reopen_reason": null,
+      "dependencies": [
+        "AESGCM",
+        "HKDF",
+        "Fernet compatibility",
+        "RUNTIME_STATE_MAGIC"
+      ]
+    },
+    {
+      "component_id": "V12-018",
+      "name": "Series model input normalization",
+      "status": "PASS_LOCKED",
+      "source_sha": "fc986caacb6fcd74605d47eccf466bbbd1579715",
+      "tested_sha": "fc986caacb6fcd74605d47eccf466bbbd1579715",
+      "test_names": [
+        "test_boolean_and_infinite_values_are_not_numeric_series_features",
+        "test_boolean_account_id_and_player_slot_are_rejected",
+        "test_boolean_series_type_is_not_interpreted_as_bo3"
+      ],
+      "test_count": 3,
+      "ci_run_id": 49000408281,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T16:54:40Z",
+      "reopen_reason": null,
+      "dependencies": [
+        "series_model.py",
+        "OpenDota match details",
+        "historical player features"
+      ]
+    },
+    {
+      "component_id": "V12-019",
+      "name": "Historical calibration input integrity",
+      "status": "PASS_LOCKED",
+      "source_sha": "b2520d58dffaf172663dd3f53c834a1c15cdbc1c",
+      "tested_sha": "b2520d58dffaf172663dd3f53c834a1c15cdbc1c",
+      "test_names": [
+        "test_normalizers_reject_boolean_match_ids_and_timestamps",
+        "test_deduplicate_matches_skips_invalid_start_times_and_rejects_team_id_conflicts",
+        "test_deduplicate_matches_merges_missing_team_ids_from_richer_source",
+        "test_paginated_history_does_not_use_boolean_values_as_cursor_ids"
+      ],
+      "test_count": 4,
+      "ci_run_id": 49000753476,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T16:58:50Z",
+      "reopen_reason": null
+    },
+    {
+      "component_id": "V12-020",
+      "name": "Calibration metric integrity",
+      "status": "PASS_LOCKED",
+      "source_sha": "07cdea67969eee811f5f836d7b03175dc66dda31",
+      "tested_sha": "07cdea67969eee811f5f836d7b03175dc66dda31",
+      "test_names": [
+        "test_metrics_rejects_misaligned_labels_and_probabilities",
+        "test_metrics_rejects_non_finite_boolean_and_out_of_range_probabilities",
+        "test_metrics_rejects_non_binary_labels_and_invalid_bin_count"
+      ],
+      "test_count": 3,
+      "ci_run_id": 49001202838,
+      "ci_conclusion": "success",
+      "findings": [],
+      "locked_at": "2026-12-12T17:03:00Z",
+      "reopen_reason": null
+    }
+  ]
+}

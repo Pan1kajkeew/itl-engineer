@@ -66,7 +66,11 @@ def normalize_team_match(row, tracked_team):
     radiant_win = _as_bool(row.get("radiant_win"))
     opponent = _team_name(row.get("opposing_team_name"))
     tracked = _team_name(tracked_team)
-    if match_id is None or start_time is None or radiant is None or radiant_win is None:
+    if (
+        isinstance(match_id, bool) or isinstance(start_time, bool)
+        or match_id is None or start_time is None
+        or radiant is None or radiant_win is None
+    ):
         return None
     parsed_start = parse_time(start_time)
     if parsed_start is not None:
@@ -74,7 +78,7 @@ def normalize_team_match(row, tracked_team):
     else:
         try:
             start_time = int(start_time)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
     if not tracked or not opponent or tracked.casefold() == opponent.casefold():
         return None
@@ -100,11 +104,15 @@ def normalize_pro_match(row):
     radiant_win = _as_bool(row.get("radiant_win"))
     radiant = _team_name(row.get("radiant_name") or row.get("radiant_team"))
     dire = _team_name(row.get("dire_name") or row.get("dire_team"))
-    if match_id is None or start_time is None or radiant_win is None or not radiant or not dire:
+    if (
+        isinstance(match_id, bool) or isinstance(start_time, bool)
+        or match_id is None or start_time is None
+        or radiant_win is None or not radiant or not dire
+    ):
         return None
     try:
         start_time = int(start_time)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if radiant.casefold() == dire.casefold():
         return None
@@ -116,7 +124,12 @@ def normalize_pro_match(row):
         "radiant_team_id": str(row.get("radiant_team_id") or ""),
         "dire_team_id": str(row.get("dire_team_id") or ""),
         "radiant_win": radiant_win,
-        "series_id": str(row.get("series_id")) if row.get("series_id") not in (None, 0, "0") else None,
+        "series_id": (
+            str(row.get("series_id"))
+            if row.get("series_id") not in (None, 0, "0")
+            and not isinstance(row.get("series_id"), bool)
+            else None
+        ),
         "series_type": row.get("series_type"),
         "leagueid": row.get("leagueid"),
         "league_name": row.get("league_name"),
@@ -129,12 +142,20 @@ def deduplicate_matches(rows):
     selected = {}
     conflicts = set()
     for row in rows:
-        if not isinstance(row, dict) or not row.get("match_id"):
+        if (
+            not isinstance(row, dict) or not row.get("match_id")
+            or isinstance(row.get("match_id"), bool)
+            or isinstance(row.get("start_time"), bool)
+        ):
             continue
         key = str(row["match_id"])
+        try:
+            start_time = int(row.get("start_time"))
+        except (TypeError, ValueError, OverflowError):
+            continue
         normalized = {
             "match_id": key,
-            "start_time": int(row["start_time"]),
+            "start_time": start_time,
             "radiant_name": _team_name(row.get("radiant_name")),
             "dire_name": _team_name(row.get("dire_name")),
             "radiant_team_id": str(row.get("radiant_team_id") or ""),
@@ -160,11 +181,23 @@ def deduplicate_matches(rows):
         identity_fields = (
             "start_time", "radiant_name", "dire_name", "radiant_win"
         )
-        if any(current.get(field) != normalized.get(field) for field in identity_fields):
+        team_id_conflict = any(
+            current.get(field) and normalized.get(field)
+            and current.get(field) != normalized.get(field)
+            for field in ("radiant_team_id", "dire_team_id")
+        )
+        if (
+            any(current.get(field) != normalized.get(field) for field in identity_fields)
+            or team_id_conflict
+        ):
             conflicts.add(key)
         else:
-            # Merge optional metadata when one source has richer fields.
-            for field in ("series_id", "series_type", "leagueid", "league_name"):
+            # Merge optional identity and competition metadata when one source
+            # has richer fields, but never overwrite two conflicting IDs.
+            for field in (
+                "radiant_team_id", "dire_team_id",
+                "series_id", "series_type", "leagueid", "league_name",
+            ):
                 if current.get(field) in (None, "") and normalized.get(field) not in (None, ""):
                     current[field] = normalized[field]
     for key in conflicts:
@@ -291,16 +324,22 @@ def collect_paginated_pro_history(
         for raw in source_rows:
             if not isinstance(raw, dict):
                 continue
-            try:
-                stamp = int(raw.get("start_time"))
-            except (TypeError, ValueError):
+            raw_start_time = raw.get("start_time")
+            if isinstance(raw_start_time, bool):
                 stamp = None
+            else:
+                try:
+                    stamp = int(raw_start_time)
+                except (TypeError, ValueError, OverflowError):
+                    stamp = None
             if stamp is not None:
                 page_timestamps.append(stamp)
-            try:
-                numeric_ids.append(int(raw.get("match_id")))
-            except (TypeError, ValueError):
-                pass
+            raw_match_id = raw.get("match_id")
+            if not isinstance(raw_match_id, bool):
+                try:
+                    numeric_ids.append(int(raw_match_id))
+                except (TypeError, ValueError, OverflowError):
+                    pass
 
             normalized = normalize_pro_match(raw)
             if normalized and start_timestamp <= normalized["start_time"] <= end_timestamp:
@@ -693,16 +732,61 @@ def fit_logistic(features, labels, l2=0.1, max_iterations=80):
     return weights
 
 
+def _validated_metric_inputs(labels, probabilities):
+    try:
+        labels = list(labels)
+        probabilities = list(probabilities)
+    except TypeError as exc:
+        raise ValueError("Labels and probabilities must be iterable") from exc
+    if len(labels) != len(probabilities):
+        raise ValueError("Labels and probabilities must be aligned")
+
+    clean_labels = []
+    for label in labels:
+        if isinstance(label, bool):
+            clean_labels.append(int(label))
+            continue
+        try:
+            numeric_label = float(label)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Labels must be binary 0/1 values") from exc
+        if not math.isfinite(numeric_label) or numeric_label not in (0.0, 1.0):
+            raise ValueError("Labels must be binary 0/1 values")
+        clean_labels.append(int(numeric_label))
+
+    clean_probabilities = []
+    for probability in probabilities:
+        if isinstance(probability, bool):
+            raise ValueError("Probabilities must be finite numbers in [0, 1]")
+        try:
+            numeric_probability = float(probability)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Probabilities must be finite numbers in [0, 1]") from exc
+        if (
+            not math.isfinite(numeric_probability)
+            or not 0.0 <= numeric_probability <= 1.0
+        ):
+            raise ValueError("Probabilities must be finite numbers in [0, 1]")
+        clean_probabilities.append(numeric_probability)
+    return clean_labels, clean_probabilities
+
+
 def _log_loss(labels, probabilities):
+    labels, probabilities = _validated_metric_inputs(labels, probabilities)
+    if not labels:
+        return 0.0
     eps = 1e-12
     return -sum(
         y * math.log(max(eps, min(1.0 - eps, p))) +
         (1 - y) * math.log(max(eps, min(1.0 - eps, 1.0 - p)))
         for y, p in zip(labels, probabilities)
-    ) / max(1, len(labels))
+    ) / len(labels)
 
 
 def _metrics(labels, probabilities, bins=10):
+    if isinstance(bins, bool) or not isinstance(bins, int) or bins <= 0:
+        raise ValueError("bins must be a positive integer")
+    labels, probabilities = _validated_metric_inputs(labels, probabilities)
     if not labels:
         return {"count": 0}
     count = len(labels)
@@ -1291,34 +1375,86 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
 
 
 def predict_map_probability(model_report, team_radiant, team_dire):
-    """Return a calibrated Radiant win estimate only after all quality gates pass."""
+    """Return a calibrated Radiant win estimate only for finite model/state inputs."""
     if (
         not isinstance(model_report, dict)
         or model_report.get("model_status") != "CALIBRATED"
         or model_report.get("numeric_probabilities_allowed") is not True
     ):
         return {"status": "WAIT_MODEL_NOT_CALIBRATED", "probability": None}
-    model = model_report.get("model") or {}
-    weights = model.get("base_weights") or []
-    platt = model.get("platt_weights") or []
-    states = model_report.get("latest_team_state") or {}
+
+    def finite_number(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    model = model_report.get("model")
+    states = model_report.get("latest_team_state")
+    if not isinstance(model, dict) or not isinstance(states, dict):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    weights_raw = model.get("base_weights")
+    platt_raw = model.get("platt_weights")
+    if not isinstance(weights_raw, (list, tuple)) or not isinstance(platt_raw, (list, tuple)):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    if len(weights_raw) != 4 or len(platt_raw) != 2:
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    weights = [finite_number(value) for value in weights_raw]
+    platt = [finite_number(value) for value in platt_raw]
+    if any(value is None for value in weights + platt):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+
     r_name, d_name = _team_name(team_radiant), _team_name(team_dire)
+    if not r_name or not d_name or r_name.casefold() == d_name.casefold():
+        return {"status": "WAIT_INVALID_TEAM_IDENTITY", "probability": None}
     r_state, d_state = states.get(r_name), states.get(d_name)
-    if not r_state or not d_state or min(r_state.get("maps_seen", 0), d_state.get("maps_seen", 0)) < 3:
+    if not isinstance(r_state, dict) or not isinstance(d_state, dict):
         return {"status": "WAIT_INSUFFICIENT_TEAM_HISTORY", "probability": None}
-    r_form = r_state.get("recent_form")
-    d_form = d_state.get("recent_form")
-    if r_form is None or d_form is None:
+
+    r_maps_seen = finite_number(r_state.get("maps_seen"))
+    d_maps_seen = finite_number(d_state.get("maps_seen"))
+    r_rating = finite_number(r_state.get("rating"))
+    d_rating = finite_number(d_state.get("rating"))
+    r_form = finite_number(r_state.get("recent_form"))
+    d_form = finite_number(d_state.get("recent_form"))
+    r_recent = finite_number(r_state.get("maps_last_90d", 0))
+    d_recent = finite_number(d_state.get("maps_last_90d", 0))
+    if any(value is None for value in (
+        r_maps_seen, d_maps_seen, r_rating, d_rating, r_form, d_form,
+        r_recent, d_recent,
+    )):
+        return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
+    if min(r_maps_seen, d_maps_seen) < 3:
         return {"status": "WAIT_INSUFFICIENT_TEAM_HISTORY", "probability": None}
+    if (
+        not r_maps_seen.is_integer()
+        or not d_maps_seen.is_integer()
+        or not r_recent.is_integer()
+        or not d_recent.is_integer()
+        or min(r_recent, d_recent) < 0
+        or not 0.0 <= r_form <= 1.0
+        or not 0.0 <= d_form <= 1.0
+    ):
+        return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
+
     features = [
         1.0,
-        (r_state["rating"] - d_state["rating"]) / 400.0,
+        (r_rating - d_rating) / 400.0,
         r_form - d_form,
-        (math.log1p(r_state.get("maps_last_90d", 0)) -
-         math.log1p(d_state.get("maps_last_90d", 0))) / 3.0,
+        (math.log1p(r_recent) - math.log1p(d_recent)) / 3.0,
     ]
+    if any(not math.isfinite(value) for value in features):
+        return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
     raw_logit = _dot(weights, features)
-    probability = _sigmoid(_dot(platt, [1.0, raw_logit]))
+    calibrated_logit = _dot(platt, [1.0, raw_logit])
+    if not math.isfinite(raw_logit) or not math.isfinite(calibrated_logit):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    probability = _sigmoid(calibrated_logit)
+    if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
     return {
         "status": "CALIBRATED",
         "market": "map_winner",

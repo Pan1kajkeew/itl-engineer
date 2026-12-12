@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from .identity import canonical_team
 from .quality import age_seconds, freshness_status
 
@@ -12,6 +14,22 @@ def _first(record: dict, *keys):
     return None
 
 
+def _finite_int_or_none(value):
+    """Parse a finite numeric value without accepting bool, NaN or infinity."""
+    if isinstance(value, bool):
+        return None
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(numeric):
+        return None
+    try:
+        return int(numeric)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def normalize_live_game(
     game: dict,
     captured_at: str,
@@ -19,7 +37,7 @@ def normalize_live_game(
     team_id_to_name: dict | None = None,
 ) -> dict:
     updated = _first(game, "last_update_time", "updated_at", "source_updated_at")
-    team_id_to_name = team_id_to_name or {}
+    team_id_to_name = team_id_to_name if isinstance(team_id_to_name, dict) else {}
     age = age_seconds(updated, captured_at)
     delay = _first(game, "delay_seconds", "stream_delay_s")
     radiant_raw = _first(game, "radiant_name", "radiant_team_name")
@@ -30,11 +48,9 @@ def normalize_live_game(
         dire_raw = team_id_to_name.get(str(game.get("dire_team_id")))
     radiant = canonical_team(radiant_raw) or radiant_raw
     dire = canonical_team(dire_raw) or dire_raw
-    clock = _first(game, "game_time_seconds", "game_time", "duration")
-    try:
-        clock = int(clock) if clock is not None else None
-    except (ValueError, TypeError):
-        clock = None
+    clock = _finite_int_or_none(
+        _first(game, "game_time_seconds", "game_time", "duration")
+    )
 
     freshness = freshness_status(updated, captured_at, stale_after)
     if isinstance(delay, (int, float)) and delay > stale_after:
@@ -45,11 +61,9 @@ def normalize_live_game(
     tracked = [canonical_team(x) for x in (radiant_raw, dire_raw)]
     tracked = [x for x in tracked if x]
     match_id = _first(game, "match_id", "id")
-    source_start_time = _first(game, "start_time", "activate_time")
-    try:
-        source_start_time = int(source_start_time) if source_start_time is not None else None
-    except (TypeError, ValueError):
-        source_start_time = None
+    source_start_time = _finite_int_or_none(
+        _first(game, "start_time", "activate_time")
+    )
 
     return {
         "match_id": str(match_id) if match_id is not None else None,
@@ -83,8 +97,14 @@ def tracked_live_games(
     stale_after: int = 60,
     team_id_to_name: dict | None = None,
 ) -> list[dict]:
+    if not isinstance(payload, dict):
+        return []
+    matches = payload.get("matches")
+    if not isinstance(matches, list):
+        return []
+
     result = []
-    for game in payload.get("matches", []):
+    for game in matches:
         if not isinstance(game, dict):
             continue
         item = normalize_live_game(game, captured_at, stale_after, team_id_to_name)

@@ -385,5 +385,23 @@ class CheckpointManifestTests(unittest.TestCase):
             )
 
 
+
+    def test_builder_rejects_non_string_or_blank_generation_id(self):
+        for generation_id in (123, True, "", "   "):
+            with self.subTest(generation_id=generation_id):
+                with self.assertRaisesRegex(ValueError, "generation_id"):
+                    build_checkpoint_manifest(
+                        self.members, generation_id=generation_id,
+                        required_members=self.required, optional_members=self.optional,
+                    )
+
+    def test_builder_rejects_non_string_project_git_sha(self):
+        with self.assertRaisesRegex(ValueError, "project_git_sha"):
+            build_checkpoint_manifest(
+                self.members, generation_id="valid-generation",
+                project_git_sha=123,
+                required_members=self.required, optional_members=self.optional,
+            )
+
 if __name__ == "__main__":
     unittest.main()

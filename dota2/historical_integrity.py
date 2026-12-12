@@ -161,6 +161,19 @@ def _duplicate_count(records: list, key: str) -> dict:
     }
 
 
+def _json_loads_strict(raw: str) -> Any:
+    """Parse JSON while rejecting duplicate keys at every object depth."""
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate JSON object key: {key!r}")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_pairs)
+
+
 def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
     result = {
         "readability_status": "readable",
@@ -192,7 +205,7 @@ def _inspect_json_bytes(raw: bytes, path: Path, compressed: bool) -> dict:
 
     result["decompressed_sha256"] = hashlib.sha256(decompressed).hexdigest()
     try:
-        payload = json.loads(decompressed.decode("utf-8"))
+        payload = _json_loads_strict(decompressed.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         result["parsing_status"] = "failed"
         result["error_type"] = type(exc).__name__
@@ -435,6 +448,12 @@ def _classify_file(path: Path, raw: bytes) -> str:
 
 
 def build_manifest(root: str | Path, *, created_at_utc: str | None = None, project_git_sha: str | None = None, generation_id: str | None = None) -> dict:
+    if generation_id is not None and (
+        not isinstance(generation_id, str) or not generation_id.strip()
+    ):
+        raise ValueError("Manifest generation_id must be a non-empty string")
+    if project_git_sha is not None and not isinstance(project_git_sha, str):
+        raise ValueError("Manifest project_git_sha must be a string")
     source_root = Path(root).resolve()
     if not source_root.is_dir():
         raise ValueError("Manifest root must be an existing directory")
@@ -564,7 +583,7 @@ def build_manifest(root: str | Path, *, created_at_utc: str | None = None, proje
 
 
 def _load_manifest(path: str | Path) -> dict:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    payload = _json_loads_strict(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or payload.get("manifest_format_version") not in {1, MANIFEST_FORMAT_VERSION}:
         raise ValueError("Unsupported or invalid manifest")
     if not isinstance(payload.get("files"), list):

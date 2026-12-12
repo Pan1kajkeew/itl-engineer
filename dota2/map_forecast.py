@@ -1,6 +1,18 @@
 from __future__ import annotations
 
+import math
+
 from .historical_calibration import predict_map_probability
+
+
+def _finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def build_confirmed_live_map_baselines(
@@ -14,6 +26,9 @@ def build_confirmed_live_map_baselines(
     draft and current match events are deliberately not model inputs. The result
     is context only and never authorizes a BET decision.
     """
+    age_limit = _finite_number(stale_after)
+    age_policy_valid = age_limit is not None and age_limit >= 0
+    max_age = int(age_limit) if age_policy_valid else 0
     rows = []
     for game in live_games if isinstance(live_games, list) else []:
         if not isinstance(game, dict):
@@ -53,13 +68,21 @@ def build_confirmed_live_map_baselines(
             rows.append(record)
             continue
 
+        if not age_policy_valid:
+            record.update({
+                "status": "WAIT_INVALID_STALE_AGE_POLICY",
+                "reason": ["The configured live source-age limit is invalid."],
+            })
+            rows.append(record)
+            continue
+
+        age_value = _finite_number(age)
         if (
             game.get("signal_eligible") is not True
             or game.get("freshness") != "FRESH"
-            or isinstance(age, bool)
-            or not isinstance(age, (int, float))
-            or age < 0
-            or age > max(0, int(stale_after))
+            or age_value is None
+            or age_value < 0
+            or age_value > max_age
         ):
             record.update({
                 "status": "WAIT_LIVE_IDENTITY_NOT_FRESH",
@@ -98,10 +121,19 @@ def build_confirmed_live_map_baselines(
 
         radiant_probability = prediction.get("radiant_win_probability")
         dire_probability = prediction.get("dire_win_probability")
-        if not isinstance(radiant_probability, (int, float)) or not isinstance(dire_probability, (int, float)):
+        radiant_value = _finite_number(radiant_probability)
+        dire_value = _finite_number(dire_probability)
+        valid_probability_pair = (
+            radiant_value is not None
+            and dire_value is not None
+            and 0.0 <= radiant_value <= 1.0
+            and 0.0 <= dire_value <= 1.0
+            and abs((radiant_value + dire_value) - 1.0) <= 1e-5
+        )
+        if not valid_probability_pair:
             record.update({
                 "status": "WAIT_INVALID_MODEL_OUTPUT",
-                "reason": ["The calibrated predictor returned no numeric probability pair."],
+                "reason": ["The calibrated predictor returned a non-finite, out-of-range or inconsistent probability pair."],
             })
             rows.append(record)
             continue

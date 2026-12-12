@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +22,14 @@ from .runtime_health import record_worker_publish, record_worker_snapshot
 from .bridge_publish import publish_snapshot
 
 DEFAULT_INTERVAL = 30
+
+
+def _safe_filename_token(value):
+    """Return a deterministic filename component for untrusted external IDs."""
+    raw = "" if value is None else str(value)
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", raw).strip("_-")[:48] or "unknown"
+    digest = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()[:12]
+    return f"{slug}-{digest}"
 
 
 def _delivery_chats(fallback=None):
@@ -69,7 +79,8 @@ def _write_checkpoint(game, checkpoint, lag, source_meta):
     }
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "live"
     output.mkdir(parents=True, exist_ok=True)
-    name = f"live_{game.get('match_id')}_m{checkpoint}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+    match_token = _safe_filename_token(game.get("match_id"))
+    name = f"live_{match_token}_m{checkpoint}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return path, payload
@@ -125,7 +136,8 @@ def _send_prematch_checkpoint(fixture, checkpoint, send_document, chat_ids, stor
 
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch"
     output.mkdir(parents=True, exist_ok=True)
-    name = f"prematch_{fixture['id']}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    fixture_token = _safe_filename_token(fixture.get("id"))
+    name = f"prematch_{fixture_token}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     teams_text = " — ".join(fixture.get("teams") or [])
@@ -190,7 +202,9 @@ def _send_prematch_map_checkpoint(fixture, game, checkpoint, send_document, chat
 
     output = Path(os.getenv("OUTPUT_DIR", "dota2/output")) / "prematch_maps"
     output.mkdir(parents=True, exist_ok=True)
-    name = f"premap_{fixture['id']}_{game_id}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
+    fixture_token = _safe_filename_token(fixture.get("id"))
+    game_token = _safe_filename_token(game_id)
+    name = f"premap_{fixture_token}_{game_token}_tminus{checkpoint}_{now.strftime('%Y%m%d_%H%M%S')}.json"
     path = output / name
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     caption = (

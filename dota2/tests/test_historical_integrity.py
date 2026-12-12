@@ -369,5 +369,46 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
             integrity._outside_root(self.root, self.root / "manifest.json")
 
 
+
+    def test_duplicate_json_object_keys_are_reported_as_parse_failure(self):
+        path = self.root / "duplicate.json"
+        path.write_text('{"records":[],"records":[{"id":"hidden"}]}', encoding="utf-8")
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["parsing_status"], "failed")
+        self.assertEqual(entry["error_type"], "ValueError")
+
+    def test_duplicate_nested_gzip_json_object_keys_are_reported_as_parse_failure(self):
+        import io
+        path = self.root / "duplicate.json.gz"
+        payload = b'{"matches":[{"match_id":"first","match_id":"second"}]}'
+        buffer = io.BytesIO()
+        with gzip.GzipFile(fileobj=buffer, mode="wb") as stream:
+            stream.write(payload)
+        path.write_bytes(buffer.getvalue())
+        entry = integrity.build_manifest(self.root)["files"][0]
+        self.assertEqual(entry["gzip_integrity"], "passed")
+        self.assertEqual(entry["parsing_status"], "failed")
+        self.assertEqual(entry["error_type"], "ValueError")
+
+
+    def test_manifest_loader_rejects_duplicate_json_object_keys(self):
+        path = Path(self.temp.name) / "manifest.json"
+        path.write_text(
+            '{"manifest_format_version":2,"manifest_format_version":2,"files":[]}',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON object key"):
+            integrity._load_manifest(path)
+
+    def test_manifest_builder_rejects_non_string_or_blank_generation_id(self):
+        for generation_id in (123, True, "", "   "):
+            with self.subTest(generation_id=generation_id):
+                with self.assertRaisesRegex(ValueError, "generation_id"):
+                    integrity.build_manifest(self.root, generation_id=generation_id)
+
+    def test_manifest_builder_rejects_non_string_project_git_sha(self):
+        with self.assertRaisesRegex(ValueError, "project_git_sha"):
+            integrity.build_manifest(self.root, project_git_sha=123)
+
 if __name__ == "__main__":
     unittest.main()

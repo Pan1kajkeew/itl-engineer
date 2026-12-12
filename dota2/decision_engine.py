@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
 from .identity import canonical_team
@@ -12,6 +13,23 @@ MIN_FORM_EDGE = 0.25
 MIN_H2H_MAPS = 2
 
 
+def _finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _nonnegative_count(value):
+    number = _finite_number(value)
+    if number is None or number < 0 or not number.is_integer():
+        return None
+    return int(number)
+
+
 def _name(value):
     return canonical_team(value) or " ".join(
         str(value or "").casefold().replace("_", " ").split()
@@ -19,6 +37,8 @@ def _name(value):
 
 
 def _result_for_team(match, team_name):
+    if not isinstance(match, dict):
+        return None
     radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
     dire = _name(match.get("dire_name") or match.get("dire_team"))
     won = match.get("radiant_win")
@@ -35,14 +55,22 @@ def _result_for_team(match, team_name):
 def _head_to_head(matches, team_a, team_b):
     pair = {_name(team_a), _name(team_b)}
     rows = []
-    for match in matches:
+    for match in matches if isinstance(matches, list) else []:
+        if not isinstance(match, dict):
+            continue
         radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
         dire = _name(match.get("dire_name") or match.get("dire_team"))
-        if {radiant, dire} != pair or not isinstance(match.get("radiant_win"), bool):
+        start_time = _finite_number(match.get("start_time"))
+        if (
+            {radiant, dire} != pair
+            or not isinstance(match.get("radiant_win"), bool)
+            or start_time is None
+            or start_time <= 0
+        ):
             continue
         outcome = _result_for_team(match, team_a)
         if outcome is not None:
-            rows.append((match.get("start_time") or 0, outcome, match.get("match_id")))
+            rows.append((start_time, outcome, match.get("match_id")))
     rows.sort(key=lambda row: row[0], reverse=True)
     return rows[:10]
 
@@ -91,6 +119,10 @@ def assess_series_fixture(
 
     team_a, team_b = (_name(teams[0]), _name(teams[1]))
     base["teams"] = [team_a, team_b]
+    if not team_a or not team_b or team_a.casefold() == team_b.casefold():
+        base["decision"] = "PASS"
+        base["blockers"].append("Команды серии не являются двумя различными подтверждёнными идентификаторами.")
+        return base
     status = str(fixture.get("status") or "").lower()
     if status != "not_started":
         base["blockers"].append(
@@ -130,23 +162,34 @@ def assess_series_fixture(
         base["blockers"].append("Пользовательское расписание ещё не подтверждено источником.")
         return base
 
-    form_a = form.get(team_a) or {}
-    form_b = form.get(team_b) or {}
-    elo_a = elo.get(team_a) or {}
-    elo_b = elo.get(team_b) or {}
-    games_a = int(form_a.get("games") or 0)
-    games_b = int(form_b.get("games") or 0)
-    elo_games_a = int(elo_a.get("matches_in_sample") or 0)
-    elo_games_b = int(elo_b.get("matches_in_sample") or 0)
+    form = form if isinstance(form, dict) else {}
+    elo = elo if isinstance(elo, dict) else {}
+    form_a = form.get(team_a) if isinstance(form.get(team_a), dict) else {}
+    form_b = form.get(team_b) if isinstance(form.get(team_b), dict) else {}
+    elo_a = elo.get(team_a) if isinstance(elo.get(team_a), dict) else {}
+    elo_b = elo.get(team_b) if isinstance(elo.get(team_b), dict) else {}
+    raw_counts = (
+        form_a.get("games", 0), form_b.get("games", 0),
+        elo_a.get("matches_in_sample", 0), elo_b.get("matches_in_sample", 0),
+    )
+    parsed_counts = [_nonnegative_count(value) for value in raw_counts]
+    invalid_counts = any(value is None for value in parsed_counts)
+    games_a, games_b, elo_games_a, elo_games_b = [
+        value if value is not None else 0 for value in parsed_counts
+    ]
+    if invalid_counts:
+        base["evidence"].append("Некорректные счётчики выборки отброшены; признаки требуют повторной проверки.")
 
     base["sample"] = {
         team_a: {"form_maps": games_a, "elo_maps": elo_games_a},
         team_b: {"form_maps": games_b, "elo_maps": elo_games_b},
     }
-    rating_a = elo_a.get("rating")
-    rating_b = elo_b.get("rating")
-    rate_a = form_a.get("win_rate")
-    rate_b = form_b.get("win_rate")
+    rating_a = _finite_number(elo_a.get("rating"))
+    rating_b = _finite_number(elo_b.get("rating"))
+    rate_a = _finite_number(form_a.get("win_rate"))
+    rate_b = _finite_number(form_b.get("win_rate"))
+    rate_a = rate_a if rate_a is not None and 0.0 <= rate_a <= 1.0 else None
+    rate_b = rate_b if rate_b is not None and 0.0 <= rate_b <= 1.0 else None
     signals = []
 
     # Evaluate each feature independently. A thin sample must downgrade a
@@ -157,8 +200,10 @@ def assess_series_fixture(
         and isinstance(rating_b, (int, float))
         and min(elo_games_a, elo_games_b) >= 2
     ):
-        elo_delta = float(rating_a) - float(rating_b)
-        if abs(elo_delta) >= MIN_ELO_EDGE:
+        elo_delta = rating_a - rating_b
+        if not math.isfinite(elo_delta):
+            base["evidence"].append("Elo не сравнивается: разница рейтингов не является конечным числом.")
+        elif abs(elo_delta) >= MIN_ELO_EDGE:
             signals.append({
                 "feature": "descriptive_elo",
                 "team": team_a if elo_delta > 0 else team_b,
@@ -184,8 +229,10 @@ def assess_series_fixture(
     ):
         form_delta = float(rate_a) - float(rate_b)
         if abs(form_delta) >= MIN_FORM_EDGE:
-            wins_a = int(form_a.get("wins") or 0)
-            wins_b = int(form_b.get("wins") or 0)
+            wins_a = _nonnegative_count(form_a.get("wins"))
+            wins_b = _nonnegative_count(form_b.get("wins"))
+            wins_a = wins_a if wins_a is not None and wins_a <= games_a else 0
+            wins_b = wins_b if wins_b is not None and wins_b <= games_b else 0
             signals.append({
                 "feature": "recent_map_form",
                 "team": team_a if form_delta > 0 else team_b,

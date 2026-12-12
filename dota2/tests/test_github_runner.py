@@ -13,7 +13,8 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
-from cryptography.fernet import Fernet
+from cryptography.exceptions import InvalidTag
+from cryptography.fernet import Fernet, InvalidToken
 
 import dota2.github_runner as github_runner
 from dota2.historical_calibration import HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME
@@ -882,6 +883,62 @@ class RuntimeStateSaveTests(unittest.TestCase):
                     )
 
 
+
+    def test_zip_validator_rejects_windows_drive_paths(self):
+        for member in ("C:/outside.txt", "C:relative.txt"):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(member, b"payload")
+            with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+                with self.subTest(member=member):
+                    with self.assertRaisesRegex(RuntimeError, "unsafe ZIP member path"):
+                        github_runner._validated_zip_infos(
+                            archive, "drive path fixture", allow_directories=False
+                        )
+
+    def test_zip_validator_rejects_casefold_and_unicode_collisions(self):
+        pairs = (
+            ("A.json", "a.JSON"),
+            ("caf\u00e9.json", "cafe\u0301.json"),
+        )
+        for first, second in pairs:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(first, b"one")
+                archive.writestr(second, b"two")
+            with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+                with self.subTest(first=first, second=second):
+                    with self.assertRaisesRegex(RuntimeError, "duplicate or colliding"):
+                        github_runner._validated_zip_infos(
+                            archive, "collision fixture", allow_directories=False
+                        )
+
+    def test_zip_validator_rejects_special_unix_file_types(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            fifo = zipfile.ZipInfo("runtime/fifo")
+            fifo.create_system = 3
+            fifo.external_attr = (stat.S_IFIFO | 0o600) << 16
+            archive.writestr(fifo, b"")
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            with self.assertRaisesRegex(RuntimeError, "non-regular ZIP member"):
+                github_runner._validated_zip_infos(
+                    archive, "FIFO fixture", allow_directories=False
+                )
+
+    def test_zip_validator_rejects_encrypted_member_flag(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("runtime/state.enc", b"ciphertext")
+        with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+            info = archive.infolist()[0]
+            info.flag_bits |= 0x1
+            with patch.object(archive, "infolist", return_value=[info]):
+                with self.assertRaisesRegex(RuntimeError, "encrypted ZIP members"):
+                    github_runner._validated_zip_infos(
+                        archive, "encrypted fixture", allow_directories=False
+                    )
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -962,10 +1019,14 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
         payload = b"runtime-state-authenticated-payload"
         with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
             encrypted = github_runner._encrypt_runtime_state(payload)
-            for offset in (len(github_runner.RUNTIME_STATE_MAGIC), len(encrypted) - 1):
+            for offset in (
+                len(github_runner.RUNTIME_STATE_MAGIC),
+                len(github_runner.RUNTIME_STATE_MAGIC) + 12,
+                len(encrypted) - 1,
+            ):
                 tampered = bytearray(encrypted)
                 tampered[offset] ^= 0x01
-                with self.assertRaises(Exception):
+                with self.assertRaises(InvalidTag):
                     github_runner._decrypt_runtime_state(bytes(tampered))
             legacy = Fernet(key).encrypt(payload)
             self.assertEqual(github_runner._decrypt_runtime_state(legacy), payload)
@@ -978,7 +1039,7 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
             corrupted_header[0] ^= 0x01
             unknown_version = b"DOTA2TY-RUNTIME-STATE-V3\\x00" + encrypted[len(github_runner.RUNTIME_STATE_MAGIC):]
             for candidate in (bytes(corrupted_header), unknown_version):
-                with self.assertRaises(Exception):
+                with self.assertRaises(InvalidToken):
                     github_runner._decrypt_runtime_state(candidate)
 
     def test_aes_gcm_v2_rejects_truncated_header_and_wrong_key(self):
@@ -991,7 +1052,7 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
             encrypted = github_runner._encrypt_runtime_state(b"payload")
         other_key = Fernet.generate_key()
         with patch.object(github_runner, "STATE_KEY", other_key.decode("ascii")):
-            with self.assertRaises(Exception):
+            with self.assertRaises(InvalidTag):
                 github_runner._decrypt_runtime_state(encrypted)
 
 

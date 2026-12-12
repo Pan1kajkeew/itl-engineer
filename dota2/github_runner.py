@@ -208,6 +208,10 @@ def _validated_zip_infos(
         if (
             not isinstance(name, str) or not name or "\x00" in name
             or name.startswith("/") or "\\" in name
+            or (
+                len(name) >= 2 and name[0].isascii()
+                and name[0].isalpha() and name[1] == ":"
+            )
         ):
             raise RuntimeError(f"{context}: unsafe ZIP member path")
         raw = name[:-1] if info.is_dir() and name.endswith("/") else name
@@ -833,6 +837,14 @@ def restore_local_runtime_state_artifact() -> bool:
 def _sqlite_checkpoint_backup(source: Path, destination: Path) -> dict:
     """Checkpoint and create a transactionally consistent standalone SQLite backup."""
     import sqlite3
+
+    # sqlite3.connect() silently creates a new empty database for a missing
+    # path, and also accepts a zero-byte file as an empty database. Never let a
+    # missing/truncated canonical source become a seemingly valid empty backup.
+    if not source.is_file():
+        raise RuntimeError(f"SQLite checkpoint source database is missing: {source}")
+    if source.stat().st_size == 0:
+        raise RuntimeError(f"SQLite checkpoint source database is empty: {source}")
 
     source_db = sqlite3.connect(source, timeout=30)
     destination_db = None

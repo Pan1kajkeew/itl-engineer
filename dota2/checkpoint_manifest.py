@@ -169,8 +169,10 @@ def build_checkpoint_manifest(
     optional = set(optional_members or ())
     if required & optional:
         raise ValueError("Required and optional checkpoint members overlap")
-    if not generation_id:
-        raise ValueError("Checkpoint generation_id is required")
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise ValueError("Checkpoint generation_id must be a non-empty string")
+    if project_git_sha is not None and not isinstance(project_git_sha, str):
+        raise ValueError("Checkpoint project_git_sha must be a string")
     if MANIFEST_MEMBER in members:
         raise ValueError("Manifest cannot include itself")
     for name in members:

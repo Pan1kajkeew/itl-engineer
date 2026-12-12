@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections import Counter, defaultdict
 
 from .decision_engine import assess_series_fixture
@@ -13,6 +14,8 @@ def _name(value):
 
 
 def _team_result(match, team_name):
+    if not isinstance(match, dict):
+        return None
     radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
     dire = _name(match.get("dire_name") or match.get("dire_team"))
     won = match.get("radiant_win")
@@ -26,13 +29,47 @@ def _team_result(match, team_name):
     return None
 
 
+def _valid_history_matches(matches):
+    """Keep only structurally valid, timestamped historical match records."""
+    rows = []
+    for row in matches if isinstance(matches, (list, tuple)) else []:
+        if not isinstance(row, dict):
+            continue
+        raw_time = row.get("start_time")
+        if isinstance(raw_time, bool):
+            continue
+        try:
+            timestamp = float(raw_time)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(timestamp) or timestamp <= 0 or not timestamp.is_integer():
+            continue
+        radiant = _name(row.get("radiant_name") or row.get("radiant_team"))
+        dire = _name(row.get("dire_name") or row.get("dire_team"))
+        if not radiant or not dire or radiant == dire:
+            continue
+        if not isinstance(row.get("radiant_win"), bool):
+            continue
+        rows.append({**row, "start_time": int(timestamp)})
+    return rows
+
+
 def build_form(matches, window=20, teams=None):
     ordered = sorted(
-        [x for x in matches if x.get("start_time") is not None],
-        key=lambda x: x.get("start_time") or 0,
+        _valid_history_matches(matches),
+        key=lambda x: x["start_time"],
         reverse=True,
     )
-    requested = list(dict.fromkeys([*tracked_team_names(), *(_name(x) for x in (teams or []))]))
+    try:
+        limit = int(window)
+        if isinstance(window, bool) or limit <= 0:
+            limit = 20
+    except (TypeError, ValueError, OverflowError):
+        limit = 20
+    requested_teams = teams if isinstance(teams, (list, tuple, set)) else []
+    requested = list(dict.fromkeys([
+        *tracked_team_names(), *(_name(x) for x in requested_teams if _name(x))
+    ]))
     result = {}
     for team in requested:
         games = []
@@ -49,7 +86,7 @@ def build_form(matches, window=20, teams=None):
                 "win": outcome,
                 "league_name": match.get("league_name"),
             })
-            if len(games) >= window:
+            if len(games) >= limit:
                 break
         wins = sum(1 for x in games if x["win"])
         result[team] = {
@@ -57,7 +94,7 @@ def build_form(matches, window=20, teams=None):
             "wins": wins,
             "losses": len(games) - wins,
             "win_rate": round(wins / len(games), 4) if games else None,
-            "window_limit": window,
+            "window_limit": limit,
             "sample_status": "INSUFFICIENT_SAMPLE" if len(games) < 10 else "DESCRIPTIVE_ONLY",
             "recent_matches": games,
         }
@@ -65,11 +102,20 @@ def build_form(matches, window=20, teams=None):
 
 
 def build_elo(matches, k=32.0):
+    if isinstance(k, bool) or not isinstance(k, (int, float)):
+        return {}
+    try:
+        k_value = float(k)
+    except (TypeError, ValueError, OverflowError):
+        return {}
+    if not math.isfinite(k_value) or not 0.0 < k_value <= 100.0:
+        return {}
+
     ratings = defaultdict(lambda: 1500.0)
     counts = Counter()
     ordered = sorted(
-        [x for x in matches if x.get("start_time") is not None],
-        key=lambda x: x.get("start_time") or 0,
+        _valid_history_matches(matches),
+        key=lambda x: x["start_time"],
     )
     for match in ordered:
         radiant = _name(match.get("radiant_name") or match.get("radiant_team"))
@@ -78,10 +124,22 @@ def build_elo(matches, k=32.0):
         if not radiant or not dire or radiant == dire or not isinstance(result, bool):
             continue
         ra, rb = ratings[radiant], ratings[dire]
-        expected_a = 1.0 / (1.0 + 10 ** ((rb - ra) / 400.0))
+        log_odds = (rb - ra) * (math.log(10.0) / 400.0)
+        if not math.isfinite(log_odds):
+            continue
+        if log_odds >= 0:
+            exp_term = math.exp(-min(log_odds, 745.0))
+            expected_a = exp_term / (1.0 + exp_term)
+        else:
+            exp_term = math.exp(max(log_odds, -745.0))
+            expected_a = 1.0 / (1.0 + exp_term)
         score_a = 1.0 if result else 0.0
-        ratings[radiant] = ra + k * (score_a - expected_a)
-        ratings[dire] = rb + k * ((1.0 - score_a) - (1.0 - expected_a))
+        next_ra = ra + k_value * (score_a - expected_a)
+        next_rb = rb + k_value * ((1.0 - score_a) - (1.0 - expected_a))
+        if not math.isfinite(next_ra) or not math.isfinite(next_rb):
+            continue
+        ratings[radiant] = next_ra
+        ratings[dire] = next_rb
         counts[radiant] += 1
         counts[dire] += 1
     tracked = set(tracked_team_names())

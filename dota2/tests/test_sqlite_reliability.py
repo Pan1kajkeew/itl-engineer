@@ -288,5 +288,36 @@ class SQLiteConnectionPolicyTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM tx").fetchone()[0], 0)
 
 
+
+    def test_negative_schema_version_is_rejected_without_mutation(self):
+        with connect_sqlite(self.path) as db:
+            db.execute("PRAGMA user_version=-1")
+            with self.assertRaisesRegex(RuntimeError, "schema version -1 is invalid"):
+                migrate_schema(db)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], -1)
+            self.assertIsNone(
+                db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'"
+                ).fetchone()
+            )
+
+
+    def test_checkpoint_backup_rejects_missing_source_without_creating_database(self):
+        source = self.path
+        backup = Path(self.temp.name) / "missing-source-backup.sqlite3"
+        with self.assertRaisesRegex(RuntimeError, "source database is missing"):
+            _sqlite_checkpoint_backup(source, backup)
+        self.assertFalse(source.exists())
+        self.assertFalse(backup.exists())
+
+    def test_checkpoint_backup_rejects_empty_source_without_replacing_existing_backup(self):
+        source = self.path
+        backup = Path(self.temp.name) / "existing-backup.sqlite3"
+        source.write_bytes(b"")
+        backup.write_bytes(b"previous-valid-backup")
+        with self.assertRaisesRegex(RuntimeError, "source database is empty"):
+            _sqlite_checkpoint_backup(source, backup)
+        self.assertEqual(backup.read_bytes(), b"previous-valid-backup")
+
 if __name__ == "__main__":
     unittest.main()

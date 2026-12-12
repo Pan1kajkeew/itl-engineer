@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import inspect
 import tempfile
 import unittest
@@ -211,6 +212,47 @@ class HistoricalCalibrationTests(unittest.TestCase):
             predict_map_probability({"model_status": "CALIBRATION_FAILED"}, "A", "B"),
             {"status": "WAIT_MODEL_NOT_CALIBRATED", "probability": None},
         )
+
+    def test_map_predictor_rejects_non_finite_or_malformed_team_state(self):
+        report = {
+            "model_status": "CALIBRATED",
+            "numeric_probabilities_allowed": True,
+            "model": {"base_weights": [0.0, 0.25, 0.35, 0.15], "platt_weights": [0.0, 1.0]},
+            "latest_team_state": {
+                "Team A": {"rating": 1500.0, "recent_form": 0.6, "maps_seen": 120, "maps_last_90d": 20},
+                "Team B": {"rating": 1450.0, "recent_form": 0.5, "maps_seen": 100, "maps_last_90d": 15},
+            },
+        }
+        for field, value in (
+            ("rating", float("nan")),
+            ("rating", float("inf")),
+            ("recent_form", float("nan")),
+            ("recent_form", 1.1),
+            ("maps_seen", float("inf")),
+            ("maps_seen", 3.5),
+            ("maps_last_90d", -2),
+            ("maps_last_90d", 20.5),
+            ("maps_last_90d", float("nan")),
+        ):
+            candidate = copy.deepcopy(report)
+            candidate["latest_team_state"]["Team A"][field] = value
+            result = predict_map_probability(candidate, "Team A", "Team B")
+            self.assertEqual(result["status"], "WAIT_INVALID_TEAM_STATE", (field, value))
+            self.assertIsNone(result["probability"])
+
+    def test_map_predictor_rejects_invalid_weight_vectors(self):
+        report = {
+            "model_status": "CALIBRATED",
+            "numeric_probabilities_allowed": True,
+            "model": {"base_weights": [0.0, float("nan"), 0.0, 0.0], "platt_weights": [0.0, 1.0]},
+            "latest_team_state": {
+                "Team A": {"rating": 1500.0, "recent_form": 0.6, "maps_seen": 120, "maps_last_90d": 20},
+                "Team B": {"rating": 1450.0, "recent_form": 0.5, "maps_seen": 100, "maps_last_90d": 15},
+            },
+        }
+        result = predict_map_probability(report, "Team A", "Team B")
+        self.assertEqual(result["status"], "WAIT_INVALID_MODEL")
+        self.assertIsNone(result["probability"])
 
     def test_incremental_refit_waits_for_ten_new_map_results(self):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)
@@ -705,6 +747,86 @@ class HistoricalCalibrationTests(unittest.TestCase):
         self.assertTrue(result["history_complete"])
         self.assertEqual(result["stop_reason"], "SOURCE_EXHAUSTED")
 
+
+
+    def test_normalizers_reject_boolean_match_ids_and_timestamps(self):
+        team_row = {
+            "match_id": 1, "start_time": True, "radiant": True,
+            "radiant_win": True, "opposing_team_name": "Team Beta",
+        }
+        pro_row = {
+            "match_id": True, "start_time": 1000, "radiant_win": True,
+            "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+        }
+        self.assertIsNone(normalize_team_match(team_row, "Team Alpha"))
+        self.assertIsNone(normalize_pro_match(pro_row))
+        pro_row["match_id"] = 1
+        pro_row["start_time"] = True
+        self.assertIsNone(normalize_pro_match(pro_row))
+
+    def test_deduplicate_matches_skips_invalid_start_times_and_rejects_team_id_conflicts(self):
+        base = {
+            "match_id": "9001", "start_time": 1700000000,
+            "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+            "radiant_team_id": "10", "dire_team_id": "20",
+            "radiant_win": True,
+        }
+        invalid = dict(base, match_id="bad-time", start_time=float("inf"))
+        conflict = dict(base, radiant_team_id="99")
+        matches, conflicts = deduplicate_matches([invalid, base, conflict])
+        self.assertEqual(matches, [])
+        self.assertEqual(conflicts, 1)
+
+    def test_deduplicate_matches_merges_missing_team_ids_from_richer_source(self):
+        base = {
+            "match_id": "9002", "start_time": 1700000000,
+            "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+            "radiant_team_id": "", "dire_team_id": "",
+            "radiant_win": False,
+        }
+        richer = dict(base, radiant_team_id="10", dire_team_id="20")
+        matches, conflicts = deduplicate_matches([base, richer])
+        self.assertEqual(conflicts, 0)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["radiant_team_id"], "10")
+        self.assertEqual(matches[0]["dire_team_id"], "20")
+
+    def test_paginated_history_does_not_use_boolean_values_as_cursor_ids(self):
+        pages = []
+        def page_fetcher(cursor):
+            pages.append(cursor)
+            return [{
+                "match_id": True, "start_time": True, "radiant_win": True,
+                "radiant_name": "Team Alpha", "dire_name": "Team Beta",
+            }]
+
+        result = collect_paginated_pro_history(
+            0, 2_000_000_000, page_fetcher=page_fetcher,
+            max_pages=2, pause_seconds=0, page_size=1,
+        )
+        self.assertEqual(result["matches"], [])
+        self.assertEqual(result["stop_reason"], "INVALID_CURSOR")
+        self.assertEqual(pages, [None])
+
+
+    def test_metrics_rejects_misaligned_labels_and_probabilities(self):
+        from dota2.historical_calibration import _metrics
+        with self.assertRaisesRegex(ValueError, "aligned"):
+            _metrics([0, 1], [0.2])
+
+    def test_metrics_rejects_non_finite_boolean_and_out_of_range_probabilities(self):
+        from dota2.historical_calibration import _metrics
+        for probability in (float("nan"), float("inf"), -0.01, 1.01, True):
+            with self.subTest(probability=probability):
+                with self.assertRaisesRegex(ValueError, "Probabilities"):
+                    _metrics([0], [probability])
+
+    def test_metrics_rejects_non_binary_labels_and_invalid_bin_count(self):
+        from dota2.historical_calibration import _metrics
+        with self.assertRaisesRegex(ValueError, "binary"):
+            _metrics([2], [0.5])
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            _metrics([0], [0.5], bins=0)
 
 if __name__ == "__main__":
     unittest.main()

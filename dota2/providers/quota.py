@@ -54,11 +54,20 @@ def _config() -> dict:
     }
 
 
-def _connect() -> sqlite3.Connection:
+def _connect(timeout_seconds: float = 30.0) -> sqlite3.Connection:
     path = _db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=30, isolation_level=None)
-    db.execute("PRAGMA busy_timeout=30000")
+    try:
+        selected_timeout = max(0.001, min(30.0, float(timeout_seconds)))
+    except (TypeError, ValueError):
+        selected_timeout = 30.0
+    busy_timeout_ms = max(1, int(selected_timeout * 1000))
+    from ..sqlite_db import connect_sqlite
+
+    db = connect_sqlite(
+        path, timeout=selected_timeout, busy_timeout_ms=busy_timeout_ms
+    )
+    # The quota ledger owns explicit BEGIN IMMEDIATE / commit boundaries.
+    db.isolation_level = None
     db.execute("""
         CREATE TABLE IF NOT EXISTS provider_request_ledger (
             request_id TEXT PRIMARY KEY,
@@ -115,7 +124,7 @@ def _usage(db: sqlite3.Connection, since: datetime, endpoint: str | None = None)
     return int(row[0] or 0)
 
 
-def authorize_request(url: str, retry_count: int = 0) -> dict:
+def authorize_request(url: str, retry_count: int = 0, timeout_seconds: float = 30.0) -> dict:
     """Atomically reserve one physical OpenDota HTTP attempt against configured budgets."""
     endpoint, priority, match_id = _classify(url)
     now = _now()
@@ -123,7 +132,7 @@ def authorize_request(url: str, retry_count: int = 0) -> dict:
     cfg = _config()
     monthly_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     daily_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    db = _connect()
+    db = _connect(timeout_seconds)
     try:
         db.execute("BEGIN IMMEDIATE")
         monthly_used = _usage(db, monthly_start)
@@ -181,8 +190,9 @@ def authorize_request(url: str, retry_count: int = 0) -> dict:
 
 
 def finish_request(request_id: str, http_status: int | None, response_status: str,
-                   duration_ms: int, retry_count: int = 0, error_category: str | None = None) -> None:
-    db = _connect()
+                   duration_ms: int, retry_count: int = 0, error_category: str | None = None,
+                   timeout_seconds: float = 30.0) -> None:
+    db = _connect(timeout_seconds)
     try:
         db.execute(
             """UPDATE provider_request_ledger

@@ -74,6 +74,8 @@ def _create_schema_v2(db: sqlite3.Connection) -> None:
 def migrate_schema(db: sqlite3.Connection) -> int:
     """Apply schema migrations atomically using SQLite's PRAGMA user_version."""
     version = int(db.execute("PRAGMA user_version").fetchone()[0])
+    if version < 0:
+        raise RuntimeError(f"Database schema version {version} is invalid")
     if version > SCHEMA_VERSION:
         raise RuntimeError(
             f"Database schema version {version} is newer than supported {SCHEMA_VERSION}"

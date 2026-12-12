@@ -5,8 +5,8 @@ Status: integrated staging branch `integration/dota2ty-mainline-20261210`; not m
 ## Canonical database
 
 The project continues to use one working database at `DATA_DIR/dota2.sqlite3`.
-No second writable SQLite store is introduced. File-backed connections are
-created through `dota2.sqlite_db.connect_sqlite`; the in-memory connection in
+No second writable SQLite store is introduced. Application/store file-backed connections are
+created through `dota2.sqlite_db.connect_sqlite`; dedicated SQLite Backup API and temporary validation connections use direct sqlite3 connections with explicit scoped lifetimes. The in-memory connection in
 runtime-state validation is intentionally separate and is not an application
 store.
 
@@ -41,7 +41,7 @@ rewrite existing rows. A version-1 database is upgraded in place to version
 
 Migrations run under `BEGIN IMMEDIATE`, or a SAVEPOINT if the caller already
 has a transaction. A failure rolls back the migration scope. A database whose
-schema version is newer than the running code is rejected rather than
+schema versions below zero or newer than the running code are rejected rather than
 downgraded. Future schema changes must add a new ordered migration and tests
 for both a fresh database and a copy of the prior schema.
 
@@ -93,6 +93,8 @@ production restore/cycle verifies it.
 ## Runtime checkpoint and archive
 
 Before an SQLite database is placed in the encrypted runtime artifact:
+
+- The checkpoint source must already exist as a non-empty regular file. The backup helper must never let sqlite3.connect() create an empty database for a missing source or overwrite a prior backup from a zero-byte source.
 
 1. Run `PRAGMA wal_checkpoint(FULL)`.
 2. Require a valid three-value result, `busy == 0`, and all reported WAL
