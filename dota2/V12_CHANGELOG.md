@@ -113,3 +113,5 @@
 - Centralized quota ledger connections through connect_sqlite while preserving explicit transaction mode.
 - Propagated remaining deadline to authorization and finish ledger writes.
 - Added PRAGMA policy and real database-lock deadline tests; await exact-head CI.
+
+- Run #1329 passed 473 tests, but review of the test log showed only the canonical-PRAGMA test ran; the lock-wait regression had been indented under a non-test helper class. Moved it into CollectorDeadlineTests so it is actually discovered.

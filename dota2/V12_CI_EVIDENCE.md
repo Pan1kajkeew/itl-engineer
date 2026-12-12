@@ -270,3 +270,13 @@
 ## Current change
 - OpenDota quota ledger now uses canonical SQLite connection policy and receives remaining collector deadline for lock waits.
 - Exact-head CI pending.
+
+## V12 run #1329 — quota ledger connection policy
+- Run ID: 48999257009
+- Exact SHA: 4755697e514c02875086544325ae17e307eb147a
+- Conclusion: SUCCESS
+- python-tests: 473 tests, 1 expected skip.
+- parquet-pyarrow: 473 tests; SUCCESS.
+- container-build: SUCCESS.
+- Only the canonical SQLite PRAGMA test was discovered; the lock-wait integration test was misplaced under a helper class and is moved in the next commit.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999257009

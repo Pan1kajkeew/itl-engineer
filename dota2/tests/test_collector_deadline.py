@@ -237,6 +237,41 @@ class CollectorDeadlineTests(unittest.TestCase):
         self.assertTrue(deadline.exhausted)
 
 
+    def test_quota_ledger_lock_wait_is_bounded_by_collector_deadline(self):
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from dota2.providers.quota import authorize_request
+        from dota2.collector_deadline import reset_current_deadline, set_current_deadline
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(
+            "os.environ",
+            {
+                "DATA_DIR": folder,
+                "OPENDOTA_MONTHLY_BUDGET": "100",
+                "OPENDOTA_DAILY_BUDGET": "100",
+                "OPENDOTA_CRITICAL_RESERVE": "0",
+            },
+        ):
+            authorize_request("https://api.opendota.com/api/live")
+            database = Path(folder) / "dota2.sqlite3"
+            blocker = sqlite3.connect(database, timeout=1, isolation_level=None)
+            blocker.execute("BEGIN IMMEDIATE")
+            deadline = CollectorDeadline.create(0.15)
+            token = set_current_deadline(deadline)
+            try:
+                with patch("urllib.request.urlopen") as request:
+                    payload, meta = get_json("https://api.opendota.com/api/live")
+                request.assert_not_called()
+                self.assertIsNone(payload)
+                self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")
+                self.assertTrue(deadline.exhausted)
+            finally:
+                reset_current_deadline(token)
+                blocker.rollback()
+                blocker.close()
+
+
 class _FakeDeadlineSocket:
     def __init__(self):
         self.timeouts = []
@@ -275,42 +310,6 @@ class _FakeStreamingResponse:
 
     def __exit__(self, *args):
         return False
-
-
-
-    def test_quota_ledger_lock_wait_is_bounded_by_collector_deadline(self):
-        import sqlite3
-        import tempfile
-        from pathlib import Path
-        from dota2.providers.quota import authorize_request
-        from dota2.collector_deadline import reset_current_deadline, set_current_deadline
-
-        with tempfile.TemporaryDirectory() as folder, patch.dict(
-            "os.environ",
-            {
-                "DATA_DIR": folder,
-                "OPENDOTA_MONTHLY_BUDGET": "100",
-                "OPENDOTA_DAILY_BUDGET": "100",
-                "OPENDOTA_CRITICAL_RESERVE": "0",
-            },
-        ):
-            authorize_request("https://api.opendota.com/api/live")
-            database = Path(folder) / "dota2.sqlite3"
-            blocker = sqlite3.connect(database, timeout=1, isolation_level=None)
-            blocker.execute("BEGIN IMMEDIATE")
-            deadline = CollectorDeadline.create(0.15)
-            token = set_current_deadline(deadline)
-            try:
-                with patch("urllib.request.urlopen") as request:
-                    payload, meta = get_json("https://api.opendota.com/api/live")
-                request.assert_not_called()
-                self.assertIsNone(payload)
-                self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")
-                self.assertTrue(deadline.exhausted)
-            finally:
-                reset_current_deadline(token)
-                blocker.rollback()
-                blocker.close()
 
 if __name__ == "__main__":
     unittest.main()
