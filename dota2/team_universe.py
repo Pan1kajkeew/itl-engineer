@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from math import isfinite
 
 from .identity import canonical_team, set_dynamic_teams
-from .quality import parse_time
+from .quality import age_seconds, parse_time
 from .providers.opendota import fetch_teams
 from .providers.quota import record_cache_hit
 
@@ -31,6 +31,8 @@ def normalize_top_teams(payload, limit: int = DEFAULT_LIMIT, now=None, active_on
         team_id = item.get("team_id", item.get("id"))
         name = str(item.get("name") or item.get("tag") or "").strip()
         rating = item.get("rating")
+        if isinstance(team_id, bool) or isinstance(rating, bool):
+            continue
         try:
             rating = float(rating)
         except (TypeError, ValueError):
@@ -50,13 +52,21 @@ def normalize_top_teams(payload, limit: int = DEFAULT_LIMIT, now=None, active_on
             age_days = max(0.0, (now_dt - last_match_dt).total_seconds() / 86400)
             activity = "ACTIVE" if age_days <= INACTIVE_AFTER_DAYS else "INACTIVE"
 
+        def _count(value):
+            if isinstance(value, bool):
+                return 0
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
         rows.append({
             "team_id": team_id,
             "name": name,
             "tag": str(item.get("tag") or "").strip() or None,
             "rating": round(rating, 2),
-            "wins": int(item.get("wins") or 0),
-            "losses": int(item.get("losses") or 0),
+            "wins": _count(item.get("wins")),
+            "losses": _count(item.get("losses")),
             "last_match_time": last_match,
             "activity_status": activity,
             "source": "OpenDotaTeams",
@@ -112,6 +122,28 @@ def select_rotating_detail_teams(teams, cursor: int = 0, limit: int = 3) -> tupl
     return selected, next_cursor
 
 
+def _validated_cached_teams(value) -> list[dict] | None:
+    if not isinstance(value, list) or not value:
+        return None
+    clean = []
+    for row in value:
+        if not isinstance(row, dict):
+            return None
+        team_id = str(row.get("team_id") or "").strip()
+        name = str(row.get("name") or "").strip()
+        activity = row.get("activity_status")
+        try:
+            rating = float(row.get("rating"))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not team_id or not name or not isfinite(rating):
+            return None
+        if activity not in {"ACTIVE", "INACTIVE", "UNKNOWN"}:
+            return None
+        clean.append(dict(row, team_id=team_id, name=name, rating=round(rating, 2)))
+    return clean or None
+
+
 def refresh_top_teams(store, now=None, fetcher=None, limit: int = DEFAULT_LIMIT) -> dict:
     """Refresh the Top 150 at most twice daily; fall back to last good cache on failure."""
     now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
@@ -120,12 +152,11 @@ def refresh_top_teams(store, now=None, fetcher=None, limit: int = DEFAULT_LIMIT)
     fetcher = fetcher or fetch_teams
 
     cached = store.get_state(CACHE_KEY, {})
-    cached_teams = cached.get("teams") if isinstance(cached, dict) else None
-    cached_time = parse_time(cached.get("fetched_at_utc")) if isinstance(cached, dict) else None
-    cache_age = (
-        max(0, int((now_dt - cached_time).total_seconds()))
-        if cached_time is not None else None
+    cached_teams = _validated_cached_teams(
+        cached.get("teams") if isinstance(cached, dict) else None
     )
+    cached_time = parse_time(cached.get("fetched_at_utc")) if isinstance(cached, dict) else None
+    cache_age = age_seconds(cached_time, now_dt) if cached_time is not None else None
 
     if isinstance(cached_teams, list) and cached_teams and cache_age is not None and cache_age < CACHE_TTL_SECONDS:
         try:

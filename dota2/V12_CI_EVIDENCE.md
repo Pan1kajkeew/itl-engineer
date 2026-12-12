@@ -303,3 +303,13 @@
 - Focused scheduler/watchdog/Telegram ownership tests: 31 passed.
 - Workflow concurrency: group dota2-five-minute-pipeline, cancel-in-progress=false.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999514600
+
+## V12 run #1332 — scheduler ownership quality-lock documentation
+- Run ID: 48999821502
+- Exact SHA: b4512be24972e77b580dbf4d24b47098fe539bf9
+- Conclusion: PENDING at documentation time; check final run status before acceptance.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999821502
+
+## Current change
+- Team normalization now rejects bool timestamps, tolerates malformed wins/losses, validates cache rows and rejects future-dated cache hits.
+- Four regression tests added; exact-head CI pending.

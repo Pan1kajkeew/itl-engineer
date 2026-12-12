@@ -78,6 +78,15 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - If the quota ledger lock wait exhausts the collector deadline, get_json returns DEADLINE_EXHAUSTED and does not issue the HTTP request.
 - Added tests for canonical PRAGMAs and a real SQLite write-lock deadline integration scenario.
 
+| V12-F-014 | Data normalization / Top-150 cache | Medium | Boolean values were accepted as Unix timestamps; malformed wins/losses could abort normalization; future-dated or malformed cached team rows could be treated as fresh or crash refresh. | quality.parse_time accepted bool; normalize_top_teams int() was unguarded; refresh_top_teams clamped future cache age to zero and trusted row shape | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-014 implementation
+- Reject bool as numeric timestamp.
+- Normalize malformed/negative wins/losses to zero rather than aborting the whole directory.
+- Validate cached team row structure and finite ratings before use.
+- Compute cache age through age_seconds so materially future timestamps are not fresh cache hits.
+- Added four regression tests.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.

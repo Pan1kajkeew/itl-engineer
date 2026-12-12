@@ -128,3 +128,8 @@
 - 31 focused tests passed in exact-head run #1331; workflow concurrency group is serial with cancel-in-progress=false.
 - No scheduler ownership or duplicate-dispatch finding was confirmed in the reviewed scope.
 - Locked scheduler/single-poller component V12-009; reopen only on workflow, owner, or dispatch-contract changes.
+
+## V12-F-014 — implementation
+- Found boolean timestamps, malformed wins/losses and invalid/future Top-150 cache data could be misclassified or crash normalization.
+- Added strict timestamp handling, defensive count normalization, cache row validation and future timestamp freshness handling.
+- Added four regression tests; await exact-head CI.

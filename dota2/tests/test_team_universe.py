@@ -119,5 +119,95 @@ class TeamUniverseTests(unittest.TestCase):
         self.assertIsNone(canonical_team("DUP"))
 
 
+
+    def test_malformed_win_loss_counts_do_not_abort_top_team_normalization(self):
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        rows = normalize_top_teams(
+            [{
+                "team_id": 21, "name": "Team Resilient", "rating": 1200,
+                "wins": "not-a-number", "losses": None,
+                "last_match_time": int(now.timestamp()),
+            }],
+            now=now,
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["wins"], 0)
+        self.assertEqual(rows[0]["losses"], 0)
+
+    def test_future_cache_timestamp_is_not_treated_as_fresh(self):
+        from dota2.team_universe import CACHE_KEY, refresh_top_teams
+
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        cached = {
+            "fetched_at_utc": "2099-01-01T00:00:00Z",
+            "teams": [{
+                "team_id": "1", "name": "Cached Team", "rating": 1000,
+                "wins": 1, "losses": 1, "activity_status": "ACTIVE",
+            }],
+        }
+
+        class Store:
+            def __init__(self):
+                self.value = {CACHE_KEY: cached}
+                self.writes = []
+
+            def get_state(self, key, default=None):
+                return self.value.get(key, default)
+
+            def set_state(self, key, value):
+                self.value[key] = value
+                self.writes.append((key, value))
+
+        store = Store()
+        calls = []
+        def fetcher():
+            calls.append(True)
+            return {
+                "status": "OK",
+                "teams": [{
+                    "team_id": 2, "name": "Fresh Team", "rating": 1300,
+                    "last_match_time": int(now.timestamp()),
+                }],
+                "meta": {"fetched_at_utc": now.isoformat()},
+            }
+
+        result = refresh_top_teams(store, now=now, fetcher=fetcher, limit=1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["cache"], "REFRESHED")
+        self.assertEqual(result["teams"][0]["name"], "Fresh Team")
+
+    def test_malformed_cached_team_rows_trigger_refresh_instead_of_crashing(self):
+        from dota2.team_universe import CACHE_KEY, refresh_top_teams
+
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        cached = {"fetched_at_utc": now.isoformat(), "teams": [None, "bad-row"]}
+
+        class Store:
+            def __init__(self):
+                self.value = {CACHE_KEY: cached}
+
+            def get_state(self, key, default=None):
+                return self.value.get(key, default)
+
+            def set_state(self, key, value):
+                self.value[key] = value
+
+        store = Store()
+        result = refresh_top_teams(
+            store,
+            now=now,
+            fetcher=lambda: {
+                "status": "OK",
+                "teams": [{
+                    "team_id": 3, "name": "Recovered Team", "rating": 1100,
+                    "last_match_time": int(now.timestamp()),
+                }],
+                "meta": {"fetched_at_utc": now.isoformat()},
+            },
+            limit=1,
+        )
+        self.assertEqual(result["cache"], "REFRESHED")
+        self.assertEqual(result["teams"][0]["name"], "Recovered Team")
+
 if __name__ == "__main__":
     unittest.main()

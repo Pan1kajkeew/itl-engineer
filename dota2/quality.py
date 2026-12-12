@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 def parse_time(value):
     if value is None or value == "":
         return None
+    if isinstance(value, bool):
+        return None
     if isinstance(value, (int, float)):
         try:
             return datetime.fromtimestamp(value, tz=timezone.utc)

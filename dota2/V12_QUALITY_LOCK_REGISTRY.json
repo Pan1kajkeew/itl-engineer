@@ -213,18 +213,29 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "b4512be24972e77b580dbf4d24b47098fe539bf9",
+      "findings": [
+        "V12-F-014"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-010",
       "name": "Data normalization / quality",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_parse_time_rejects_boolean_numeric_timestamps",
+        "test_malformed_win_loss_counts_do_not_abort_top_team_normalization",
+        "test_future_cache_timestamp_is_not_treated_as_fresh",
+        "test_malformed_cached_team_rows_trigger_refresh_instead_of_crashing"
+      ],
       "dependencies": [
         "normalization",
         "quality engine"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 4,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

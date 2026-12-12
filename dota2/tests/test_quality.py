@@ -87,5 +87,10 @@ class Dota2Tests(unittest.TestCase):
                 self.assertEqual(read_fixtures(), [])
 
 
+
+    def test_parse_time_rejects_boolean_numeric_timestamps(self):
+        self.assertIsNone(parse_time(True))
+        self.assertIsNone(parse_time(False))
+
 if __name__ == "__main__":
     unittest.main()
