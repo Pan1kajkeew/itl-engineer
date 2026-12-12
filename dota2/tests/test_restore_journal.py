@@ -650,5 +650,81 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertEqual(latest.read_bytes(), b"old-latest-generation")
 
 
+
+    def test_restore_rejects_duplicate_destination_paths_before_mutation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database = root / "dota2.sqlite3"
+            shared = root / "shared.json"
+            database.write_bytes(b"old-database")
+            shared.write_bytes(b"old-shared")
+            destinations = {
+                "dota2.sqlite3": database,
+                "fixtures.json": shared,
+                "latest.json": shared,
+            }
+            payloads = {
+                "dota2.sqlite3": b"new-database",
+                "fixtures.json": b"new-fixtures",
+                "latest.json": b"new-latest",
+            }
+            journal = root / "restore-journal.json"
+
+            with self.assertRaisesRegex(RuntimeError, "destinations must be unique"):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=journal
+                )
+
+            self.assertEqual(database.read_bytes(), b"old-database")
+            self.assertEqual(shared.read_bytes(), b"old-shared")
+            self.assertFalse(journal.exists())
+            self.assertEqual(list(root.glob("*.restore.*")), [])
+
+    def test_restore_rejects_destination_that_collides_with_sqlite_sidecar(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database = root / "dota2.sqlite3"
+            sidecar = Path(str(database) + "-wal")
+            destinations = {
+                "dota2.sqlite3": database,
+                "history.json": sidecar,
+            }
+            payloads = {
+                "dota2.sqlite3": b"new-database",
+                "history.json": b"new-history",
+            }
+            journal = root / "restore-journal.json"
+
+            with self.assertRaisesRegex(RuntimeError, "SQLite sidecar"):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=journal
+                )
+
+            self.assertFalse(database.exists())
+            self.assertFalse(sidecar.exists())
+            self.assertFalse(journal.exists())
+
+    def test_restore_rejects_journal_path_that_collides_with_destination(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database = root / "dota2.sqlite3"
+            fixtures = root / "fixtures.json"
+            destinations = {
+                "dota2.sqlite3": database,
+                "fixtures.json": fixtures,
+            }
+            payloads = {
+                "dota2.sqlite3": b"new-database",
+                "fixtures.json": b"new-fixtures",
+            }
+
+            with self.assertRaisesRegex(RuntimeError, "journal path collides"):
+                restore_journal.atomic_restore_files(
+                    payloads, destinations, journal_path=fixtures
+                )
+
+            self.assertFalse(database.exists())
+            self.assertFalse(fixtures.exists())
+
 if __name__ == "__main__":
     unittest.main()
