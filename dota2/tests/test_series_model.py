@@ -26,6 +26,7 @@ from dota2.series_model import (
     prioritize_owner_top10_series,
     opendota_series_detail_excluded_ids,
     _fit_series_model,
+    _clean_series_model_observation,
     _number,
     _positive_id,
     _best_of,
@@ -784,6 +785,58 @@ class SeriesModelTests(unittest.TestCase):
             self.assertIsNone(report["model"])
             bad_examples.append(report["blockers"][0])
         self.assertEqual(len(bad_examples), 4)
+
+
+    def test_completed_series_selection_excludes_future_dated_series(self):
+        current = self._series_maps()
+        future = []
+        for index, row in enumerate(self._series_maps()):
+            future.append({
+                **row,
+                "match_id": f"future-{index}",
+                "series_id": "88",
+                "start_time": 1000 + index * 10,
+            })
+        selected = select_completed_series(
+            current + future, now=200, lookback_days=365
+        )
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["series_id"], "77")
+        self.assertEqual([row["match_id"] for row in selected[0]["map_rows"]], ["101", "102", "103"])
+
+    def test_completed_series_selection_rejects_invalid_lookback_policy(self):
+        for value in (True, 0, -1, float("inf"), float("nan"), "invalid"):
+            with self.subTest(lookback_days=value):
+                self.assertEqual(
+                    select_completed_series(self._series_maps(), now=200, lookback_days=value),
+                    [],
+                )
+
+    def test_persisted_observation_deduplicates_player_ids_and_drops_cross_team_conflicts(self):
+        observation = self._observation("101", "77", 100)
+        duplicate_same_team = dict(observation["players"][0])
+        conflicting_team = dict(observation["players"][1], team_name="Team Alpha")
+        observation["players"].extend([duplicate_same_team, conflicting_team])
+        cleaned = _clean_series_model_observation(observation)
+        self.assertIsNotNone(cleaned)
+        ids = [row["account_id"] for row in cleaned["players"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertNotIn("2", ids)
+        self.assertEqual(len(ids), 9)
+
+    def test_series_model_fit_rejects_future_training_examples(self):
+        now = "2026-12-10T00:00:00Z"
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        future_example = {
+            "start_time": int(now_dt.timestamp()) + 60,
+            "team_a_won": 1,
+            "features": [0.0] * len(FEATURE_NAMES),
+            "match_id": "future-1",
+        }
+        report = _fit_series_model([future_example], now=now)
+        self.assertEqual(report["model_status"], "INVALID_TRAINING_DATA")
+        self.assertFalse(report["numeric_probabilities_allowed"])
+        self.assertIsNone(report["model"])
 
 if __name__ == "__main__":
     unittest.main()

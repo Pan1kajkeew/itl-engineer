@@ -258,7 +258,14 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
     now_dt = parse_time(now) if now is not None else datetime.now(timezone.utc)
     if now_dt is None:
         now_dt = datetime.now(timezone.utc)
-    cutoff = int((now_dt - timedelta(days=int(lookback_days))).timestamp())
+    try:
+        lookback = int(lookback_days)
+        if isinstance(lookback_days, bool) or lookback <= 0:
+            raise ValueError("lookback_days must be a positive integer")
+    except (TypeError, ValueError, OverflowError):
+        return []
+    cutoff = int((now_dt - timedelta(days=lookback)).timestamp())
+    upper_bound = int(now_dt.timestamp())
     grouped = defaultdict(list)
     for row in matches if isinstance(matches, list) else []:
         if not isinstance(row, dict):
@@ -271,7 +278,11 @@ def select_completed_series(matches, now=None, lookback_days=SERIES_LOOKBACK_DAY
             stamp = int(raw_start_time)
         except (TypeError, ValueError, OverflowError):
             continue
-        if key and row.get("match_id") is not None and stamp >= cutoff:
+        if (
+            key
+            and row.get("match_id") is not None
+            and cutoff <= stamp <= upper_bound
+        ):
             grouped[key].append(row)
 
     selected = []
@@ -876,7 +887,8 @@ def _clean_series_model_observation(row):
     if not match_id or not series_key or start_time is None or start_time <= 0 or not start_time.is_integer():
         return None
     raw_players = row.get("players")
-    players = []
+    players_by_id = {}
+    conflicting_account_ids = set()
     numeric_fields = (
         "rank_tier", "mmr", "gold_per_min", "xp_per_min", "kills",
         "deaths", "assists", "last_hits", "net_worth",
@@ -914,13 +926,25 @@ def _clean_series_model_observation(row):
             }
             else "UNKNOWN"
         )
-        players.append(normalized)
+        existing = players_by_id.get(account_id)
+        if existing is not None:
+            if existing["team_name"].casefold() != team_name.casefold():
+                conflicting_account_ids.add(account_id)
+            continue
+        players_by_id[account_id] = normalized
+    players = [
+        player for account_id, player in players_by_id.items()
+        if account_id not in conflicting_account_ids
+    ]
     return {
         **row,
         "match_id": match_id,
         "series_key": series_key,
         "start_time": int(start_time),
         "players": players,
+        "duplicate_account_ids_removed": len(
+            [account_id for account_id in conflicting_account_ids]
+        ),
     }
 
 
@@ -1043,7 +1067,17 @@ def _fit_series_model(examples, now=None, history_complete=True):
     if now_dt is None:
         now_dt = datetime.now(timezone.utc)
     raw_examples = examples if isinstance(examples, list) else []
-    rows = [_clean_series_training_row(row) for row in raw_examples]
+    maximum_training_timestamp = int(now_dt.timestamp())
+    rows = [
+        (
+            clean
+            if clean is not None and clean["start_time"] <= maximum_training_timestamp
+            else None
+        )
+        for clean in (
+            _clean_series_training_row(row) for row in raw_examples
+        )
+    ]
     invalid_examples = sum(row is None for row in rows)
     if not isinstance(examples, list) or invalid_examples:
         return {
