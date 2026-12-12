@@ -87,3 +87,26 @@ Use only: PASS, FAIL, PARTIAL, NOT VERIFIED, BLOCKED, NOT APPLICABLE. Never use 
 - Restore Journal schema, participant and state-progress validation implemented.
 - SQLite logical-digest tampering regression added.
 - The latest completed full CI run before the newest SQLite regression passed 430 tests in both standard and PyArrow-enabled jobs, with one expected skip in the standard job; container build passed. A new exact-head CI run is required after the latest commit.
+
+
+## Continuation update — exact-head recovery hardening
+
+- Latest validated HEAD: `04bd0e397a63bbabd4af4c42f831c1930f263613`.
+- Exact-head GitHub Actions run: `48950502406` — Python tests PASS (433; 1 expected skip), PyArrow-enabled tests PASS (433), Python compile PASS, dashboard JavaScript validation PASS, container build PASS. Production read-only audit was SKIPPED.
+- Added an exact trusted-destination allowlist to production journal recovery. The journal's checksum is not treated as authentication.
+- Added a valid-checksum target-substitution regression proving an out-of-contract path is rejected before recovery changes files.
+- Fixed recovery restart semantics: COMMITTING is durably advanced to ROLLBACK_REQUIRED before rollback mutates targets. Added crash injection after the first backup replacement and verified idempotent second recovery.
+- Strengthened isolated Manifest/ZIP/encryption/SQLite E2E to pass the Manifest generation ID into the journal and require the post-install Manifest generation to match.
+- Updated V11 audit and semantic validation reports. No production data was accessed or modified.
+
+### Current gate status
+
+- Gate 0 baseline / branch isolation: PASS (PR #113 remains open, Draft, unmerged).
+- Gate 1 Manifest semantic contract / generation binding: PASS for implemented unit and E2E coverage; broader compatibility audit remains open.
+- Gate 2 Restore Journal schema, target allowlist and rollback state transitions: PASS for current regression coverage; filesystem race/hardlink threat review remains NOT VERIFIED.
+- Gate 3 crash proof: PARTIAL — documented fault-injection cases and isolated E2E exist, but power-loss/filesystem-level guarantees and all matrix cases still require audit.
+- Gate 4 SQLite: PARTIAL — integrity, foreign keys and logical digest covered; full schema/index/trigger/user_version/WAL migration inventory and production compatibility remain open.
+- Gate 5 encryption/history: PARTIAL — synthetic encryption path tested; no real historical AES-GCM artifact available.
+- Gates 6–7: NOT VERIFIED beyond existing baseline CI; collector/analytics audit and final exact-head acceptance review remain open.
+
+**Do not mark V11 complete.** Continue with the remaining SQLite and crash-proof gates; do not touch production data.
