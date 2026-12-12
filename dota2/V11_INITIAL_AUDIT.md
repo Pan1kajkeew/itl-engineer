@@ -73,3 +73,12 @@ SQLite semantic coverage was also extended: the test changes a row while preserv
 Latest validation evidence at the time of this update:
 - V11 CI run `48949723320`, HEAD `a5cc7ba61c78854ff06ca11bc2221abbf9c1f094`: Python tests 430 PASS (1 expected skip), PyArrow tests 430 PASS, container build PASS; production read-only audit SKIPPED.
 - Additional SQLite logical-digest regression was added after that run; exact-head CI for the subsequent commit is required and remains pending.
+
+
+## V11 follow-up — recovery target binding and crash during rollback
+
+A deeper threat-model review identified that a valid journal checksum alone does not authenticate participant target paths. Production recovery now receives an exact allowlist of configured runtime destinations plus the configured SQLite WAL/SHM sidecars; an otherwise structurally valid journal that substitutes an outside target is rejected before recovery mutation. A valid-checksum tampering regression covers this path.
+
+A separate crash-injection review found a restart gap when recovery itself was interrupted while rolling back a transaction still marked COMMITTING. Recovery now durably transitions to ROLLBACK_REQUIRED before changing targets. A test interrupts after the first backup replacement and proves the next recovery completes the rollback without losing the previous generation.
+
+These changes are implemented on the V11 branch. Exact-head CI for the new commits is pending; no acceptance claim is made until it completes.
