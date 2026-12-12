@@ -865,6 +865,22 @@ class RuntimeStateSaveTests(unittest.TestCase):
             self.assertEqual(artifact_path.read_bytes(), b"previous-good-checkpoint")
 
 
+    def test_validation_rejects_negative_and_newer_sqlite_schema_versions(self):
+        import sqlite3
+
+        for version in (-1, 999):
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute(f"PRAGMA user_version={version}")
+            payload = db.serialize()
+            db.close()
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(RuntimeError, "outside the supported range"):
+                    github_runner._validate_sqlite_database(
+                        payload, f"unsupported schema version {version}"
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -998,6 +1014,7 @@ class SQLiteCheckpointTableInventoryTests(unittest.TestCase):
         metrics = github_runner._validate_sqlite_database(payload, "table inventory fixture")
 
         self.assertEqual(metrics["integrity"], "ok")
+        self.assertEqual(metrics["schema_version"], 0)
         self.assertEqual(metrics["foreign_key_violations"], 0)
         self.assertEqual(metrics["table_counts"]["state"], 2)
         self.assertEqual(metrics["table_counts"]["sent_events"], 1)
