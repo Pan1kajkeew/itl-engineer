@@ -165,7 +165,7 @@ class CheckpointManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe"):
             validate_checkpoint_manifest(
                 canonical(manifest), members,
-                required_members=set(), optional_members=set(),
+                required_members=self.required, optional_members=self.optional,
             )
 
 
