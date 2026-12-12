@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -488,6 +489,72 @@ class DurableRestoreJournalTests(unittest.TestCase):
                     generation_id="",
                 )
             self.assertFalse(journal.exists())
+
+
+    def _write_journal_document(self, path: Path, document: dict):
+        payload = json.dumps(
+            document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        envelope = {
+            "document": document,
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        path.write_text(
+            json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    def _captured_preparing_journal(self, root: Path):
+        _database, _fixtures, _latest, destinations, payloads, journal = self._fixture(root)
+        captured = {}
+        real_write = restore_journal._write_journal
+
+        def stop_after_first_durable_write(path, document):
+            captured["document"] = json.loads(json.dumps(document))
+            real_write(path, document)
+            raise SystemExit("capture PREPARING journal")
+
+        with patch.object(restore_journal, "_write_journal", side_effect=stop_after_first_durable_write):
+            with self.assertRaises(SystemExit):
+                restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+        return journal, captured["document"]
+
+    def test_journal_rejects_duplicate_json_object_keys(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = Path(folder) / "journal.json"
+            journal.write_text(
+                '{"document":{},"sha256":"invalid","sha256":"invalid"}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "unreadable"):
+                restore_journal._read_journal(journal)
+
+    def test_journal_rejects_duplicate_participant_targets_even_with_valid_checksum(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal, document = self._captured_preparing_journal(root)
+            document["entries"][1]["target"] = document["entries"][0]["target"]
+            self._write_journal_document(journal, document)
+            with self.assertRaisesRegex(RuntimeError, "duplicate target"):
+                restore_journal._read_journal(journal)
+
+    def test_journal_rejects_staging_path_substitution_even_with_valid_checksum(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal, document = self._captured_preparing_journal(root)
+            document["entries"][1]["staged"] = str(root / "outside.stage")
+            self._write_journal_document(journal, document)
+            with self.assertRaisesRegex(RuntimeError, "staging path"):
+                restore_journal._read_journal(journal)
+
+    def test_journal_rejects_invalid_participant_hash_even_with_valid_checksum(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal, document = self._captured_preparing_journal(root)
+            document["entries"][1]["new_sha256"] = "not-a-sha256"
+            self._write_journal_document(journal, document)
+            with self.assertRaisesRegex(RuntimeError, "new SHA-256"):
+                restore_journal._read_journal(journal)
 
 if __name__ == "__main__":
     unittest.main()
