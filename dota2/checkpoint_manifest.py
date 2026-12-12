@@ -166,6 +166,9 @@ def build_checkpoint_manifest(
     missing_required = sorted(required - available)
     if missing_required:
         raise ValueError("Required checkpoint members missing: " + ", ".join(missing_required))
+    unknown_members = sorted(available - (required | optional))
+    if unknown_members:
+        raise ValueError("Unknown checkpoint members: " + ", ".join(unknown_members))
     entries = []
     for name in sorted(members):
         payload = members[name]
@@ -241,9 +244,17 @@ def validate_checkpoint_manifest(
     missing_fields = required_fields - set(document)
     if missing_fields:
         raise ValueError("Checkpoint manifest missing fields: " + ", ".join(sorted(missing_fields)))
-    if document["manifest_format_version"] != MANIFEST_FORMAT_VERSION:
+    if (
+        isinstance(document["manifest_format_version"], bool)
+        or not isinstance(document["manifest_format_version"], int)
+        or document["manifest_format_version"] != MANIFEST_FORMAT_VERSION
+    ):
         raise ValueError("Unsupported checkpoint manifest version")
-    if document["archive_format_version"] != 2:
+    if (
+        isinstance(document["archive_format_version"], bool)
+        or not isinstance(document["archive_format_version"], int)
+        or document["archive_format_version"] != 2
+    ):
         raise ValueError("Unsupported checkpoint archive version")
     if not isinstance(document["generation_id"], str) or not document["generation_id"].strip():
         raise ValueError("Checkpoint generation_id is missing")
