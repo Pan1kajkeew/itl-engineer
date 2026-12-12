@@ -61,3 +61,15 @@ The restore journal generated a fresh random generation ID even when restoring a
 - Production data: NOT ACCESSED.
 - Historical real AES-GCM artifact: PARTIAL — NO REAL HISTORICAL AES-GCM ARTIFACT AVAILABLE (previously audited evidence remains unchanged).
 - Full V11 acceptance: NOT COMPLETE.
+
+## V11 follow-up — Restore Journal and SQLite proof
+
+The Restore Journal audit found that the reader previously verified the envelope checksum and a small set of fields but did not validate the full participant schema, duplicate JSON keys, unique target paths, transaction-derived staging/backup names, participant hashes, SQLite sidecar contract or consistency between state and participant progress.
+
+V11 now performs those structural checks before recovery consumes journal paths. PREPARED requires all participants READY; COMMITTING accepts only ready/install progress; COMMITTED requires all replacements INSTALLED and SQLite sidecars REMOVED. Tests use temporary directories and deliberately recomputed valid journal checksums to prove that ambiguous keys, duplicate participants, substituted staging paths, invalid hashes and false terminal states are rejected.
+
+SQLite semantic coverage was also extended: the test changes a row while preserving database payload length, recomputes the member hash and Manifest fingerprints, and verifies that the independently recomputed logical metadata still rejects the altered database.
+
+Latest validation evidence at the time of this update:
+- V11 CI run `48949723320`, HEAD `a5cc7ba61c78854ff06ca11bc2221abbf9c1f094`: Python tests 430 PASS (1 expected skip), PyArrow tests 430 PASS, container build PASS; production read-only audit SKIPPED.
+- Additional SQLite logical-digest regression was added after that run; exact-head CI for the subsequent commit is required and remains pending.
