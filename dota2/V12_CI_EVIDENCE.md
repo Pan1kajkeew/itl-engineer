@@ -247,3 +247,14 @@
 - New streaming tests passed for OpenDota, PandaScore, scheduler health and HTTP error body handling.
 - Log also showed an ignored destructor warning in the fake HTTPError body fixture; the fixture close method is added in the next commit.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998794461
+
+## V12 run #1327 — collector streaming deadline tests
+- Run ID: 48998951157
+- Exact SHA: 23d4c6375dc4c03696c3ae448a5d9621e4ef905d
+- Conclusion: SUCCESS
+- python-tests: 472 tests, 1 expected skip.
+- parquet-pyarrow: 472 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated collector deadline tests: 13 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998951157

@@ -136,29 +136,36 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "b5587c8912994f60547166bf2d272b3c268ae183",
-      "findings": [
-        "V12-F-012"
-      ],
-      "locked_at": null,
+      "source_sha": "23d4c6375dc4c03696c3ae448a5d9621e4ef905d",
+      "findings": [],
+      "locked_at": "2026-12-12T16:40:23Z",
       "reopen_reason": null,
       "component_id": "V12-007",
       "name": "Collector deadlines",
-      "status": "CI_VALIDATION",
+      "status": "PASS_LOCKED",
       "test_names": [
-        "test_slow_streaming_response_body_is_rejected_after_deadline",
+        "test_cancellation_does_not_schedule_retry",
+        "test_http_timeout_is_capped_by_shared_remaining_budget",
+        "test_pandascore_http_timeout_is_capped_by_collector_deadline",
+        "test_remaining_budget_is_monotonic_and_never_negative",
+        "test_retry_sleep_cannot_cross_collector_deadline",
+        "test_scheduler_health_http_timeout_is_capped_by_collector_deadline",
+        "test_sequential_requests_share_one_execution_budget",
+        "test_slow_http_error_body_is_rejected_after_deadline",
         "test_slow_pandascore_response_body_is_rejected_after_deadline",
         "test_slow_scheduler_health_response_body_is_rejected_after_deadline",
-        "test_slow_http_error_body_is_rejected_after_deadline"
+        "test_slow_streaming_response_body_is_rejected_after_deadline",
+        "test_snapshot_collector_creates_and_clears_one_shared_deadline",
+        "test_zero_and_negative_budget_prevent_request"
       ],
       "dependencies": [
         "collector",
         "HTTP provider"
       ],
-      "tested_sha": null,
-      "test_count": 4,
-      "ci_run_id": null,
-      "ci_conclusion": null
+      "tested_sha": "23d4c6375dc4c03696c3ae448a5d9621e4ef905d",
+      "test_count": 13,
+      "ci_run_id": 48998951157,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

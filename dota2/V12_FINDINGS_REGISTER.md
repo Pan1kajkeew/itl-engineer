@@ -62,7 +62,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Added tests for absolute/drive-relative Windows paths, casefold and Unicode collisions, Unix special files, and encrypted-member flags.
 - Existing symlink/traversal/directory tests remain in place.
 
-| V12-F-012 | Collector execution deadline | High | HTTP client capped the initial urlopen timeout but used response.read() without checking the shared deadline; a slow/trickling body could be accepted after the collector deadline. | Shared bounded reader and four streaming regressions; run #1326 success | FIX IMPLEMENTED; cleaning fake HTTPError stream close hook before final lock |
+| V12-F-012 | Collector execution deadline | High | HTTP client capped the initial urlopen timeout but used response.read() without checking the shared deadline; a slow/trickling body could be accepted after the collector deadline. | 13 deadline tests and exact-head run #1327 | FIXED + VERIFIED |
 
 ## V12-F-012 implementation
 - Read HTTP response bodies in bounded chunks using read1() where available.

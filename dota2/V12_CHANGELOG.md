@@ -101,3 +101,9 @@
 - Shared response reader follow-up: fixed a stale private exception-class reference and rewrote the new test context managers with parenthesized syntax before the first CI run.
 
 - Run #1326 passed all 472 tests and all required jobs. Its log exposed an ignored test-fixture destructor warning because the fake HTTPError body lacked close(); added the close method to keep the test harness clean before locking.
+
+## V12-F-012 — verified
+- Shared bounded response reader now enforces the monotonic deadline during streaming reads and applies to OpenDota, PandaScore, GitHub scheduler-health and HTTP error bodies.
+- 13 dedicated deadline tests passed in exact-head run #1327; 472 Python tests (1 expected skip), 472 PyArrow tests, container build successful.
+- No ignored test-fixture destructor warnings remained in #1327.
+- Locked collector deadline component V12-007. Reopen only on relevant code/contract changes or regression evidence.
