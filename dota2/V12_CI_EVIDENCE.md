@@ -235,3 +235,15 @@
 - Exact SHA: pending after corrective commit.
 - Scope: OpenDota, PandaScore, GitHub scheduler-health and HTTP error response bodies use shared bounded streaming reads.
 - Tests: slow success body, slow PandaScore body, slow scheduler-health body, slow HTTP 429 body.
+
+## V12 run #1326 — shared HTTP body deadline enforcement
+- Run ID: 48998794461
+- Exact SHA: 30726c4d5a444e1e4ed23588dd55977a7ff768a9
+- Conclusion: SUCCESS
+- python-tests: 472 tests, 1 expected skip.
+- parquet-pyarrow: 472 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- New streaming tests passed for OpenDota, PandaScore, scheduler health and HTTP error body handling.
+- Log also showed an ignored destructor warning in the fake HTTPError body fixture; the fixture close method is added in the next commit.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998794461

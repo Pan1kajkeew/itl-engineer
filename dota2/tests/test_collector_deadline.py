@@ -259,6 +259,9 @@ class _FakeStreamingBody:
         payload, self.payload = self.payload[:size], self.payload[size:]
         return payload
 
+    def close(self):
+        self.closed = True
+
 
 class _FakeStreamingResponse:
     status = 200
