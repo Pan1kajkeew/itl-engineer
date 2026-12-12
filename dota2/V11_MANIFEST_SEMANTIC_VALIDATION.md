@@ -27,3 +27,11 @@ Tests cover trusted-contract substitution, required/optional overlap, unknown me
 ## Limitations
 
 This report documents code and test coverage; it does not claim successful V11 CI until the exact V11 HEAD workflow has completed. ZIP external attributes/symlink metadata and full crash-injection coverage remain part of the wider V11 audit and are not claimed complete here.
+
+## V11 Restore Journal structural and state validation
+
+The journal reader now rejects duplicate JSON keys, unexpected envelope/document fields, unsupported or wrongly typed version values, malformed transaction IDs, empty generation IDs, invalid participant schemas, duplicate target paths, invalid role/action combinations, malformed SHA-256 values, and staging/backup paths that do not match the transaction-derived sibling names.
+
+For SQLite restores, the declared database participant and both WAL/SHM sidecar participants must agree. Participant progress must also agree with the transaction state: PREPARED requires every participant READY; COMMITTING permits only ready/installed/removed progress; COMMITTED requires every replacement INSTALLED and every sidecar REMOVED. This prevents a syntactically valid but internally contradictory journal from being treated as committed.
+
+Regression tests create valid-checksum tampered journals to exercise duplicate keys, duplicate participants, substituted staging paths, invalid hashes, and false PREPARED/COMMITTED states. These tests are isolated in temporary directories. The journal checksum is an integrity checksum, not a cryptographic signature or authenticity mechanism; filesystem access control remains part of the trust boundary.
