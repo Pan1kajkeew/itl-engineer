@@ -575,5 +575,34 @@ class DurableRestoreJournalTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "PREPARED journal"):
                 restore_journal._read_journal(journal)
 
+    def test_recovery_rejects_journal_target_outside_trusted_destination_set(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+            journal, document = self._captured_preparing_journal(root)
+            transaction_id = document["transaction_id"]
+            participant = document["entries"][1]
+            outside = root.parent / (root.name + "-outside-target")
+            participant["target"] = str(outside)
+            participant["staged"] = str(
+                outside.with_name(outside.name + f".restore.{transaction_id}.stage")
+            )
+            if participant["existed"]:
+                participant["backup"] = str(
+                    outside.with_name(outside.name + f".restore.{transaction_id}.backup")
+                )
+            self._write_journal_document(journal, document)
+
+            allowed = set(destinations.values())
+            allowed.update({Path(str(database) + "-wal"), Path(str(database) + "-shm")})
+            with self.assertRaisesRegex(RuntimeError, "outside the trusted destination set"):
+                restore_journal.recover_pending_restore(journal, allowed_targets=allowed)
+
+            self.assertTrue(journal.exists())
+            self.assertEqual(database.read_bytes(), b"old-database-generation")
+            self.assertEqual(fixtures.read_bytes(), b"old-fixtures-generation")
+            self.assertEqual(latest.read_bytes(), b"old-latest-generation")
+
+
 if __name__ == "__main__":
     unittest.main()
