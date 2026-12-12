@@ -556,5 +556,24 @@ class DurableRestoreJournalTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "new SHA-256"):
                 restore_journal._read_journal(journal)
 
+
+    def test_journal_rejects_false_committed_state_with_incomplete_participants(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal, document = self._captured_preparing_journal(root)
+            document["state"] = "COMMITTED"
+            self._write_journal_document(journal, document)
+            with self.assertRaisesRegex(RuntimeError, "COMMITTED journal"):
+                restore_journal._read_journal(journal)
+
+    def test_journal_rejects_prepared_state_with_incomplete_participants(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal, document = self._captured_preparing_journal(root)
+            document["state"] = "PREPARED"
+            self._write_journal_document(journal, document)
+            with self.assertRaisesRegex(RuntimeError, "PREPARED journal"):
+                restore_journal._read_journal(journal)
+
 if __name__ == "__main__":
     unittest.main()
