@@ -116,7 +116,7 @@ def _validate_journal_document(document: dict) -> None:
         or document["version"] != JOURNAL_VERSION
     ):
         raise RuntimeError("Unsupported restore journal version")
-    if document["state"] not in VALID_STATES:
+    if not isinstance(document["state"], str) or document["state"] not in VALID_STATES:
         raise RuntimeError("Unknown restore journal state")
     transaction_id = document["transaction_id"]
     generation_id = document["generation_id"]
@@ -147,9 +147,9 @@ def _validate_journal_document(document: dict) -> None:
         target_text = entry["target"]
         if not isinstance(name, str) or not name:
             raise RuntimeError("Restore journal participant name is invalid")
-        if role not in {"database", "runtime_file", "sqlite_sidecar"}:
+        if not isinstance(role, str) or role not in {"database", "runtime_file", "sqlite_sidecar"}:
             raise RuntimeError("Restore journal participant role is invalid")
-        if action not in {"replace", "remove"}:
+        if not isinstance(action, str) or action not in {"replace", "remove"}:
             raise RuntimeError("Restore journal participant action is invalid")
         if (role == "sqlite_sidecar") != (action == "remove"):
             raise RuntimeError("Restore journal sidecar action is invalid")
@@ -169,7 +169,7 @@ def _validate_journal_document(document: dict) -> None:
         if not isinstance(existed, bool):
             raise RuntimeError("Restore journal existed flag is invalid")
         status = entry["status"]
-        if status not in {
+        if not isinstance(status, str) or status not in {
             "PENDING", "STAGED", "BACKED_UP", "READY", "REMOVED",
             "INSTALLED", "ROLLED_BACK",
         }:
