@@ -134,3 +134,13 @@ The user has explicitly ruled out VDS access. This is a hard project constraint,
 - Keep secrets out of logs, reports and downloaded plaintext. Do not attempt to retrieve secret values.
 
 This boundary supersedes any earlier references in V11 documents to live VDS scans or server-side inventory.
+
+
+## Continuation update — rollback backup integrity and cleanup restartability
+
+- Added isolated fault-injection tests for a corrupted database rollback backup and a missing database rollback backup. Both cases must fail closed, leave the installed target untouched, and preserve the recovery journal rather than reporting rollback success.
+- Added a partial COMMITTED cleanup crash test that deletes one backup, terminates, then resumes cleanup through `recover_pending_restore`; the committed generation must remain intact and all residual stage/backup files must be removed.
+- Test commit: `9badbfd4561a4694f5ae6dada896fe1ea84164e2`.
+- Exact-head CI run `48982607590` is queued/pending for that test commit; no PASS claim until its jobs complete.
+- These tests use temporary directories and synthetic bytes only. No production runtime or production artifact was modified.
+- Gate 3 remains PARTIAL until the complete fault-injection matrix and exact-head CI evidence are reviewed.
