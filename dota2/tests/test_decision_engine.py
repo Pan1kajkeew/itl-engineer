@@ -127,6 +127,67 @@ class DirectionalDecisionTests(unittest.TestCase):
         self.assertEqual(result["fixture_lean"][0]["decision"], "WAIT")
         self.assertIn("плановое начало", " ".join(result["fixture_lean"][0]["blockers"]).lower())
 
+    def test_non_finite_or_boolean_form_and_elo_values_fail_closed(self):
+        form = {
+            "Team Yandex": {"games": 8, "wins": 7, "win_rate": float("nan")},
+            "Natus Vincere": {"games": 8, "wins": 1, "win_rate": 0.1},
+        }
+        elo = {
+            "Team Yandex": {"rating": float("inf"), "matches_in_sample": 8},
+            "Natus Vincere": {"rating": 1400.0, "matches_in_sample": 8},
+        }
+        result = assess_series_fixture(
+            self.fixture, self.strong_history(), form, elo, self.captured
+        )
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertIsNone(result["candidate_team"])
+        self.assertIsNone(result["recommended_team"])
+        self.assertEqual(result["numeric_probability"], None)
+        self.assertTrue(any("Elo не сравнивается" in x for x in result["evidence"]))
+        self.assertTrue(any("Форма не сравнивается" in x for x in result["evidence"]))
+
+    def test_invalid_sample_counts_do_not_raise_or_create_candidates(self):
+        form = {
+            "Team Yandex": {"games": float("nan"), "wins": True, "win_rate": 1.0},
+            "Natus Vincere": {"games": 8, "wins": 8, "win_rate": 1.0},
+        }
+        elo = {
+            "Team Yandex": {"rating": 1600.0, "matches_in_sample": float("inf")},
+            "Natus Vincere": {"rating": 1400.0, "matches_in_sample": 8},
+        }
+        result = assess_series_fixture(
+            self.fixture, [], form, elo, self.captured
+        )
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertIsNone(result["candidate_team"])
+        self.assertEqual(result["sample"]["Team Yandex"]["form_maps"], 0)
+        self.assertEqual(result["sample"]["Team Yandex"]["elo_maps"], 0)
+        self.assertTrue(any("счётчики выборки" in x for x in result["evidence"]))
+
+    def test_duplicate_normalized_teams_are_rejected(self):
+        fixture = dict(self.fixture, teams=["Team Alpha", "team alpha"])
+        result = assess_series_fixture(
+            fixture, [], {}, {}, self.captured
+        )
+        self.assertEqual(result["decision"], "PASS")
+        self.assertIsNone(result["candidate_team"])
+        self.assertTrue(result["blockers"])
+
+    def test_malformed_head_to_head_rows_and_non_finite_timestamps_are_ignored(self):
+        fixture = dict(self.fixture, teams=["Team Alpha", "Team Beta"])
+        matches = [
+            None,
+            "invalid-row",
+            {"radiant_name": "Team Alpha", "dire_name": "Team Beta", "radiant_win": True, "start_time": float("nan")},
+            {"radiant_name": "Team Alpha", "dire_name": "Team Beta", "radiant_win": True, "start_time": "bad"},
+        ]
+        result = assess_series_fixture(
+            fixture, matches, {}, {}, self.captured
+        )
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertIsNone(result["candidate_team"])
+        self.assertIn("Личных карт недостаточно для отдельного вывода.", result["evidence"])
+
 
 if __name__ == "__main__":
     unittest.main()
