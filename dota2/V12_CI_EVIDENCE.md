@@ -88,3 +88,17 @@
 ## Current change
 - SQLite migration now rejects negative PRAGMA user_version before any schema mutation.
 - One regression test added; exact-head CI pending.
+
+## V12 run #1312 — negative SQLite schema version
+- Run ID: 48996935056
+- Exact SHA: 010503850ffb02d3bc55c7b8ea55d0122eaafaf0
+- Conclusion: SUCCESS
+- python-tests: 457 tests, 1 expected skip.
+- parquet-pyarrow: 457 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996935056
+
+## Current change
+- SQLite checkpoint helper now rejects missing and zero-byte sources before opening source or touching destination.
+- Two regression tests added; exact-head CI pending.

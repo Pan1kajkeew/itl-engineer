@@ -48,9 +48,9 @@
       ]
     },
     {
-      "source_sha": "72e79d4a5839e48a4a9ae9eb383d8b7df36c7a6b",
+      "source_sha": "010503850ffb02d3bc55c7b8ea55d0122eaafaf0",
       "findings": [
-        "V12-F-005"
+        "V12-F-006"
       ],
       "locked_at": null,
       "reopen_reason": null,
@@ -58,7 +58,9 @@
       "name": "SQLite reliability",
       "status": "CI_VALIDATION",
       "test_names": [
-        "test_negative_schema_version_is_rejected_without_mutation"
+        "test_negative_schema_version_is_rejected_without_mutation",
+        "test_checkpoint_backup_rejects_missing_source_without_creating_database",
+        "test_checkpoint_backup_rejects_empty_source_without_replacing_existing_backup"
       ],
       "dependencies": [
         "SQLite connection policy",
@@ -66,7 +68,7 @@
         "backup API"
       ],
       "tested_sha": null,
-      "test_count": 1,
+      "test_count": 3,
       "ci_run_id": null,
       "ci_conclusion": null
     },

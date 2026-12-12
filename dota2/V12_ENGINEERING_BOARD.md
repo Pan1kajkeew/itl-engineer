@@ -6,7 +6,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 |---|---|---:|---|---|
 | V12-001 | Manifest semantic validation | P0 | PASS_LOCKED | Builder/validator metadata contract fixed; 24 dedicated tests pass; exact-head run #1310 |
 | V12-002 | Restore Journal / rollback | P0 | PASS_LOCKED | 43 dedicated tests passed; role-matrix covers runtime_file, SQLite WAL and SHM missing/corrupt backups; exact-head run #1307 |
-| V12-003 | SQLite reliability | P0 | CI_VALIDATION | migrate_schema accepted negative PRAGMA user_version as an old schema; fail-closed guard and regression test added; await CI |
+| V12-003 | SQLite reliability | P0 | CI_VALIDATION | Negative schema-version guard plus missing/zero-byte checkpoint source guards and regression tests; await CI |
 | V12-004 | Historical integrity / inventory | P0 | OPEN | Audit manifest/inventory correctness and scope limitations |
 | V12-005 | Backup encryption compatibility | P0 | OPEN | Separate artifact provenance from synthetic encryption roundtrips |
 | V12-006 | ZIP and path validation | P0 | OPEN | Audit archive metadata/path policy and compatibility |

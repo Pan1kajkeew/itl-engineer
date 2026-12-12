@@ -34,3 +34,9 @@
 - Found migrate_schema silently treated negative PRAGMA user_version as an old schema.
 - Added a fail-closed negative-version guard and regression test that verifies no schema mutation.
 - Await exact-head CI before closing the finding or locking SQLite reliability.
+
+## V12-F-006 — implementation
+- Found that sqlite3.connect() creates an empty database for a missing source and accepts a zero-byte file.
+- Added preflight checks to _sqlite_checkpoint_backup before opening the source or touching the destination.
+- Added missing-source and empty-source regression tests.
+- Await exact-head CI before closing the finding or locking SQLite reliability.

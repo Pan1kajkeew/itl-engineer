@@ -834,6 +834,14 @@ def _sqlite_checkpoint_backup(source: Path, destination: Path) -> dict:
     """Checkpoint and create a transactionally consistent standalone SQLite backup."""
     import sqlite3
 
+    # sqlite3.connect() silently creates a new empty database for a missing
+    # path, and also accepts a zero-byte file as an empty database. Never let a
+    # missing/truncated canonical source become a seemingly valid empty backup.
+    if not source.is_file():
+        raise RuntimeError(f"SQLite checkpoint source database is missing: {source}")
+    if source.stat().st_size == 0:
+        raise RuntimeError(f"SQLite checkpoint source database is empty: {source}")
+
     source_db = sqlite3.connect(source, timeout=30)
     destination_db = None
     try:

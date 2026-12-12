@@ -22,7 +22,8 @@
 - [x] V12-001 Manifest builder contract fix; 24 dedicated tests pass and component is PASS_LOCKED.
 
 ### In progress
-- [ ] V12-003 SQLite migration negative-version guard; exact-head CI pending.
+- [x] V12-003 negative schema-version guard; verified by run #1312.
+- [ ] V12-003 missing/zero-byte checkpoint source guard; exact-head CI pending.
 - [ ] Remaining V12 component audits and additional locks (V12-004 onward).
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
