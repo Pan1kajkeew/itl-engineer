@@ -28,7 +28,7 @@ from .live import tracked_live_games
 from .live_engine import assess_live_game
 from .providers.opendota import fetch_live
 from .quality import parse_time
-from .store import Store
+from .store import SCHEMA_VERSION, Store
 from .checkpoint_manifest import (
     MANIFEST_MEMBER, build_checkpoint_manifest, validate_checkpoint_manifest,
 )
@@ -212,6 +212,12 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
             integrity = result[0] if result else "no_result"
             if integrity != "ok":
                 raise RuntimeError(f"{context}: SQLite integrity_check failed: {integrity}")
+            schema_version = int(db.execute("PRAGMA user_version").fetchone()[0])
+            if schema_version < 0 or schema_version > SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"{context}: SQLite schema version {schema_version} is outside "
+                    f"the supported range 0..{SCHEMA_VERSION}"
+                )
 
             table_names = [
                 str(row[0])
@@ -240,6 +246,7 @@ def _validate_sqlite_database(payload: bytes, context: str) -> dict:
                 )
             return {
                 "integrity": integrity,
+                "schema_version": schema_version,
                 "foreign_key_violations": len(foreign_key_violations),
                 "state_rows": table_counts.get("state", 0),
                 "sent_event_rows": table_counts.get("sent_events", 0),
