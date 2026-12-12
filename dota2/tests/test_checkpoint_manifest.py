@@ -246,5 +246,27 @@ class CheckpointManifestTests(unittest.TestCase):
                 required_members=set(), optional_members={"C:/runtime/state.json"},
             )
 
+
+    def test_builder_rejects_members_outside_required_optional_contract(self):
+        members = dict(self.members)
+        members["unexpected.bin"] = b"unclassified"
+        with self.assertRaisesRegex(ValueError, "Unknown checkpoint members"):
+            build_checkpoint_manifest(
+                members, generation_id="unknown-member",
+                required_members=self.required, optional_members=self.optional,
+            )
+
+    def test_manifest_rejects_boolean_format_version(self):
+        manifest = json.loads(build_checkpoint_manifest(
+            self.members, generation_id="boolean-version",
+            required_members=self.required, optional_members=self.optional,
+        ))
+        manifest["manifest_format_version"] = True
+        with self.assertRaisesRegex(ValueError, "Unsupported checkpoint manifest version"):
+            validate_checkpoint_manifest(
+                self._refingerprint(manifest), self.members,
+                required_members=self.required, optional_members=self.optional,
+            )
+
 if __name__ == "__main__":
     unittest.main()
