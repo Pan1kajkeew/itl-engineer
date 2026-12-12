@@ -19,3 +19,8 @@
 - Added two role-matrix fault-injection tests for missing/corrupt backups across runtime_file, SQLite WAL and SQLite SHM.
 - Exact-head run #1307 passed: 454 Python tests (1 expected skip), 454 PyArrow tests, container build.
 - Locked Restore Journal component V12-002; do not repeat its full audit unless source/dependencies change or regression evidence appears.
+
+## V12-F-004 — implementation
+- Found that the Manifest builder accepted truthy non-string/whitespace generation IDs and non-string project Git SHA values.
+- Tightened builder input validation and added two regression tests.
+- Await exact-head CI before closing the finding or locking Manifest.

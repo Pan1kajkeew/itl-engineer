@@ -4,7 +4,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 
 | ID | Component | Priority | Status | Current evidence / next action |
 |---|---|---:|---|---|
-| V12-001 | Manifest semantic validation | P0 | OPEN | Audit builder/parser semantic invariants and adversarial cases |
+| V12-001 | Manifest semantic validation | P0 | CI_VALIDATION | Builder emitted manifests with invalid non-string/blank generation metadata; validation and regression tests added; await CI |
 | V12-002 | Restore Journal / rollback | P0 | PASS_LOCKED | 43 dedicated tests passed; role-matrix covers runtime_file, SQLite WAL and SHM missing/corrupt backups; exact-head run #1307 |
 | V12-003 | SQLite reliability | P0 | OPEN | Audit connection policy, migrations, backup and integrity boundaries |
 | V12-004 | Historical integrity / inventory | P0 | OPEN | Audit manifest/inventory correctness and scope limitations |

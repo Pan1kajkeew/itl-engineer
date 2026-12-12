@@ -4,18 +4,27 @@
   "policy": "Locks are scoped to exact source/dependency state and explicit evidence. Inherited results alone do not create V12 locks.",
   "components": [
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "1f4f30aba55b1b4835b63a4e4ca9753799539813",
+      "findings": [
+        "V12-F-004"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-001",
       "name": "Manifest semantic validation",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_builder_rejects_non_string_or_blank_generation_id",
+        "test_builder_rejects_non_string_project_git_sha"
+      ],
       "dependencies": [
         "checkpoint_manifest",
         "restore contract"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 2,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

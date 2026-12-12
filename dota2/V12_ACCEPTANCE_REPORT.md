@@ -18,7 +18,8 @@
 - [x] Restore Journal role-matrix backup fault injection (V12-F-003); V12-002 is PASS_LOCKED after 43 dedicated tests passed.
 
 ### In progress
-- [ ] V12 component audits and additional locks (V12-001 onward).
+- [ ] V12-001 Manifest builder contract fix; exact-head CI pending.
+- [ ] Remaining V12 component audits and additional locks (V12-003 onward).
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
 

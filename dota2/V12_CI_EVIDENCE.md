@@ -51,3 +51,17 @@
 - container-build: SUCCESS.
 - production-readonly-audit: SKIPPED.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996544765
+
+## V12 run #1309 — acceptance documentation
+- Run ID: 48996614341
+- Exact SHA: 1f4f30aba55b1b4835b63a4e4ca9753799539813
+- Conclusion: SUCCESS
+- python-tests: 454 tests, 1 expected skip.
+- parquet-pyarrow: 454 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996614341
+
+## Current change
+- Manifest builder now rejects invalid generation_id and explicit non-string project_git_sha inputs.
+- Two regression tests added; exact-head CI pending.
