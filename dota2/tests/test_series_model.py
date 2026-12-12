@@ -815,7 +815,7 @@ class SeriesModelTests(unittest.TestCase):
     def test_persisted_observation_deduplicates_player_ids_and_drops_cross_team_conflicts(self):
         observation = self._observation("101", "77", 100)
         duplicate_same_team = dict(observation["players"][0])
-        conflicting_team = dict(observation["players"][1], team_name="Team Alpha")
+        conflicting_team = dict(observation["players"][5], team_name="Team Alpha")
         observation["players"].extend([duplicate_same_team, conflicting_team])
         cleaned = _clean_series_model_observation(observation)
         self.assertIsNotNone(cleaned)
