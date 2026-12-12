@@ -40,3 +40,9 @@
 - Added preflight checks to _sqlite_checkpoint_backup before opening the source or touching the destination.
 - Added missing-source and empty-source regression tests.
 - Await exact-head CI before closing the finding or locking SQLite reliability.
+
+## V12-F-005 / V12-F-006 — verified
+- Negative SQLite schema versions are now rejected before migration.
+- Missing and zero-byte checkpoint sources are rejected before opening source or touching destination.
+- All 14 dedicated SQLite reliability tests passed in exact-head run #1313; 459 Python tests (1 expected skip), 459 PyArrow tests and container build passed.
+- Locked SQLite component V12-003 for the reviewed scope. Reopen only on relevant source/dependency changes or regression evidence.

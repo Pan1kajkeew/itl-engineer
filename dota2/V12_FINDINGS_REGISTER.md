@@ -22,14 +22,14 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Added two regression tests covering integer/boolean/blank generation IDs and non-string project SHA.
 - This is a confirmed builder/validator contract mismatch; exact-head CI must pass before closing it.
 
-| V12-F-005 | SQLite migrations | High | migrate_schema treated negative PRAGMA user_version as an older schema and silently migrated it to the current version instead of rejecting invalid metadata. | Exact-head run #1312 | FIXED + VERIFIED |
+| V12-F-005 | SQLite migrations | High | migrate_schema treated negative PRAGMA user_version as an older schema and silently migrated it to the current version instead of rejecting invalid metadata. | Regression test and exact-head run #1313 | FIXED + VERIFIED |
 
 ## V12-F-005 implementation
 - Reject negative schema versions before any migration transaction or schema mutation.
 - Added regression test proving user_version remains -1 and no application table is created.
 - This is a confirmed fail-closed migration validation defect; exact-head CI must pass before closing.
 
-| V12-F-006 | SQLite checkpoint backup | High | sqlite3.connect() creates a new empty database when the source path is missing and accepts a zero-byte file; the backup helper could therefore create an apparently valid empty checkpoint instead of failing closed. | _sqlite_checkpoint_backup opened the source before checking existence or size | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-006 | SQLite checkpoint backup | High | sqlite3.connect() creates a new empty database when the source path is missing and accepts a zero-byte file; the backup helper could therefore create an apparently valid empty checkpoint instead of failing closed. | Missing/empty source regression tests and exact-head run #1313 | FIXED + VERIFIED |
 
 ## V12-F-006 implementation
 - Require the source path to be an existing regular file with non-zero size before opening it.

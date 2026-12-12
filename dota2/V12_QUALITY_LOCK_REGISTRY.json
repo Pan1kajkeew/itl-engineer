@@ -48,15 +48,13 @@
       ]
     },
     {
-      "source_sha": "010503850ffb02d3bc55c7b8ea55d0122eaafaf0",
-      "findings": [
-        "V12-F-006"
-      ],
-      "locked_at": null,
+      "source_sha": "eba9ad2159f332d21dec2e711e5edeff05ada0e2",
+      "findings": [],
+      "locked_at": "2026-12-12T16:22:35Z",
       "reopen_reason": null,
       "component_id": "V12-003",
       "name": "SQLite reliability",
-      "status": "CI_VALIDATION",
+      "status": "PASS_LOCKED",
       "test_names": [
         "test_negative_schema_version_is_rejected_without_mutation",
         "test_checkpoint_backup_rejects_missing_source_without_creating_database",
@@ -67,10 +65,10 @@
         "migrations",
         "backup API"
       ],
-      "tested_sha": null,
-      "test_count": 3,
-      "ci_run_id": null,
-      "ci_conclusion": null
+      "tested_sha": "eba9ad2159f332d21dec2e711e5edeff05ada0e2",
+      "test_count": 14,
+      "ci_run_id": 48997105417,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

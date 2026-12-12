@@ -102,3 +102,14 @@
 ## Current change
 - SQLite checkpoint helper now rejects missing and zero-byte sources before opening source or touching destination.
 - Two regression tests added; exact-head CI pending.
+
+## V12 run #1313 — SQLite reliability fixes
+- Run ID: 48997105417
+- Exact SHA: eba9ad2159f332d21dec2e711e5edeff05ada0e2
+- Conclusion: SUCCESS
+- python-tests: 459 tests, 1 expected skip.
+- parquet-pyarrow: 459 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated SQLite tests: 14 passed, including negative schema version, missing source and zero-byte source.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997105417
