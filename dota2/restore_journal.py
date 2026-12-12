@@ -264,7 +264,9 @@ def atomic_restore_files(
     recover_pending_restore(journal)
 
     transaction_id = uuid.uuid4().hex
-    generation_id = uuid.uuid4().hex
+    generation_id = generation_id or uuid.uuid4().hex
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise RuntimeError("Restore generation_id must be a non-empty string")
     entries: list[dict] = []
 
     for name, payload in restored_files.items():
