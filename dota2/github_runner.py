@@ -6,8 +6,10 @@ import io
 import json
 import os
 import shutil
+import stat
 import tempfile
 import time
+import unicodedata
 import uuid
 import urllib.error
 import urllib.parse
@@ -190,6 +192,46 @@ def _github_request(url: str, accept: str = "application/vnd.github+json"):
                 raise
         time.sleep(1.0 * (attempt + 1))
     raise RuntimeError("GitHub request failed after transient retries") from last_error
+
+
+def _validated_zip_infos(
+    archive: zipfile.ZipFile,
+    context: str,
+    *,
+    allow_directories: bool,
+) -> list[zipfile.ZipInfo]:
+    """Reject ambiguous paths and non-regular ZIP members before reading payloads."""
+    infos = archive.infolist()
+    seen = set()
+    for info in infos:
+        name = info.filename
+        if (
+            not isinstance(name, str) or not name or "\\x00" in name
+            or name.startswith("/") or "\\\\" in name
+        ):
+            raise RuntimeError(f"{context}: unsafe ZIP member path")
+        raw = name[:-1] if info.is_dir() and name.endswith("/") else name
+        parts = raw.split("/")
+        if not raw or any(part in {"", ".", ".."} for part in parts):
+            raise RuntimeError(f"{context}: unsafe ZIP member path")
+        normalized = unicodedata.normalize("NFC", raw).casefold()
+        if normalized in seen:
+            raise RuntimeError(f"{context}: duplicate or colliding ZIP member path")
+        seen.add(normalized)
+
+        if info.flag_bits & 0x1:
+            raise RuntimeError(f"{context}: encrypted ZIP members are not supported")
+        mode = (info.external_attr >> 16) & 0xFFFF
+        kind = stat.S_IFMT(mode)
+        if kind not in {0, stat.S_IFREG, stat.S_IFDIR}:
+            raise RuntimeError(f"{context}: non-regular ZIP member type is forbidden")
+        if kind == stat.S_IFDIR and not info.is_dir():
+            raise RuntimeError(f"{context}: ZIP directory metadata/name mismatch")
+        if info.is_dir() and kind == stat.S_IFREG:
+            raise RuntimeError(f"{context}: ZIP file metadata/name mismatch")
+        if info.is_dir() and not allow_directories:
+            raise RuntimeError(f"{context}: directory entries are not allowed")
+    return infos
 
 
 def _validate_sqlite_database(payload: bytes, context: str) -> dict:
@@ -418,22 +460,26 @@ def restore_runtime_state() -> bool:
                 accept="application/vnd.github+json",
             )
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as outer:
+                outer_infos = _validated_zip_infos(
+                    outer, "Outer runtime artifact ZIP", allow_directories=True
+                )
                 bad_member = outer.testzip()
                 if bad_member is not None:
                     raise RuntimeError(f"Outer runtime artifact ZIP CRC failed: {bad_member}")
-                members = [name for name in outer.namelist() if name.endswith("runtime-state.enc")]
+                members = [info.filename for info in outer_infos if not info.is_dir() and info.filename.endswith("runtime-state.enc")]
                 if len(members) != 1:
                     raise RuntimeError("Artifact does not contain exactly one encrypted state file")
                 encrypted = outer.read(members[0])
 
             plain = _decrypt_runtime_state(encrypted)
             with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+                inner_infos = _validated_zip_infos(
+                    archive, "Encrypted runtime archive ZIP", allow_directories=False
+                )
                 bad_member = archive.testzip()
                 if bad_member is not None:
                     raise RuntimeError(f"Inner runtime archive ZIP CRC failed: {bad_member}")
-                archive_names = archive.namelist()
-                if len(archive_names) != len(set(archive_names)):
-                    raise RuntimeError("Encrypted runtime archive contains duplicate member paths")
+                archive_names = [info.filename for info in inner_infos]
                 if MANIFEST_MEMBER in archive_names:
                     candidate_manifest_bytes = archive.read(MANIFEST_MEMBER)
                     archive_members = {
@@ -723,12 +769,13 @@ def restore_local_runtime_state_artifact() -> bool:
 
     manifest_bytes = None
     with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        inner_infos = _validated_zip_infos(
+            archive, "Local runtime archive ZIP", allow_directories=False
+        )
         bad_member = archive.testzip()
         if bad_member is not None:
             raise RuntimeError(f"Local runtime archive ZIP CRC failed: {bad_member}")
-        archive_names = archive.namelist()
-        if len(archive_names) != len(set(archive_names)):
-            raise RuntimeError("Local runtime archive contains duplicate member paths")
+        archive_names = [info.filename for info in inner_infos]
         if MANIFEST_MEMBER in archive_names:
             manifest_bytes = archive.read(MANIFEST_MEMBER)
             archive_members = {
