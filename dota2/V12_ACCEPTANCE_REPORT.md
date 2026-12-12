@@ -14,6 +14,7 @@
 - [x] V12-002 Restore Journal PASS_LOCKED; V12-016 CI branch trigger PASS_LOCKED.
 - [x] V12-001 Manifest semantic validation PASS_LOCKED after builder/validator contract fix.
 - [x] V12-003 SQLite reliability PASS_LOCKED for connection policy, migrations and checkpoint backup creation.
+- [x] V12-004 Historical integrity / inventory PASS_LOCKED for JSON/GZIP, manifest loading/building and supported inventory parsers.
 - [x] V12-016 GitHub Actions branch trigger set to PASS_LOCKED.
 
 ### Completed
@@ -26,7 +27,7 @@
 - [x] V12-003 negative schema-version guard; verified by run #1312.
 - [x] V12-003 missing/zero-byte checkpoint source guard; 14 dedicated SQLite tests pass and component is PASS_LOCKED.
 - [x] V12-004 historical JSON/GZIP duplicate-key rejection; verified by run #1315.
-- [ ] V12-004 manifest loader/builder strictness; exact-head CI pending.
+- [x] V12-004 manifest loader/builder strictness; 37 dedicated tests pass and component is PASS_LOCKED.
 - [ ] Remaining V12 component audits and additional locks (V12-005 onward).
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.

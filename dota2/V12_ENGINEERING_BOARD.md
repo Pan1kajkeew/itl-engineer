@@ -7,7 +7,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-001 | Manifest semantic validation | P0 | PASS_LOCKED | Builder/validator metadata contract fixed; 24 dedicated tests pass; exact-head run #1310 |
 | V12-002 | Restore Journal / rollback | P0 | PASS_LOCKED | 43 dedicated tests passed; role-matrix covers runtime_file, SQLite WAL and SHM missing/corrupt backups; exact-head run #1307 |
 | V12-003 | SQLite reliability | P0 | PASS_LOCKED | 14 dedicated tests cover connection policy, migrations, backup API, negative schema version and missing/empty checkpoint source; exact-head run #1313 |
-| V12-004 | Historical integrity / inventory | P0 | CI_VALIDATION | Strict duplicate-key parsing plus builder metadata validation for manifest creation/loading; five regressions; await CI |
+| V12-004 | Historical integrity / inventory | P0 | PASS_LOCKED | 37 dedicated tests; strict JSON/GZIP duplicate-key rejection and manifest metadata validation; exact-head run #1316 |
 | V12-005 | Backup encryption compatibility | P0 | OPEN | Separate artifact provenance from synthetic encryption roundtrips |
 | V12-006 | ZIP and path validation | P0 | OPEN | Audit archive metadata/path policy and compatibility |
 | V12-007 | Collector deadlines | P1 | OPEN | Audit monotonic deadline propagation through HTTP/retry |

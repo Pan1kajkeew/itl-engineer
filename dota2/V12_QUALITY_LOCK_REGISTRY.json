@@ -71,15 +71,13 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "804f9a98a60f0c4d734c125da15549b45e80acb2",
-      "findings": [
-        "V12-F-008"
-      ],
-      "locked_at": null,
+      "source_sha": "e4004ef6afa9605a01b0bc495f76aaddacb6f9b8",
+      "findings": [],
+      "locked_at": "2026-12-12T16:26:00Z",
       "reopen_reason": null,
       "component_id": "V12-004",
       "name": "Historical integrity / inventory",
-      "status": "CI_VALIDATION",
+      "status": "PASS_LOCKED",
       "test_names": [
         "test_duplicate_json_object_keys_are_reported_as_parse_failure",
         "test_duplicate_nested_gzip_json_object_keys_are_reported_as_parse_failure",
@@ -91,10 +89,10 @@
         "historical_integrity",
         "manifest"
       ],
-      "tested_sha": null,
-      "test_count": 5,
-      "ci_run_id": null,
-      "ci_conclusion": null
+      "tested_sha": "e4004ef6afa9605a01b0bc495f76aaddacb6f9b8",
+      "test_count": 37,
+      "ci_run_id": 48997457033,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

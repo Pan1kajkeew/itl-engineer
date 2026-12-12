@@ -56,3 +56,10 @@
 - Found historical manifest builder/loader inconsistencies: invalid explicit metadata types could be emitted and duplicate JSON keys were accepted when loading.
 - Added builder type/non-empty validation and strict duplicate-key parsing in the loader.
 - Added three regression tests; await exact-head CI before closing the finding or locking Historical Integrity.
+
+## V12-F-007 / V12-F-008 — verified
+- Historical JSON and GZIP/JSON parsing now rejects duplicate object keys at any nesting depth.
+- Historical manifest loading uses strict duplicate-key parsing.
+- Historical manifest builder rejects invalid explicit generation_id and project_git_sha values.
+- All 37 dedicated Historical Integrity tests passed in exact-head run #1316; 464 Python tests (1 expected skip), 464 PyArrow tests and container build passed.
+- Locked Historical Integrity component V12-004 for the reviewed scope. This code lock does not represent a production filesystem inventory.

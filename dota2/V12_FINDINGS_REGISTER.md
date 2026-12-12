@@ -36,7 +36,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Checks occur before the destination backup is deleted or replaced.
 - Added tests for missing source (must not create a database) and zero-byte source (must preserve an existing destination backup).
 
-| V12-F-007 | Historical JSON/GZIP integrity | Medium | Inventory parser used json.loads() and silently collapsed duplicate object keys, marking ambiguous JSON as parsed successfully. | Strict parser regressions and exact-head run #1315 | FIXED + VERIFIED |
+| V12-F-007 | Historical JSON/GZIP integrity | Medium | Inventory parser used json.loads() and silently collapsed duplicate object keys, marking ambiguous JSON as parsed successfully. | Strict JSON/GZIP regression tests and exact-head run #1316 | FIXED + VERIFIED |
 
 ## V12-F-007 implementation
 - Added strict JSON parsing that rejects duplicate keys at every nesting depth.
@@ -44,7 +44,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Added plain JSON and nested GZIP/JSON duplicate-key regression tests.
 - GZIP CRC may pass while semantic JSON parsing fails; report both statuses independently.
 
-| V12-F-008 | Historical manifest contract | Medium | Manifest builder accepted non-string/blank generation IDs and non-string project Git SHAs; manifest loader used a permissive JSON decoder that accepted duplicate keys. | build_manifest and _load_manifest did not enforce the same metadata/JSON constraints as the checkpoint manifest | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-008 | Historical manifest contract | Medium | Manifest builder accepted non-string/blank generation IDs and non-string project Git SHAs; manifest loader used a permissive JSON decoder that accepted duplicate keys. | Three regressions and exact-head run #1316 | FIXED + VERIFIED |
 
 ## V12-F-008 implementation
 - Reject explicitly supplied generation IDs unless they are non-empty strings.

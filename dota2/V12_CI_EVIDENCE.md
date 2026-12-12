@@ -141,3 +141,14 @@
 - Historical manifest loader now rejects duplicate object keys.
 - Historical manifest builder validates generation_id and project_git_sha types.
 - Three regression tests added; exact-head CI pending.
+
+## V12 run #1316 — historical manifest strictness
+- Run ID: 48997457033
+- Exact SHA: e4004ef6afa9605a01b0bc495f76aaddacb6f9b8
+- Conclusion: SUCCESS
+- python-tests: 464 tests, 1 expected skip.
+- parquet-pyarrow: 464 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated Historical Integrity tests: 37 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997457033
