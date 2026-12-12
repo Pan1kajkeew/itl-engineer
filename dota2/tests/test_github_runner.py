@@ -13,7 +13,8 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
-from cryptography.fernet import Fernet
+from cryptography.exceptions import InvalidTag
+from cryptography.fernet import Fernet, InvalidToken
 
 import dota2.github_runner as github_runner
 from dota2.historical_calibration import HISTORY_FILENAME, MODEL_FILENAME, REPORT_FILENAME
@@ -962,10 +963,14 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
         payload = b"runtime-state-authenticated-payload"
         with patch.object(github_runner, "STATE_KEY", key.decode("ascii")):
             encrypted = github_runner._encrypt_runtime_state(payload)
-            for offset in (len(github_runner.RUNTIME_STATE_MAGIC), len(encrypted) - 1):
+            for offset in (
+                len(github_runner.RUNTIME_STATE_MAGIC),
+                len(github_runner.RUNTIME_STATE_MAGIC) + 12,
+                len(encrypted) - 1,
+            ):
                 tampered = bytearray(encrypted)
                 tampered[offset] ^= 0x01
-                with self.assertRaises(Exception):
+                with self.assertRaises(InvalidTag):
                     github_runner._decrypt_runtime_state(bytes(tampered))
             legacy = Fernet(key).encrypt(payload)
             self.assertEqual(github_runner._decrypt_runtime_state(legacy), payload)
@@ -978,7 +983,7 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
             corrupted_header[0] ^= 0x01
             unknown_version = b"DOTA2TY-RUNTIME-STATE-V3\\x00" + encrypted[len(github_runner.RUNTIME_STATE_MAGIC):]
             for candidate in (bytes(corrupted_header), unknown_version):
-                with self.assertRaises(Exception):
+                with self.assertRaises(InvalidToken):
                     github_runner._decrypt_runtime_state(candidate)
 
     def test_aes_gcm_v2_rejects_truncated_header_and_wrong_key(self):
@@ -991,7 +996,7 @@ class RuntimeStateAesGcmRestoreTests(unittest.TestCase):
             encrypted = github_runner._encrypt_runtime_state(b"payload")
         other_key = Fernet.generate_key()
         with patch.object(github_runner, "STATE_KEY", other_key.decode("ascii")):
-            with self.assertRaises(Exception):
+            with self.assertRaises(InvalidTag):
                 github_runner._decrypt_runtime_state(encrypted)
 
 

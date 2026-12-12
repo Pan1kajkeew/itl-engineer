@@ -28,9 +28,13 @@
 - [x] V12-003 missing/zero-byte checkpoint source guard; 14 dedicated SQLite tests pass and component is PASS_LOCKED.
 - [x] V12-004 historical JSON/GZIP duplicate-key rejection; verified by run #1315.
 - [x] V12-004 manifest loader/builder strictness; 37 dedicated tests pass and component is PASS_LOCKED.
-- [ ] Remaining V12 component audits and additional locks (V12-005 onward).
+- [ ] V12-017 encryption envelope test hardening; exact-head CI pending.
+- [ ] Remaining V12 component audits and additional locks.
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
+
+### Blocked
+- [ ] V12-005 real historical AES-GCM production artifact compatibility: NOT VERIFIED; current accessible production artifact is Fernet. No VDS scan under GitHub-only boundary.
 
 ### Scope boundary
 GitHub-only. No VDS/SSH, production mutation, deployment or secret access. Production filesystem inventory remains out of scope. The production-readonly-audit job was skipped and is not represented as a successful audit.

@@ -8,7 +8,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-002 | Restore Journal / rollback | P0 | PASS_LOCKED | 43 dedicated tests passed; role-matrix covers runtime_file, SQLite WAL and SHM missing/corrupt backups; exact-head run #1307 |
 | V12-003 | SQLite reliability | P0 | PASS_LOCKED | 14 dedicated tests cover connection policy, migrations, backup API, negative schema version and missing/empty checkpoint source; exact-head run #1313 |
 | V12-004 | Historical integrity / inventory | P0 | PASS_LOCKED | 37 dedicated tests; strict JSON/GZIP duplicate-key rejection and manifest metadata validation; exact-head run #1316 |
-| V12-005 | Backup encryption compatibility | P0 | OPEN | Separate artifact provenance from synthetic encryption roundtrips |
+| V12-005 | Production backup format compatibility | P0 | BLOCKED | Current accessible production artifacts are Fernet; real historical AES-GCM artifact not confirmed; GitHub-only scope excludes VDS scan |
 | V12-006 | ZIP and path validation | P0 | OPEN | Audit archive metadata/path policy and compatibility |
 | V12-007 | Collector deadlines | P1 | OPEN | Audit monotonic deadline propagation through HTTP/retry |
 | V12-008 | Provider adapters / quota | P1 | OPEN | Audit rate limits, retries, timeouts and provider contracts |
@@ -20,5 +20,6 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-014 | API / Dashboard / Telegram | P2 | OPEN | Audit contracts, rendering and duplicate notifications |
 | V12-015 | Monitoring / operations | P2 | OPEN | Audit diagnostics, health and failure reporting |
 | V12-016 | GitHub Actions branch trigger | P1 | PASS_LOCKED | research/** push trigger verified by exact-head run #1305 |
+| V12-017 | Runtime encryption envelope implementation | P0 | CI_VALIDATION | Tightened AES-GCM/legacy Fernet failure assertions; await exact-head CI |
 
 PASS_LOCKED items are not subjected to repeated full audits while their relevant source and dependency contracts remain unchanged and no regression evidence exists. Required integration compatibility checks still run when dependencies change. Reopen only on relevant changes or new evidence.

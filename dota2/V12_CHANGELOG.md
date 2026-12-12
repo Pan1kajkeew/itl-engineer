@@ -63,3 +63,8 @@
 - Historical manifest builder rejects invalid explicit generation_id and project_git_sha values.
 - All 37 dedicated Historical Integrity tests passed in exact-head run #1316; 464 Python tests (1 expected skip), 464 PyArrow tests and container build passed.
 - Locked Historical Integrity component V12-004 for the reviewed scope. This code lock does not represent a production filesystem inventory.
+
+## V12-F-009 / V12-F-010
+- Tightened AES-GCM envelope tests to require InvalidTag for nonce/ciphertext/tag tampering and wrong keys, and InvalidToken for unknown/corrupted headers.
+- Kept production artifact compatibility separate: current accessible production artifact is Fernet; real historical AES-GCM artifact remains NOT FOUND / NOT CONFIRMED in inspected GitHub evidence.
+- V12-005 remains BLOCKED; V12-017 covers only the implementation/test contract.

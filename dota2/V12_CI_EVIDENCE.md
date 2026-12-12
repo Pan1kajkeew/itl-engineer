@@ -152,3 +152,18 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated Historical Integrity tests: 37 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997457033
+
+## V12 run #1317 — Historical Integrity quality-lock documentation
+- Run ID: 48997566211
+- Exact SHA: eb5ee4d00fbaa174c458e8e5f78a20109ba7e74a
+- Conclusion: SUCCESS
+- python-tests: 464 tests, 1 expected skip.
+- parquet-pyarrow: 464 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997566211
+
+## Current change
+- Tightened AES-GCM envelope tests to assert exact authentication/format exceptions.
+- Added ciphertext tampering to existing nonce/tag tampering checks.
+- Exact-head CI pending.

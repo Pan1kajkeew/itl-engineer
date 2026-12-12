@@ -96,12 +96,14 @@
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "findings": [
+        "V12-F-010"
+      ],
       "locked_at": null,
-      "reopen_reason": null,
+      "reopen_reason": "Real historical AES-GCM runtime artifact is not present in the inspected GitHub evidence; accessible current artifact is Fernet. GitHub-only boundary forbids VDS filesystem inspection.",
       "component_id": "V12-005",
       "name": "Backup encryption compatibility",
-      "status": "OPEN",
+      "status": "BLOCKED",
       "test_names": [],
       "dependencies": [
         "Fernet",
@@ -271,6 +273,32 @@
       "dependencies": [
         ".github/workflows/dota2-ci.yml",
         "push branch filters"
+      ]
+    },
+    {
+      "component_id": "V12-017",
+      "name": "Runtime encryption envelope implementation",
+      "status": "CI_VALIDATION",
+      "source_sha": "eb5ee4d00fbaa174c458e8e5f78a20109ba7e74a",
+      "tested_sha": null,
+      "test_names": [
+        "test_aes_gcm_v2_rejects_nonce_and_tag_tampering_and_legacy_fernet_reads",
+        "test_corrupted_or_unknown_version_header_fails_closed",
+        "test_aes_gcm_v2_rejects_truncated_header_and_wrong_key"
+      ],
+      "test_count": 4,
+      "ci_run_id": null,
+      "ci_conclusion": null,
+      "findings": [
+        "V12-F-009"
+      ],
+      "locked_at": null,
+      "reopen_reason": null,
+      "dependencies": [
+        "AESGCM",
+        "HKDF",
+        "Fernet compatibility",
+        "RUNTIME_STATE_MAGIC"
       ]
     }
   ]
