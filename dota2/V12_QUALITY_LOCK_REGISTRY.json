@@ -19,21 +19,21 @@
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [
-        "V12-F-003"
-      ],
-      "locked_at": null,
+      "findings": [],
+      "locked_at": "2026-12-12T16:16:13Z",
       "reopen_reason": null,
       "component_id": "V12-002",
       "name": "Restore Journal / rollback",
-      "status": "OPEN",
+      "status": "PASS_LOCKED",
       "test_names": [
-        "41 dedicated DurableRestoreJournalTests passed in V12 CI; source review completed; role-matrix backup-failure coverage remains a follow-up"
+        "41 existing DurableRestoreJournalTests passed",
+        "test_missing_non_database_backup_blocks_rollback_and_preserves_journal",
+        "test_corrupt_non_database_backup_blocks_rollback_and_preserves_journal"
       ],
-      "test_count": 41,
-      "ci_run_id": 48996142484,
+      "test_count": 43,
+      "ci_run_id": 48996428138,
       "ci_conclusion": "success",
-      "tested_sha": "85a6c05620109616e8b4888feab26c9712671500",
+      "tested_sha": "049f4ce61b4a51843e4003812540b25eb57410a8",
       "dependencies": [
         "restore_journal",
         "filesystem semantics",

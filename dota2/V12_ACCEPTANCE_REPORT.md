@@ -13,8 +13,8 @@
 - [x] V12-016 GitHub Actions branch trigger set to PASS_LOCKED.
 
 ### In progress
-- [ ] Restore Journal role-matrix backup fault injection (V12-F-003).
-- [ ] V12 component audits and additional locks.
+- [x] Restore Journal role-matrix backup fault injection (V12-F-003); V12-002 is PASS_LOCKED.
+- [ ] V12 component audits and additional locks (V12-001 onward).
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
 

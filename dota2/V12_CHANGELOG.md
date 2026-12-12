@@ -14,3 +14,8 @@
 ## V12-F-003
 - Added missing/corrupt backup fault-injection cases for runtime_file, SQLite WAL and SHM participants.
 - Await exact-head CI before marking the finding fixed or locking Restore Journal.
+
+## V12-F-003 — verified
+- Added two role-matrix fault-injection tests for missing/corrupt backups across runtime_file, SQLite WAL and SQLite SHM.
+- Exact-head run #1307 passed: 454 Python tests (1 expected skip), 454 PyArrow tests, container build.
+- Locked Restore Journal component V12-002; do not repeat its full audit unless source/dependencies change or regression evidence appears.

@@ -3,7 +3,7 @@
 | Component | Unit | Negative/adversarial | Fault injection | Integration/E2E | Exact-head CI | Status |
 |---|---|---|---|---|---|---|
 | Manifest | Existing suite; V12 audit pending | Existing V11 adversarial coverage | N/A | Existing recovery E2E | #1305 suite green | OPEN |
-| Restore Journal | 41 dedicated tests pass | Journal schema, checksum, symlink, allowlist | Crash/restart/partial cleanup covered; backup role matrix gap | Recovery E2E passes | #1305: 452 tests, 1 skip | OPEN |
+| Restore Journal | 43 dedicated tests pass | Journal schema, checksum, symlink, allowlist, missing/corrupt backups for runtime files and WAL/SHM | Crash/restart/partial cleanup covered | Recovery E2E passes | #1307: 454 tests, 1 skip | PASS_LOCKED |
 | SQLite | Existing suite; V12 audit pending | Migration/integrity cases | Transaction rollback | Backup API tests | #1305 suite green | OPEN |
 | Historical integrity | Existing suite; V12 audit pending | Symlink inventory cases | N/A | Manifest checks | #1305 suite green | OPEN |
 | Encryption | Existing Fernet/AES-GCM tests | Tamper/truncation/wrong key | N/A | Encrypted restore E2E | #1305 suite green | OPEN |

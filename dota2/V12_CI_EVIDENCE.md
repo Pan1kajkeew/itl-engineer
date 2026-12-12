@@ -28,3 +28,16 @@
 - Added two Restore Journal role-matrix fault-injection tests for missing/corrupt runtime_file, SQLite WAL and SQLite SHM backups.
 - Exact-head CI is pending and must be recorded before acceptance.
 - No production runtime was changed. A skipped production audit is not a PASS and does not establish a production filesystem inventory.
+
+## V12 run #1307 — Restore Journal role-matrix tests
+- Run ID: 48996428138
+- Exact SHA: 049f4ce61b4a51843e4003812540b25eb57410a8
+- Conclusion: SUCCESS
+- python-tests: 454 tests, 1 expected skip.
+- parquet-pyarrow: 454 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- New tests passed:
+  - test_missing_non_database_backup_blocks_rollback_and_preserves_journal
+  - test_corrupt_non_database_backup_blocks_rollback_and_preserves_journal
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996428138

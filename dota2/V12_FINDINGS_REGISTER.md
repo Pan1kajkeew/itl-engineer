@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | V12-F-001 | Workflow/CI | Medium | Push trigger omitted research/**; initial V12 bootstrap received no workflow run. | Bootstrap SHA 0bd488be998fe4ee7236a6d... | FIXED + VERIFIED by run #1305 |
 | V12-F-002 | Workflow/CI | Medium | First trigger-fix commit escaped dashboard script regex incorrectly. | Run #1304: “Expected one inline dashboard script, got 0” | FIXED + VERIFIED by run #1305 |
-| V12-F-003 | Restore Journal | Medium | Missing/corrupt backup coverage did not explicitly exercise runtime_file and SQLite sidecar participants. | 41 prior dedicated tests had database-only corrupt/missing backup cases | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-003 | Restore Journal | Medium | Missing/corrupt backup coverage did not explicitly exercise runtime_file and SQLite sidecar participants. | Two role-matrix tests covering runtime_file, WAL and SHM, six subcases; run #1307 | FIXED + VERIFIED |
 
 ## V12-F-003 implementation
 Added two role-matrix fault-injection tests covering:
