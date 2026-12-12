@@ -48,3 +48,16 @@ Old Fernet and AES-GCM checkpoints without this manifest continue through the le
 ## V9 end-to-end evidence
 
 `tests/test_recovery_e2e.py` exercises Manifest v2 creation and validation against a temporary SQLite database, JSON, GZIP/JSON, and CSV members; then packages, encrypts, decrypts, simulates target-state loss, restores through the durable journal, and verifies the installed generation before COMMITTED. All fixtures and encryption keys are generated for the test. This is synthetic E2E evidence, not proof of historical artifact compatibility. The test does not include Parquet; Parquet dependency-mode verification remains separate.
+
+## V11 semantic validation hardening
+
+V11 extends the v2 validator without changing the on-disk format version:
+
+- Reject duplicate JSON object keys in Manifest and structured JSON payloads.
+- Require the Manifest's required/optional declarations to match the trusted restore contract exactly; reject overlap and unclassified members.
+- Validate required fields, supported integer versions, timezone-aware timestamp, SHA-256 shape, non-negative integer sizes, file type and verification status.
+- Recompute the inventory summary from actual entries and payload sizes.
+- Reject Windows drive paths, non-NFC Unicode paths and case-fold/Unicode-normalization collisions while preserving V10 raw-segment checks.
+- Carry the verified Manifest generation ID into the Restore Journal and compare it again during post-install semantic validation before COMMITTED.
+
+V11 implementation and regression tests are recorded in `V11_MANIFEST_SEMANTIC_VALIDATION.md`. These additions do not by themselves establish full V11 acceptance; exact-head CI and the remaining recovery/SQLite/history checks must pass separately.
