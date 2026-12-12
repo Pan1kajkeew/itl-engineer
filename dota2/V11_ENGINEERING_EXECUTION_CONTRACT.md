@@ -119,3 +119,18 @@ Use only: PASS, FAIL, PARTIAL, NOT VERIFIED, BLOCKED, NOT APPLICABLE. Never use 
 - Regression coverage verifies user_version tampering after recomputing file/Manifest fingerprints, schema fingerprint changes from index/trigger modifications, legacy metadata compatibility, and unsupported schema-version rejection.
 - Exact-head CI run `48950694120`, HEAD `dfc923ef4b6cc23dc55174d37b059963c7b7d0f6`: Python tests 437 PASS, PyArrow-enabled tests 437 PASS, compile/dashboard validation/container build PASS; production read-only audit SKIPPED.
 - No production data was accessed or modified. V11 remains NOT COMPLETE pending the remaining recovery, SQLite and collector/analytics gates.
+
+
+## Explicit operating boundary — GitHub-only
+
+The user has explicitly ruled out VDS access. This is a hard project constraint, not a temporary limitation.
+
+- All future research, implementation, audits and verification must use GitHub repository data, Git history, pull requests, code review metadata, GitHub Actions logs, workflow artifacts and isolated GitHub Actions CI environments.
+- Do not request, configure or attempt SSH, shell access, remote filesystem access, VDS inventory, server credentials or production host access.
+- Do not run deployment or production-mutating workflows. Read-only inspection of already published GitHub artifacts is permitted; creating new CI artifacts is permitted only through existing/test workflows that do not alter production runtime state.
+- Historical inventory must be labelled by its actual GitHub scope (for example, "accessible Actions artifacts", "repository-tracked history", or "CI-generated fixtures"). Never call this a complete production filesystem inventory.
+- A claim that no AES-GCM artifact exists is limited to the inspected GitHub artifact set and inspected repository history. Do not extrapolate it to unobserved server storage.
+- If an evidence question cannot be answered from GitHub, mark it NOT VERIFIED / BLOCKED under this GitHub-only boundary. Do not ask the user to enable VDS access.
+- Keep secrets out of logs, reports and downloaded plaintext. Do not attempt to retrieve secret values.
+
+This boundary supersedes any earlier references in V11 documents to live VDS scans or server-side inventory.
