@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import uuid
 from pathlib import Path
 from typing import Callable, Mapping
@@ -19,6 +20,27 @@ VALID_STATES = {
     "PREPARING", "PREPARED", "COMMITTING",
     "ROLLBACK_REQUIRED", "COMMITTED",
 }
+
+
+def _reject_symlink_components(path: Path | str, *, label: str = "restore path") -> None:
+    """Reject symlinks in every existing component, including the leaf.
+
+    This closes pre-existing symlink redirection for restore targets, journals,
+    staging files and backups. It does not eliminate hostile concurrent path
+    replacement; production callers must also protect runtime directories with
+    filesystem permissions and quiesce competing writers.
+    """
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current = current / part
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            # Descendants cannot exist below a missing component.
+            break
+        if stat.S_ISLNK(mode):
+            raise RuntimeError(f"Symlink component is not permitted in {label}: {current}")
 
 
 def _sha256_bytes(value: bytes) -> str:
@@ -344,6 +366,7 @@ def recover_pending_restore(
     merely because their envelope checksum is valid.
     """
     path = Path(journal_path)
+    _reject_symlink_components(path, label="restore journal path")
     if not path.exists():
         # A crash while writing the atomic journal temp cannot have changed
         # any target because the PREPARING journal is the first transaction step.
@@ -355,6 +378,14 @@ def recover_pending_restore(
         return "NO_PENDING_RESTORE"
 
     document = _read_journal(path)
+    # Validate all mutation paths before cleanup or rollback starts.
+    for entry in document["entries"]:
+        target, staged, backup = _entry_paths(entry)
+        _reject_symlink_components(target, label="restore target")
+        if staged is not None:
+            _reject_symlink_components(staged, label="restore staging path")
+        if backup is not None:
+            _reject_symlink_components(backup, label="restore backup path")
     if allowed_targets is not None:
         permitted = {
             os.path.normcase(os.path.abspath(os.fspath(target)))
@@ -441,6 +472,9 @@ def atomic_restore_files(
     def _normalized_target(value: Path | str) -> str:
         return os.path.normcase(os.path.abspath(os.fspath(value)))
 
+    _reject_symlink_components(journal, label="restore journal path")
+    for name in restored_files:
+        _reject_symlink_components(destinations[name], label=f"restore destination {name!r}")
     destination_keys = {
         name: _normalized_target(destinations[name]) for name in restored_files
     }
