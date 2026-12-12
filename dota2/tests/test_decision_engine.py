@@ -208,5 +208,24 @@ class DirectionalDecisionTests(unittest.TestCase):
         self.assertIn("Личных карт недостаточно для отдельного вывода.", result["evidence"])
 
 
+
+    def test_non_finite_or_boolean_win_counts_do_not_raise(self):
+        team_a, team_b = (_decision_team_name(name) for name in self.fixture["teams"])
+        form = {
+            team_a: {"games": 8, "wins": float("inf"), "win_rate": 1.0},
+            team_b: {"games": 8, "wins": True, "win_rate": 0.0},
+        }
+        elo = {
+            team_a: {"rating": 1500.0, "matches_in_sample": 8},
+            team_b: {"rating": 1500.0, "matches_in_sample": 8},
+        }
+        result = assess_series_fixture(
+            self.fixture, [], form, elo, self.captured
+        )
+        self.assertEqual(result["decision"], "WAIT")
+        self.assertIsNone(result["recommended_team"])
+        self.assertTrue(any("0/8" in row for row in result["evidence"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -229,8 +229,10 @@ def assess_series_fixture(
     ):
         form_delta = float(rate_a) - float(rate_b)
         if abs(form_delta) >= MIN_FORM_EDGE:
-            wins_a = int(form_a.get("wins") or 0)
-            wins_b = int(form_b.get("wins") or 0)
+            wins_a = _nonnegative_count(form_a.get("wins"))
+            wins_b = _nonnegative_count(form_b.get("wins"))
+            wins_a = wins_a if wins_a is not None and wins_a <= games_a else 0
+            wins_b = wins_b if wins_b is not None and wins_b <= games_b else 0
             signals.append({
                 "feature": "recent_map_form",
                 "team": team_a if form_delta > 0 else team_b,
