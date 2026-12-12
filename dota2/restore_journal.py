@@ -219,6 +219,24 @@ def _validate_journal_document(document: dict) -> None:
         if actual_sidecars != expected_sidecars:
             raise RuntimeError("Restore journal SQLite sidecar participants are incomplete")
 
+    state = document["state"]
+    for entry in entries:
+        status = entry["status"]
+        if entry["action"] == "replace" and status == "REMOVED":
+            raise RuntimeError("Restore journal replacement participant has removal status")
+        if entry["action"] == "remove" and status in {"STAGED", "INSTALLED"}:
+            raise RuntimeError("Restore journal removal participant has replacement status")
+        if state == "PREPARING" and status in {"INSTALLED", "REMOVED", "ROLLED_BACK"}:
+            raise RuntimeError("PREPARING journal contains a live-install progress status")
+        if state == "PREPARED" and status != "READY":
+            raise RuntimeError("PREPARED journal contains an incomplete participant")
+        if state == "COMMITTING" and status not in {"READY", "INSTALLED", "REMOVED"}:
+            raise RuntimeError("COMMITTING journal contains an invalid participant status")
+        if state == "COMMITTED":
+            expected_status = "INSTALLED" if entry["action"] == "replace" else "REMOVED"
+            if status != expected_status:
+                raise RuntimeError("COMMITTED journal contains an incomplete participant")
+
 
 def _read_journal(path: Path) -> dict:
     try:
