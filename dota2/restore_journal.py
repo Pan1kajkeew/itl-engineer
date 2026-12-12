@@ -327,8 +327,18 @@ def _rollback_entries(entries: list[dict], journal_path: Path, document: dict) -
     _cleanup_entries(entries)
 
 
-def recover_pending_restore(journal_path: Path | str) -> str:
-    """Recover or clean an interrupted restore before any runtime file is used."""
+def recover_pending_restore(
+    journal_path: Path | str,
+    *,
+    allowed_targets: set[Path | str] | None = None,
+) -> str:
+    """Recover an interrupted restore, optionally restricting its target set.
+
+    Production callers must provide the destinations permitted by the active
+    runtime configuration. The journal checksum detects accidental corruption;
+    it is not an authentication mechanism, so journal paths are not trusted
+    merely because their envelope checksum is valid.
+    """
     path = Path(journal_path)
     if not path.exists():
         # A crash while writing the atomic journal temp cannot have changed
@@ -341,6 +351,19 @@ def recover_pending_restore(journal_path: Path | str) -> str:
         return "NO_PENDING_RESTORE"
 
     document = _read_journal(path)
+    if allowed_targets is not None:
+        permitted = {
+            os.path.normcase(os.path.abspath(os.fspath(target)))
+            for target in allowed_targets
+        }
+        unexpected = sorted({
+            os.path.normcase(os.path.abspath(entry["target"]))
+            for entry in document["entries"]
+        } - permitted)
+        if unexpected:
+            raise RuntimeError(
+                "Restore journal contains target outside the trusted destination set"
+            )
     state = document["state"]
     entries = document["entries"]
 
@@ -402,7 +425,13 @@ def atomic_restore_files(
     else:
         first_target = Path(destinations[next(iter(restored_files))])
         journal = first_target.with_name(".dota2ty-file-restore-journal.json")
-    recover_pending_restore(journal)
+    allowed_targets = {Path(value) for value in destinations.values()}
+    if database_target is not None:
+        allowed_targets.update({
+            Path(str(database_target) + "-wal"),
+            Path(str(database_target) + "-shm"),
+        })
+    recover_pending_restore(journal, allowed_targets=allowed_targets)
 
     transaction_id = uuid.uuid4().hex
     generation_id = uuid.uuid4().hex if generation_id is None else generation_id
