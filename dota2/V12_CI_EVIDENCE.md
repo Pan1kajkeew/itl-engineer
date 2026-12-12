@@ -201,3 +201,15 @@
 - production-readonly-audit: SKIPPED.
 - Dedicated ZIP preflight tests: 8 passed.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997977987
+
+## V12 run #1321 — ZIP validation quality-lock documentation
+- Run ID: 48998106736
+- Exact SHA: 8750cc5aaf06d387d3bc99b34b5e1e6575091866
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998106736
+
+## Current change
+- HTTP response body reads now enforce the shared collector deadline across streaming chunks.
+- Exact-head CI pending.

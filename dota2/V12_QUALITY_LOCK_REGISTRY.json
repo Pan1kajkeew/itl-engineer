@@ -136,18 +136,26 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",
-      "findings": [],
+      "source_sha": "8750cc5aaf06d387d3bc99b34b5e1e6575091866",
+      "findings": [
+        "V12-F-012"
+      ],
       "locked_at": null,
       "reopen_reason": null,
       "component_id": "V12-007",
       "name": "Collector deadlines",
-      "status": "OPEN",
-      "test_names": [],
+      "status": "CI_VALIDATION",
+      "test_names": [
+        "test_slow_streaming_response_body_is_rejected_after_deadline"
+      ],
       "dependencies": [
         "collector",
         "HTTP provider"
-      ]
+      ],
+      "tested_sha": null,
+      "test_count": 1,
+      "ci_run_id": null,
+      "ci_conclusion": null
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

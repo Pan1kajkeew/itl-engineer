@@ -9,7 +9,8 @@
 | Runtime encryption envelope | 4 dedicated tests | Nonce/ciphertext/tag tampering, truncation, wrong key, unknown header, legacy Fernet read | N/A | Encrypted restore E2E | #1318: 464 tests, 1 skip | PASS_LOCKED |
 | Production backup format compatibility | GitHub artifact header evidence | Fernet header inspected; real AES-GCM artifact not found | N/A | Partial artifact provenance | V11 artifact audit | BLOCKED |
 | ZIP/path | 8 dedicated tests | Traversal, drive paths, casefold/Unicode collisions, symlink, special files, encrypted flags | N/A | Checkpoint restore | #1320: 468 tests, 1 skip | PASS_LOCKED |
-| Collector/providers | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
+| Collector deadlines | Existing deadline suite + slow-streaming response regression | Retry budgets, zero/negative deadline, timeout caps, cancellation, late response rejection | Streaming response fault injection | Provider integrations | #1321 suite green; current fix pending | CI_VALIDATION |
+| Provider adapters / quota | Existing tests; V12 audit pending | Pending | Pending | Pending | #1321 suite green | OPEN |
 | Scheduler/bot | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
 | Prediction/calibration/live | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |
 | API/dashboard/monitoring | Dashboard static check passed; broader audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |

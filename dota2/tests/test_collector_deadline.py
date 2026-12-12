@@ -146,6 +146,52 @@ class CollectorDeadlineTests(unittest.TestCase):
         sleep.assert_not_called()
 
 
+
+    def test_slow_streaming_response_body_is_rejected_after_deadline(self):
+        from types import SimpleNamespace
+
+        clock = [100.0]
+        deadline = self._activate(clock, 2.0)
+
+        class FakeSocket:
+            def __init__(self):
+                self.timeouts = []
+
+            def settimeout(self, value):
+                self.timeouts.append(value)
+
+        class StreamingBody:
+            def __init__(self):
+                self.socket = FakeSocket()
+                self.fp = SimpleNamespace(raw=SimpleNamespace(_sock=self.socket))
+
+            def read1(self, size):
+                clock[0] += 2.1
+                return b"[]"
+
+        class StreamingResponse:
+            status = 200
+            headers = {}
+
+            def __init__(self):
+                self.fp = StreamingBody()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        response = StreamingResponse()
+        with patch("dota2.providers.http.time.monotonic", side_effect=lambda: clock[0]), \\
+             patch("urllib.request.urlopen", return_value=response):
+            payload, meta = get_json("https://api.opendota.com/api/live")
+
+        self.assertIsNone(payload)
+        self.assertEqual(meta["status"], "DEADLINE_EXHAUSTED")
+        self.assertEqual(response.fp.socket.timeouts, [2.0])
+        self.assertTrue(deadline.exhausted)
+
 if __name__ == "__main__":
     unittest.main()
 

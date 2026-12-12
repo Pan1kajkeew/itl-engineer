@@ -85,3 +85,8 @@
 - Eight dedicated ZIP validation tests passed in exact-head run #1320, including drive paths, casefold/Unicode collisions, symlink/special file types, encrypted flags, traversal and inner/outer directory policy.
 - 468 Python tests (1 expected skip), 468 PyArrow tests and container build passed.
 - Locked ZIP/path validation component V12-006 for the reviewed preflight scope.
+
+## V12-F-012 — implementation
+- Found that response.read() could return a slowly streamed body after the monotonic deadline and get_json() would still report success.
+- Added bounded read1() body consumption, per-read socket timeout updates, and late-payload rejection.
+- Added a slow-streaming response fault test; await exact-head CI.
