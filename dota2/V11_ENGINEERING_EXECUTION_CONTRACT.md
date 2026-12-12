@@ -80,3 +80,10 @@ Use only: PASS, FAIL, PARTIAL, NOT VERIFIED, BLOCKED, NOT APPLICABLE. Never use 
 - No production data was accessed or modified by this V11 work.
 
 **Execution instruction:** Continue from the current branch and immediately inspect the next highest-risk unverified P0 path. Do not stop after writing this contract.
+
+## Progress update
+
+- Manifest semantic contract and generation binding implemented.
+- Restore Journal schema, participant and state-progress validation implemented.
+- SQLite logical-digest tampering regression added.
+- The latest completed full CI run before the newest SQLite regression passed 430 tests in both standard and PyArrow-enabled jobs, with one expected skip in the standard job; container build passed. A new exact-head CI run is required after the latest commit.
