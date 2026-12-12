@@ -1,30 +1,30 @@
 # V12 CI Evidence
 
 ## V11 baseline
-- Run #1303 / 48982801911
-- Exact SHA: 157177bec2fffbb2ffb5d170e9c8f7cc1c074938
-- Conclusion: SUCCESS
-- python-tests, parquet-pyarrow, container-build: SUCCESS
-- production-readonly-audit: SKIPPED (workflow gate did not select this branch)
+- Run #1303 / 48982801911; exact SHA 157177bec2fffbb2ffb5d170e9c8f7cc1c074938; SUCCESS.
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
 - https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48982801911
 
 ## V12 run #1304 — failed intermediate
-- Run ID: 48996108102
-- SHA: e7ab3bebc63ebc8d2f94c62e609a2c177d2d26c9
-- Result: FAILURE in python-tests.
-- Cause: workflow regex was escaped incorrectly; dashboard script extraction returned zero scripts.
-- This commit also confirmed research/** trigger fired.
+- SHA e7ab3bebc63ebc8d2f94c62e609a2c177d2d26c9; python-tests failed because regex escaping caused zero inline dashboard scripts.
 - https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996108102
 
 ## V12 run #1305 — verified
-- Run ID: 48996142484
-- Exact SHA: 85a6c05620109616e8b4888feab26c9712671500
-- Branch: research/dota2ty-v12-autonomous-engineering-loop-20261212
-- Conclusion: SUCCESS
-- python-tests: SUCCESS — 452 tests, 1 expected skip.
-- parquet-pyarrow: SUCCESS — 452 tests executed.
+- SHA 85a6c05620109616e8b4888feab26c9712671500; SUCCESS.
+- python-tests: 452 tests, 1 expected skip.
+- parquet-pyarrow: 452 tests; SUCCESS.
 - container-build: SUCCESS.
-- production-readonly-audit: SKIPPED (branch/message gate; not a production audit).
+- production-readonly-audit: SKIPPED (not a production audit).
 - https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996142484
 
-No production runtime was changed. A skipped production audit is not a PASS and does not establish a production filesystem inventory.
+## V12 run #1306 — governance documentation
+- SHA 28f021bc2cc4eff49d5b4275450bbe9782d8935f; SUCCESS.
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996327420
+
+## Current change
+- Added two Restore Journal role-matrix fault-injection tests for missing/corrupt runtime_file, SQLite WAL and SQLite SHM backups.
+- Exact-head CI is pending and must be recorded before acceptance.
+- No production runtime was changed. A skipped production audit is not a PASS and does not establish a production filesystem inventory.

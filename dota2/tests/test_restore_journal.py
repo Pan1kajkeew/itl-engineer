@@ -998,5 +998,80 @@ class DurableRestoreJournalTests(unittest.TestCase):
             self.assertEqual(list(root.glob("*.restore.*.stage")), [])
             self.assertEqual(list(root.glob("*.restore.*.backup")), [])
 
+
+    def test_missing_non_database_backup_blocks_rollback_and_preserves_journal(self):
+        for role, suffix in (("runtime_file", "fixtures.json"), ("sqlite_sidecar", "-wal"), ("sqlite_sidecar", "-shm")):
+            with self.subTest(role=role, suffix=suffix), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+                real_replace = restore_journal.os.replace
+
+                def crash_after_database_install(source, target):
+                    result = real_replace(source, target)
+                    if Path(target) == database:
+                        raise SystemExit("simulated crash after database install")
+                    return result
+
+                with patch.object(restore_journal.os, "replace", side_effect=crash_after_database_install):
+                    with self.assertRaises(SystemExit):
+                        restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+
+                document = restore_journal._read_journal(journal)
+                if role == "runtime_file":
+                    participant = next(entry for entry in document["entries"] if entry["role"] == role and entry["target"] == str(fixtures))
+                else:
+                    target = Path(str(database) + suffix)
+                    participant = next(entry for entry in document["entries"] if entry["role"] == role and entry["target"] == str(target))
+                backup = Path(participant["backup"])
+                self.assertTrue(backup.is_file())
+                backup.unlink()
+
+                with self.assertRaisesRegex(RuntimeError, "Cannot prove previous runtime file is recoverable"):
+                    restore_journal.recover_pending_restore(journal)
+
+                self.assertTrue(journal.is_file())
+                self.assertEqual(database.read_bytes(), b"old-database-generation")
+                if role == "runtime_file":
+                    self.assertEqual(fixtures.read_bytes(), payloads["fixtures.json"])
+                else:
+                    self.assertFalse(target.exists())
+
+    def test_corrupt_non_database_backup_blocks_rollback_and_preserves_journal(self):
+        for role, suffix in (("runtime_file", "fixtures.json"), ("sqlite_sidecar", "-wal"), ("sqlite_sidecar", "-shm")):
+            with self.subTest(role=role, suffix=suffix), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                database, fixtures, latest, destinations, payloads, journal = self._fixture(root)
+                real_replace = restore_journal.os.replace
+
+                def crash_after_database_install(source, target):
+                    result = real_replace(source, target)
+                    if Path(target) == database:
+                        raise SystemExit("simulated crash after database install")
+                    return result
+
+                with patch.object(restore_journal.os, "replace", side_effect=crash_after_database_install):
+                    with self.assertRaises(SystemExit):
+                        restore_journal.atomic_restore_files(payloads, destinations, journal_path=journal)
+
+                document = restore_journal._read_journal(journal)
+                if role == "runtime_file":
+                    participant = next(entry for entry in document["entries"] if entry["role"] == role and entry["target"] == str(fixtures))
+                else:
+                    target = Path(str(database) + suffix)
+                    participant = next(entry for entry in document["entries"] if entry["role"] == role and entry["target"] == str(target))
+                backup = Path(participant["backup"])
+                backup.write_bytes(b"corrupted-non-database-backup")
+
+                with self.assertRaisesRegex(RuntimeError, "backup checksum mismatch"):
+                    restore_journal.recover_pending_restore(journal)
+
+                self.assertTrue(journal.is_file())
+                self.assertEqual(backup.read_bytes(), b"corrupted-non-database-backup")
+                self.assertEqual(database.read_bytes(), b"old-database-generation")
+                if role == "runtime_file":
+                    self.assertEqual(fixtures.read_bytes(), payloads["fixtures.json"])
+                else:
+                    self.assertFalse(target.exists())
+
 if __name__ == "__main__":
     unittest.main()
