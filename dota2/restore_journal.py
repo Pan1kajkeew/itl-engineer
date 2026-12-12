@@ -436,12 +436,35 @@ def atomic_restore_files(
     else:
         first_target = Path(destinations[next(iter(restored_files))])
         journal = first_target.with_name(".dota2ty-file-restore-journal.json")
+    # Reject aliases before creating directories, staging files, or reading
+    # existing targets. Two archive members must never share one live path.
+    def _normalized_target(value: Path | str) -> str:
+        return os.path.normcase(os.path.abspath(os.fspath(value)))
+
+    destination_keys = {
+        name: _normalized_target(destinations[name]) for name in restored_files
+    }
+    if len(set(destination_keys.values())) != len(destination_keys):
+        raise RuntimeError("Restore destinations must be unique")
+
     allowed_targets = {Path(value) for value in destinations.values()}
+    sidecar_targets: set[Path] = set()
     if database_target is not None:
-        allowed_targets.update({
+        sidecar_targets = {
             Path(str(database_target) + "-wal"),
             Path(str(database_target) + "-shm"),
-        })
+        }
+        sidecar_keys = {_normalized_target(value) for value in sidecar_targets}
+        if sidecar_keys & set(destination_keys.values()):
+            raise RuntimeError("Restore destination collides with a SQLite sidecar")
+        allowed_targets.update(sidecar_targets)
+
+    journal_key = _normalized_target(journal)
+    if journal_key in set(destination_keys.values()) | {
+        _normalized_target(value) for value in sidecar_targets
+    }:
+        raise RuntimeError("Restore journal path collides with a runtime destination")
+
     recover_pending_restore(journal, allowed_targets=allowed_targets)
 
     transaction_id = uuid.uuid4().hex
