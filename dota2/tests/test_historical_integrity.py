@@ -390,5 +390,25 @@ class HistoricalIntegrityManifestTests(unittest.TestCase):
         self.assertEqual(entry["parsing_status"], "failed")
         self.assertEqual(entry["error_type"], "ValueError")
 
+
+    def test_manifest_loader_rejects_duplicate_json_object_keys(self):
+        path = Path(self.temp.name) / "manifest.json"
+        path.write_text(
+            '{"manifest_format_version":2,"manifest_format_version":2,"files":[]}',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON object key"):
+            integrity._load_manifest(path)
+
+    def test_manifest_builder_rejects_non_string_or_blank_generation_id(self):
+        for generation_id in (123, True, "", "   "):
+            with self.subTest(generation_id=generation_id):
+                with self.assertRaisesRegex(ValueError, "generation_id"):
+                    integrity.build_manifest(self.root, generation_id=generation_id)
+
+    def test_manifest_builder_rejects_non_string_project_git_sha(self):
+        with self.assertRaisesRegex(ValueError, "project_git_sha"):
+            integrity.build_manifest(self.root, project_git_sha=123)
+
 if __name__ == "__main__":
     unittest.main()

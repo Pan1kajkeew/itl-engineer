@@ -125,3 +125,19 @@
 ## Current change
 - Historical JSON/GZIP inventory parsing now rejects duplicate object keys at any nesting depth.
 - Two regression tests added; exact-head CI pending.
+
+## V12 run #1315 — historical JSON/GZIP duplicate-key validation
+- Run ID: 48997352835
+- Exact SHA: 804f9a98a60f0c4d734c125da15549b45e80acb2
+- Conclusion: SUCCESS
+- python-tests: 461 tests, 1 expected skip.
+- parquet-pyarrow: 461 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Dedicated Historical Integrity tests: 34 passed, including plain JSON and nested GZIP duplicate-key regressions.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48997352835
+
+## Current change
+- Historical manifest loader now rejects duplicate object keys.
+- Historical manifest builder validates generation_id and project_git_sha types.
+- Three regression tests added; exact-head CI pending.

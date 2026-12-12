@@ -51,3 +51,8 @@
 - Found historical integrity JSON parsing silently accepted duplicate object keys.
 - Added strict duplicate-key rejection for plain JSON and decompressed GZIP/JSON.
 - Added two regression tests; await exact-head CI before closing the finding or locking Historical Integrity.
+
+## V12-F-008 — implementation
+- Found historical manifest builder/loader inconsistencies: invalid explicit metadata types could be emitted and duplicate JSON keys were accepted when loading.
+- Added builder type/non-empty validation and strict duplicate-key parsing in the loader.
+- Added three regression tests; await exact-head CI before closing the finding or locking Historical Integrity.

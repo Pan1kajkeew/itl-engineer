@@ -5,7 +5,7 @@
 | Manifest | 24 dedicated tests, including 2 new builder-contract regressions | Duplicate keys, path, schema, fingerprints | N/A | Recovery E2E | #1310: 456 tests, 1 skip | PASS_LOCKED |
 | Restore Journal | 43 dedicated tests pass | Journal schema, checksum, symlink, allowlist, missing/corrupt backups for runtime files and WAL/SHM | Crash/restart/partial cleanup covered | Recovery E2E passes | #1307: 454 tests, 1 skip | PASS_LOCKED |
 | SQLite | 14 dedicated tests | Migration/integrity cases, negative user_version, missing/empty source | Transaction rollback | Backup API tests | #1313: 459 tests, 1 skip | PASS_LOCKED |
-| Historical integrity | Existing suite + 2 duplicate-key regressions | JSON/GZIP parsing, SQLite read-only checks, symlink inventory | N/A | Manifest checks | #1314 suite green; current fix pending | CI_VALIDATION |
+| Historical integrity | Existing suite + 5 strict JSON/manifest metadata regressions | JSON/GZIP parsing, SQLite read-only checks, symlink inventory | N/A | Manifest checks | #1315 suite green; current fix pending | CI_VALIDATION |
 | Encryption | Existing Fernet/AES-GCM tests | Tamper/truncation/wrong key | N/A | Encrypted restore E2E | #1305 suite green | OPEN |
 | ZIP/path | Existing ZIP/path tests | Traversal, symlink, metadata | N/A | Checkpoint restore | #1305 suite green | OPEN |
 | Collector/providers | Existing tests; V12 audit pending | Pending | Pending | Pending | #1305 suite green | OPEN |

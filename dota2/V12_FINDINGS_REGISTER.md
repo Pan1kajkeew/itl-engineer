@@ -36,13 +36,21 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Checks occur before the destination backup is deleted or replaced.
 - Added tests for missing source (must not create a database) and zero-byte source (must preserve an existing destination backup).
 
-| V12-F-007 | Historical JSON/GZIP integrity | Medium | Inventory parser used json.loads() and silently collapsed duplicate object keys, marking ambiguous JSON as parsed successfully. | _inspect_json_bytes used default JSON decoder without object_pairs_hook | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-007 | Historical JSON/GZIP integrity | Medium | Inventory parser used json.loads() and silently collapsed duplicate object keys, marking ambiguous JSON as parsed successfully. | Strict parser regressions and exact-head run #1315 | FIXED + VERIFIED |
 
 ## V12-F-007 implementation
 - Added strict JSON parsing that rejects duplicate keys at every nesting depth.
 - Applied it to plain JSON and decompressed GZIP/JSON members.
 - Added plain JSON and nested GZIP/JSON duplicate-key regression tests.
 - GZIP CRC may pass while semantic JSON parsing fails; report both statuses independently.
+
+| V12-F-008 | Historical manifest contract | Medium | Manifest builder accepted non-string/blank generation IDs and non-string project Git SHAs; manifest loader used a permissive JSON decoder that accepted duplicate keys. | build_manifest and _load_manifest did not enforce the same metadata/JSON constraints as the checkpoint manifest | FIX IMPLEMENTED; awaiting exact-head CI |
+
+## V12-F-008 implementation
+- Reject explicitly supplied generation IDs unless they are non-empty strings.
+- Reject non-string project Git SHA values when explicitly supplied.
+- Reuse strict duplicate-key JSON parsing when loading historical integrity manifests.
+- Added three regressions for duplicate manifest keys, invalid generation IDs and invalid project SHA values.
 
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.

@@ -71,9 +71,9 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "52eaed8a186ebf1af44ba0cdee1257e394b36415",
+      "source_sha": "804f9a98a60f0c4d734c125da15549b45e80acb2",
       "findings": [
-        "V12-F-007"
+        "V12-F-008"
       ],
       "locked_at": null,
       "reopen_reason": null,
@@ -82,14 +82,17 @@
       "status": "CI_VALIDATION",
       "test_names": [
         "test_duplicate_json_object_keys_are_reported_as_parse_failure",
-        "test_duplicate_nested_gzip_json_object_keys_are_reported_as_parse_failure"
+        "test_duplicate_nested_gzip_json_object_keys_are_reported_as_parse_failure",
+        "test_manifest_loader_rejects_duplicate_json_object_keys",
+        "test_manifest_builder_rejects_non_string_or_blank_generation_id",
+        "test_manifest_builder_rejects_non_string_project_git_sha"
       ],
       "dependencies": [
         "historical_integrity",
         "manifest"
       ],
       "tested_sha": null,
-      "test_count": 2,
+      "test_count": 5,
       "ci_run_id": null,
       "ci_conclusion": null
     },
