@@ -212,6 +212,54 @@ class HistoricalCalibrationTests(unittest.TestCase):
             {"status": "WAIT_MODEL_NOT_CALIBRATED", "probability": None},
         )
 
+    def test_map_predictor_rejects_non_finite_or_malformed_team_state(self):
+        report = {
+            "model_status": "CALIBRATED",
+            "numeric_probabilities_allowed": True,
+            "model": {"base_weights": [0.0, 0.25, 0.35, 0.15], "platt_weights": [0.0, 1.0]},
+            "latest_team_state": {
+                "Team A": {"rating": 1500.0, "recent_form": 0.6, "maps_seen": 120, "maps_last_90d": 20},
+                "Team B": {"rating": 1450.0, "recent_form": 0.5, "maps_seen": 100, "maps_last_90d": 15},
+            },
+        }
+        for field, value in (
+            ("rating", float("nan")),
+            ("rating", float("inf")),
+            ("recent_form", float("nan")),
+            ("recent_form", 1.1),
+            ("maps_seen", float("inf")),
+            ("maps_last_90d", -2),
+            ("maps_last_90d", float("nan")),
+        ):
+            candidate = json.loads(json.dumps(report))
+            candidate["latest_team_state"]["Team A"][field] = value
+            result = predict_map_probability(candidate, "Team A", "Team B")
+            self.assertEqual(result["status"], "WAIT_INVALID_TEAM_STATE", (field, value))
+            self.assertIsNone(result["probability"])
+
+    def test_map_predictor_rejects_invalid_weight_vectors(self):
+        report = {
+            "model_status": "CALIBRATED",
+            "numeric_probabilities_allowed": True,
+            "model": {"base_weights": [0.0, float("nan"), 0.0, 0.0], "platt_weights": [0.0, 1.0]},
+            "latest_team_state": {
+                "Team A": {"rating": 1500.0, "recent_form": 0.6, "maps_seen": 120, "maps_last_90d": 20},
+                "Team B": {"rating": 1450.0, "recent_form": 0.5, "maps_seen": 100, "maps_last_90d": 15},
+            },
+        }
+        result = predict_map_probability(report, "Team A", "Team B")
+        self.assertEqual(result["status"], "WAIT_INVALID_MODEL")
+        self.assertIsNone(result["probability"])
+
+    def test_live_map_baseline_rejects_non_finite_age_and_bad_age_policy(self):
+        for age in (float("nan"), float("inf"), float("-inf")):
+            rows = build_confirmed_live_map_baselines([_live_game(data_age_seconds=age)], _model_report())
+            self.assertEqual(rows[0]["status"], "WAIT_LIVE_IDENTITY_NOT_FRESH")
+            self.assertIsNone(rows[0]["probability"])
+        rows = build_confirmed_live_map_baselines([_live_game()], _model_report(), stale_after=float("nan"))
+        self.assertEqual(rows[0]["status"], "WAIT_INVALID_STALE_AGE_POLICY")
+        self.assertIsNone(rows[0]["probability"])
+
     def test_incremental_refit_waits_for_ten_new_map_results(self):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)
         with tempfile.TemporaryDirectory() as tmp:

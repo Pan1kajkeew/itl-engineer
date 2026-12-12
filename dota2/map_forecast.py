@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from .historical_calibration import predict_map_probability
 
 
@@ -14,6 +16,13 @@ def build_confirmed_live_map_baselines(
     draft and current match events are deliberately not model inputs. The result
     is context only and never authorizes a BET decision.
     """
+    age_policy_valid = (
+        not isinstance(stale_after, bool)
+        and isinstance(stale_after, (int, float))
+        and math.isfinite(float(stale_after))
+        and stale_after >= 0
+    )
+    max_age = int(stale_after) if age_policy_valid else 0
     rows = []
     for game in live_games if isinstance(live_games, list) else []:
         if not isinstance(game, dict):
@@ -53,13 +62,22 @@ def build_confirmed_live_map_baselines(
             rows.append(record)
             continue
 
+        if not age_policy_valid:
+            record.update({
+                "status": "WAIT_INVALID_STALE_AGE_POLICY",
+                "reason": ["The configured live source-age limit is invalid."],
+            })
+            rows.append(record)
+            continue
+
         if (
             game.get("signal_eligible") is not True
             or game.get("freshness") != "FRESH"
             or isinstance(age, bool)
             or not isinstance(age, (int, float))
+            or not math.isfinite(float(age))
             or age < 0
-            or age > max(0, int(stale_after))
+            or age > max_age
         ):
             record.update({
                 "status": "WAIT_LIVE_IDENTITY_NOT_FRESH",
@@ -98,10 +116,21 @@ def build_confirmed_live_map_baselines(
 
         radiant_probability = prediction.get("radiant_win_probability")
         dire_probability = prediction.get("dire_win_probability")
-        if not isinstance(radiant_probability, (int, float)) or not isinstance(dire_probability, (int, float)):
+        valid_probability_pair = (
+            not isinstance(radiant_probability, bool)
+            and not isinstance(dire_probability, bool)
+            and isinstance(radiant_probability, (int, float))
+            and isinstance(dire_probability, (int, float))
+            and math.isfinite(float(radiant_probability))
+            and math.isfinite(float(dire_probability))
+            and 0.0 <= radiant_probability <= 1.0
+            and 0.0 <= dire_probability <= 1.0
+            and abs((radiant_probability + dire_probability) - 1.0) <= 1e-5
+        )
+        if not valid_probability_pair:
             record.update({
                 "status": "WAIT_INVALID_MODEL_OUTPUT",
-                "reason": ["The calibrated predictor returned no numeric probability pair."],
+                "reason": ["The calibrated predictor returned a non-finite, out-of-range or inconsistent probability pair."],
             })
             rows.append(record)
             continue

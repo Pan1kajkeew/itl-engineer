@@ -32,6 +32,8 @@ from dota2.series_model import (
     _direct_position,
     _direct_position_field,
     _lane_role,
+    FEATURE_NAMES,
+    predict_series_probability,
 )
 
 
@@ -636,6 +638,102 @@ class SeriesModelTests(unittest.TestCase):
             rows, now=datetime(2026, 12, 12, tzinfo=timezone.utc)
         )
         self.assertEqual(selected, [])
+
+
+    def _prediction_report(self, base_weights=None, platt_weights=None):
+        return {
+            "model_status": "CALIBRATED",
+            "numeric_probabilities_allowed": True,
+            "model": {
+                "base_weights": base_weights if base_weights is not None else [0.0] * (len(FEATURE_NAMES) + 1),
+                "platt_weights": platt_weights if platt_weights is not None else [0.0, 1.0],
+            },
+        }
+
+    def _prediction_observations(self):
+        return [
+            self._observation("prior-1", "prior-series-1", 100, alpha_gpm=600, beta_gpm=300),
+            self._observation("prior-2", "prior-series-2", 200, alpha_gpm=620, beta_gpm=320),
+        ]
+
+    def test_series_predictor_requires_distinct_positive_five_player_rosters(self):
+        observations = self._prediction_observations()
+        valid = dict(
+            report=self._prediction_report(),
+            team_a_roster=["1", "2", "3", "4", "5"],
+            team_b_roster=["6", "7", "8", "9", "10"],
+            player_observations=observations,
+            team_a="Team Alpha",
+            team_b="Team Beta",
+            start_time=1000,
+        )
+        overlap = dict(valid, team_b_roster=["5", "6", "7", "8", "9"])
+        invalid_ids = dict(valid, team_a_roster=[True, 2, 3, 4, 5])
+        duplicate_ids = dict(valid, team_a_roster=["1", "1", "3", "4", "5"])
+        for args in (overlap, invalid_ids, duplicate_ids):
+            with self.subTest(roster=args["team_a_roster"], opponent=args["team_b_roster"]):
+                result = predict_series_probability(**args)
+                self.assertEqual(result["status"], "WAIT_CONFIRMED_FIVE_PLAYER_ROSTERS")
+                self.assertIsNone(result["probability"])
+
+    def test_series_predictor_rejects_bad_team_names_and_non_finite_start_time(self):
+        args = {
+            "report": self._prediction_report(),
+            "team_a_roster": ["1", "2", "3", "4", "5"],
+            "team_b_roster": ["6", "7", "8", "9", "10"],
+            "player_observations": self._prediction_observations(),
+            "team_a": "Team Alpha",
+            "team_b": "team alpha",
+            "start_time": 1000,
+        }
+        same_team = predict_series_probability(**args)
+        self.assertEqual(same_team["status"], "WAIT_INVALID_SERIES_INPUT")
+        args["team_b"] = "Team Beta"
+        args["start_time"] = float("inf")
+        invalid_time = predict_series_probability(**args)
+        self.assertEqual(invalid_time["status"], "WAIT_INVALID_SERIES_INPUT")
+        self.assertIsNone(invalid_time["probability"])
+
+    def test_series_predictor_ignores_malformed_history_rows_and_future_rows(self):
+        observations = [
+            None,
+            "not-a-row",
+            {"start_time": float("nan"), "players": self._observation("bad", "bad", 10)["players"]},
+            {"start_time": "invalid", "players": []},
+        ] + self._prediction_observations() + [
+            self._observation("future", "future", 1100, alpha_gpm=9999, beta_gpm=1)
+        ]
+        result = predict_series_probability(
+            self._prediction_report(),
+            ["1", "2", "3", "4", "5"],
+            ["6", "7", "8", "9", "10"],
+            observations,
+            "Team Alpha",
+            "Team Beta",
+            1000,
+        )
+        self.assertEqual(result["status"], "CALIBRATED")
+        self.assertAlmostEqual(
+            result["team_a_win_probability"] + result["team_b_win_probability"],
+            1.0,
+            places=5,
+        )
+
+    def test_series_predictor_rejects_non_finite_model_weights(self):
+        observations = self._prediction_observations()
+        base = [0.0] * (len(FEATURE_NAMES) + 1)
+        base[1] = float("nan")
+        result = predict_series_probability(
+            self._prediction_report(base_weights=base),
+            ["1", "2", "3", "4", "5"],
+            ["6", "7", "8", "9", "10"],
+            observations,
+            "Team Alpha",
+            "Team Beta",
+            1000,
+        )
+        self.assertEqual(result["status"], "WAIT_INVALID_SERIES_MODEL")
+        self.assertIsNone(result["probability"])
 
 if __name__ == "__main__":
     unittest.main()

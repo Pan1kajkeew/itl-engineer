@@ -1549,57 +1549,128 @@ def update_series_model(
 
 
 def predict_series_probability(report, team_a_roster, team_b_roster, player_observations, team_a, team_b, start_time):
-    """Predict only for exact, confirmed five-player rosters after calibration."""
+    """Predict only for distinct, validated rosters using finite pre-series evidence."""
     if (
         not isinstance(report, dict)
         or report.get("model_status") != "CALIBRATED"
         or report.get("numeric_probabilities_allowed") is not True
     ):
         return {"status": "WAIT_SERIES_MODEL_NOT_CALIBRATED", "probability": None}
-    if len(set(str(x) for x in team_a_roster or [] if x)) != 5 or len(set(str(x) for x in team_b_roster or [] if x)) != 5:
+
+    def normalize_roster(value):
+        if not isinstance(value, (list, tuple, set)):
+            return None
+        normalized = [_positive_id(item) for item in value]
+        if len(normalized) != 5 or any(item is None for item in normalized):
+            return None
+        if len(set(normalized)) != 5:
+            return None
+        return normalized
+
+    roster_a = normalize_roster(team_a_roster)
+    roster_b = normalize_roster(team_b_roster)
+    if roster_a is None or roster_b is None or set(roster_a).intersection(roster_b):
         return {"status": "WAIT_CONFIRMED_FIVE_PLAYER_ROSTERS", "probability": None}
+
+    team_a = _team(team_a)
+    team_b = _team(team_b)
+    if not team_a or not team_b or team_a.casefold() == team_b.casefold():
+        return {"status": "WAIT_INVALID_SERIES_INPUT", "probability": None}
+
+    cutoff_value = _number(start_time)
+    if cutoff_value is None or cutoff_value <= 0 or not cutoff_value.is_integer():
+        return {"status": "WAIT_INVALID_SERIES_INPUT", "probability": None}
+    cutoff = int(cutoff_value)
+
+    model = report.get("model")
+    if not isinstance(model, dict):
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+    base_raw = model.get("base_weights")
+    platt_raw = model.get("platt_weights")
+    if not isinstance(base_raw, (list, tuple)) or not isinstance(platt_raw, (list, tuple)):
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+    if len(base_raw) != len(FEATURE_NAMES) + 1 or len(platt_raw) != 2:
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+    base = [_number(value) for value in base_raw]
+    platt = [_number(value) for value in platt_raw]
+    if any(value is None for value in base + platt):
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+
     observations = player_observations if isinstance(player_observations, list) else []
     # The forecast path deliberately requires current rosters to be represented
     # in an evidence observation; it does not guess player/team assignments.
     player_history = defaultdict(list)
     roster_history = defaultdict(list)
+    numeric_history_fields = (
+        "rank_tier", "mmr", "gold_per_min", "xp_per_min", "kills",
+        "deaths", "assists", "last_hits", "net_worth",
+    )
     for row in observations:
-        if int(row.get("start_time") or 0) >= int(start_time):
+        if not isinstance(row, dict):
+            continue
+        row_time = _number(row.get("start_time"))
+        if row_time is None or row_time <= 0 or not row_time.is_integer():
+            continue
+        row_time = int(row_time)
+        if row_time >= cutoff:
+            continue
+        players = row.get("players")
+        if not isinstance(players, list):
             continue
         by_team = defaultdict(list)
-        for player in row.get("players") or []:
-            account_id = player.get("account_id")
-            team_name = player.get("team_name")
-            if account_id and team_name:
-                player_history[str(account_id)].append({
-                    **player, "start_time": int(row["start_time"]),
-                })
-                by_team[team_name].append(str(account_id))
+        for player in players:
+            if not isinstance(player, dict):
+                continue
+            account_id = _positive_id(player.get("account_id"))
+            team_name = _team(player.get("team_name"))
+            if not account_id or not team_name:
+                continue
+            normalized_player = dict(player)
+            normalized_player["account_id"] = account_id
+            normalized_player["team_name"] = team_name
+            normalized_player["start_time"] = row_time
+            for field in numeric_history_fields:
+                normalized_player[field] = _number(player.get(field))
+            position = player.get("position")
+            if isinstance(position, bool):
+                position = None
+            try:
+                position = int(position) if position is not None else None
+            except (TypeError, ValueError, OverflowError):
+                position = None
+            normalized_player["position"] = position if position in (1, 2, 3, 4, 5) else None
+            normalized_player["won_map"] = (
+                player.get("won_map") if isinstance(player.get("won_map"), bool) else None
+            )
+            player_history[account_id].append(normalized_player)
+            by_team[team_name].append(account_id)
         for team_name, account_ids in by_team.items():
             roster_history[team_name.casefold()].append({
-                "start_time": int(row["start_time"]),
+                "start_time": row_time,
                 "account_ids": sorted(set(account_ids)),
             })
+
     dummy_series = {
-        "start_time": int(start_time), "radiant_name": team_a,
+        "start_time": cutoff, "radiant_name": team_a,
         "dire_name": team_b, "winner_team": team_a,
         "series_key": "live", "series_id": "live",
     }
-    a_players = [{"account_id": str(x), "team_name": team_a} for x in team_a_roster]
-    b_players = [{"account_id": str(x), "team_name": team_b} for x in team_b_roster]
+    a_players = [{"account_id": account_id, "team_name": team_a} for account_id in roster_a]
+    b_players = [{"account_id": account_id, "team_name": team_b} for account_id in roster_b]
     fake_observation = {"players": a_players + b_players}
     features, reason = _build_features_for_series(
         dummy_series, fake_observation, player_history, roster_history
     )
     if reason:
         return {"status": "WAIT_PLAYER_HISTORY", "probability": None, "reason": reason}
-    model = report["model"]
-    base = model.get("base_weights") or []
-    platt = model.get("platt_weights") or []
-    if len(base) != len(FEATURE_NAMES) + 1 or len(platt) != 2:
-        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+
     raw_logit = _dot(base, [1.0, *features["features"]])
-    probability = _sigmoid(_dot(platt, [1.0, raw_logit]))
+    calibrated_logit = _dot(platt, [1.0, raw_logit])
+    if not math.isfinite(raw_logit) or not math.isfinite(calibrated_logit):
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
+    probability = _sigmoid(calibrated_logit)
+    if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+        return {"status": "WAIT_INVALID_SERIES_MODEL", "probability": None}
     return {
         "status": "CALIBRATED",
         "team_a": features["team_a"],

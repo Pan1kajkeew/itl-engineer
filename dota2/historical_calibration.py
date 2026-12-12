@@ -1375,34 +1375,78 @@ def fit_temporal_calibration(matches, now=None, lookback_days=LOOKBACK_DAYS, top
 
 
 def predict_map_probability(model_report, team_radiant, team_dire):
-    """Return a calibrated Radiant win estimate only after all quality gates pass."""
+    """Return a calibrated Radiant win estimate only for finite model/state inputs."""
     if (
         not isinstance(model_report, dict)
         or model_report.get("model_status") != "CALIBRATED"
         or model_report.get("numeric_probabilities_allowed") is not True
     ):
         return {"status": "WAIT_MODEL_NOT_CALIBRATED", "probability": None}
-    model = model_report.get("model") or {}
-    weights = model.get("base_weights") or []
-    platt = model.get("platt_weights") or []
-    states = model_report.get("latest_team_state") or {}
+
+    def finite_number(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        number = float(value)
+        return number if math.isfinite(number) else None
+
+    model = model_report.get("model")
+    states = model_report.get("latest_team_state")
+    if not isinstance(model, dict) or not isinstance(states, dict):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    weights_raw = model.get("base_weights")
+    platt_raw = model.get("platt_weights")
+    if not isinstance(weights_raw, (list, tuple)) or not isinstance(platt_raw, (list, tuple)):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    if len(weights_raw) != 4 or len(platt_raw) != 2:
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    weights = [finite_number(value) for value in weights_raw]
+    platt = [finite_number(value) for value in platt_raw]
+    if any(value is None for value in weights + platt):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+
     r_name, d_name = _team_name(team_radiant), _team_name(team_dire)
+    if not r_name or not d_name or r_name.casefold() == d_name.casefold():
+        return {"status": "WAIT_INVALID_TEAM_IDENTITY", "probability": None}
     r_state, d_state = states.get(r_name), states.get(d_name)
-    if not r_state or not d_state or min(r_state.get("maps_seen", 0), d_state.get("maps_seen", 0)) < 3:
+    if not isinstance(r_state, dict) or not isinstance(d_state, dict):
         return {"status": "WAIT_INSUFFICIENT_TEAM_HISTORY", "probability": None}
-    r_form = r_state.get("recent_form")
-    d_form = d_state.get("recent_form")
-    if r_form is None or d_form is None:
-        return {"status": "WAIT_INSUFFICIENT_TEAM_HISTORY", "probability": None}
+
+    r_maps_seen = finite_number(r_state.get("maps_seen"))
+    d_maps_seen = finite_number(d_state.get("maps_seen"))
+    r_rating = finite_number(r_state.get("rating"))
+    d_rating = finite_number(d_state.get("rating"))
+    r_form = finite_number(r_state.get("recent_form"))
+    d_form = finite_number(d_state.get("recent_form"))
+    r_recent = finite_number(r_state.get("maps_last_90d", 0))
+    d_recent = finite_number(d_state.get("maps_last_90d", 0))
+    if any(value is None for value in (
+        r_maps_seen, d_maps_seen, r_rating, d_rating, r_form, d_form,
+        r_recent, d_recent,
+    )):
+        return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
+    if (
+        min(r_maps_seen, d_maps_seen) < 3
+        or min(r_recent, d_recent) < 0
+        or not 0.0 <= r_form <= 1.0
+        or not 0.0 <= d_form <= 1.0
+    ):
+        return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
+
     features = [
         1.0,
-        (r_state["rating"] - d_state["rating"]) / 400.0,
+        (r_rating - d_rating) / 400.0,
         r_form - d_form,
-        (math.log1p(r_state.get("maps_last_90d", 0)) -
-         math.log1p(d_state.get("maps_last_90d", 0))) / 3.0,
+        (math.log1p(r_recent) - math.log1p(d_recent)) / 3.0,
     ]
+    if any(not math.isfinite(value) for value in features):
+        return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
     raw_logit = _dot(weights, features)
-    probability = _sigmoid(_dot(platt, [1.0, raw_logit]))
+    calibrated_logit = _dot(platt, [1.0, raw_logit])
+    if not math.isfinite(raw_logit) or not math.isfinite(calibrated_logit):
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
+    probability = _sigmoid(calibrated_logit)
+    if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+        return {"status": "WAIT_INVALID_MODEL", "probability": None}
     return {
         "status": "CALIBRATED",
         "market": "map_winner",

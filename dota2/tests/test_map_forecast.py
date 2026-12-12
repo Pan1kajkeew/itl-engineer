@@ -115,6 +115,13 @@ class MapForecastTests(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "WAIT_INSUFFICIENT_TEAM_HISTORY")
         self.assertIsNone(rows[0]["probability"])
 
+    def test_map_baseline_never_emits_inconsistent_probability_pair(self):
+        report = _model_report()
+        report["model"]["base_weights"] = [0.0, float("nan"), 0.35, 0.15]
+        rows = build_confirmed_live_map_baselines([_live_game()], report)
+        self.assertEqual(rows[0]["status"], "WAIT_INVALID_MODEL")
+        self.assertIsNone(rows[0]["probability"])
+
 
 if __name__ == "__main__":
     unittest.main()
