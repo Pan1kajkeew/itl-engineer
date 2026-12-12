@@ -41,3 +41,13 @@
   - test_missing_non_database_backup_blocks_rollback_and_preserves_journal
   - test_corrupt_non_database_backup_blocks_rollback_and_preserves_journal
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996428138
+
+## V12 run #1308 — lock registry / acceptance documentation
+- Run ID: 48996544765
+- Exact SHA: 4bb3b74cacd122551e9aeb40c509ada2ae88178c
+- Conclusion: SUCCESS
+- python-tests: 454 tests, 1 expected skip.
+- parquet-pyarrow: 454 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48996544765

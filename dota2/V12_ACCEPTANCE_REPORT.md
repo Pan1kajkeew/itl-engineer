@@ -10,10 +10,14 @@
 - [x] Found and fixed missing research/** push trigger.
 - [x] Found and fixed regex escaping regression in the workflow.
 - [x] V12 exact-head run #1305 succeeded: python-tests (452, one expected skip), parquet-pyarrow (452), container-build.
+- [x] V12 exact-head run #1307 succeeded: python-tests (454, one expected skip), parquet-pyarrow (454), container-build.
+- [x] V12-002 Restore Journal PASS_LOCKED; V12-016 CI branch trigger PASS_LOCKED.
 - [x] V12-016 GitHub Actions branch trigger set to PASS_LOCKED.
 
+### Completed
+- [x] Restore Journal role-matrix backup fault injection (V12-F-003); V12-002 is PASS_LOCKED after 43 dedicated tests passed.
+
 ### In progress
-- [x] Restore Journal role-matrix backup fault injection (V12-F-003); V12-002 is PASS_LOCKED.
 - [ ] V12 component audits and additional locks (V12-001 onward).
 - [ ] P0 data-integrity/recovery audit.
 - [ ] Full V12 acceptance and review.
