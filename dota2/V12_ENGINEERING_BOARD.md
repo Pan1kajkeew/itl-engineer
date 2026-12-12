@@ -13,7 +13,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-007 | Collector deadlines | P1 | PASS_LOCKED | 13 dedicated tests; shared bounded response reader covers OpenDota, PandaScore, scheduler health and HTTP errors; exact-head run #1327 |
 | V12-008 | Provider adapters / quota | P1 | PASS_LOCKED | 17 quota tests plus lock-wait integration; canonical WAL/FULL/FK connection and deadline-bounded authorization; exact-head run #1330 |
 | V12-009 | Scheduler / single poller | P1 | PASS_LOCKED | 31 scheduler/watchdog/Telegram tests; workflow concurrency cancel-in-progress=false; exact-head run #1331 |
-| V12-010 | Data normalization / quality | P1 | CI_VALIDATION | Boolean timestamps, malformed wins/losses and corrupt/future team cache states handled explicitly; four regressions added; await CI |
+| V12-010 | Data normalization / quality | P1 | PASS_LOCKED | 20 focused quality/Top-150 tests; invalid timestamps, malformed counts and corrupt/future cache cases covered; exact-head run #1333 |
 | V12-011 | Prediction engine | P1 | OPEN | Audit feature correctness, leakage and deterministic inference |
 | V12-012 | Calibration / prediction audit | P1 | OPEN | Audit dataset splits, metrics and drift |
 | V12-013 | Live analytics | P1 | OPEN | Audit event ordering, stale data and state transitions |

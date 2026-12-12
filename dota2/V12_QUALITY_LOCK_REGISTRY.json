@@ -213,15 +213,13 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "b4512be24972e77b580dbf4d24b47098fe539bf9",
-      "findings": [
-        "V12-F-014"
-      ],
-      "locked_at": null,
+      "source_sha": "ebea123f3acc6a3bf9bfc86cd62382b00c1f024e",
+      "findings": [],
+      "locked_at": "2026-12-12T16:50:30Z",
       "reopen_reason": null,
       "component_id": "V12-010",
       "name": "Data normalization / quality",
-      "status": "CI_VALIDATION",
+      "status": "PASS_LOCKED",
       "test_names": [
         "test_parse_time_rejects_boolean_numeric_timestamps",
         "test_malformed_win_loss_counts_do_not_abort_top_team_normalization",
@@ -232,10 +230,10 @@
         "normalization",
         "quality engine"
       ],
-      "tested_sha": null,
-      "test_count": 4,
-      "ci_run_id": null,
-      "ci_conclusion": null
+      "tested_sha": "ebea123f3acc6a3bf9bfc86cd62382b00c1f024e",
+      "test_count": 20,
+      "ci_run_id": 48999975724,
+      "ci_conclusion": "success"
     },
     {
       "source_sha": "157177bec2fffbb2ffb5d170e9c8f7cc1c074938",

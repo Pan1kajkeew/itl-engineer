@@ -313,3 +313,22 @@
 ## Current change
 - Team normalization now rejects bool timestamps, tolerates malformed wins/losses, validates cache rows and rejects future-dated cache hits.
 - Four regression tests added; exact-head CI pending.
+
+## V12 run #1332 — scheduler ownership quality-lock documentation
+- Run ID: 48999821502
+- Exact SHA: b4512be24972e77b580dbf4d24b47098fe539bf9
+- Conclusion: SUCCESS
+- python-tests, parquet-pyarrow, container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999821502
+
+## V12 run #1333 — data normalization/cache hardening
+- Run ID: 48999975724
+- Exact SHA: ebea123f3acc6a3bf9bfc86cd62382b00c1f024e
+- Conclusion: SUCCESS
+- python-tests: 478 tests, 1 expected skip.
+- parquet-pyarrow: 478 tests; SUCCESS.
+- container-build: SUCCESS.
+- production-readonly-audit: SKIPPED.
+- Focused quality/Top-150 tests: 20 passed.
+- URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48999975724

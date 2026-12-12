@@ -78,7 +78,7 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - If the quota ledger lock wait exhausts the collector deadline, get_json returns DEADLINE_EXHAUSTED and does not issue the HTTP request.
 - Added tests for canonical PRAGMAs and a real SQLite write-lock deadline integration scenario.
 
-| V12-F-014 | Data normalization / Top-150 cache | Medium | Boolean values were accepted as Unix timestamps; malformed wins/losses could abort normalization; future-dated or malformed cached team rows could be treated as fresh or crash refresh. | quality.parse_time accepted bool; normalize_top_teams int() was unguarded; refresh_top_teams clamped future cache age to zero and trusted row shape | FIX IMPLEMENTED; awaiting exact-head CI |
+| V12-F-014 | Data normalization / Top-150 cache | Medium | Boolean values were accepted as Unix timestamps; malformed wins/losses could abort normalization; future-dated or malformed cached team rows could be treated as fresh or crash refresh. | Four regression tests and exact-head run #1333 | FIXED + VERIFIED |
 
 ## V12-F-014 implementation
 - Reject bool as numeric timestamp.

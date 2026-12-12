@@ -133,3 +133,10 @@
 - Found boolean timestamps, malformed wins/losses and invalid/future Top-150 cache data could be misclassified or crash normalization.
 - Added strict timestamp handling, defensive count normalization, cache row validation and future timestamp freshness handling.
 - Added four regression tests; await exact-head CI.
+
+## V12-F-014 — verified
+- Boolean values are no longer accepted as Unix timestamps.
+- Malformed wins/losses normalize defensively instead of aborting the Top-150 normalization.
+- Future-dated cache timestamps are not fresh hits; malformed cached team rows trigger refresh.
+- 20 focused quality/Top-150 tests passed in exact-head run #1333; 478 Python tests (1 expected skip), 478 PyArrow tests and container build passed.
+- Locked data normalization/quality component V12-010.
