@@ -73,8 +73,8 @@ Recorded findings:
 ## Limitations
 
 1. The encrypted runtime artifact was not decrypted during this follow-up; the production secret was not accessed.
-2. The audit covers accessible GitHub Actions artifacts and repository source, not a live filesystem scan of the VDS.
-3. No claim is made that AES-GCM backups do not exist anywhere outside the inspected artifact set.
+2. The audit covers only the accessible GitHub Actions artifact set and inspected repository source/history. No claim is made about files outside GitHub.
+3. No claim is made about backups outside the inspected GitHub artifact set. Under the user's GitHub-only operating constraint, VDS/server access and filesystem scanning are out of scope.
 4. No production file, GitHub artifact, secret, or historical record was changed or deleted.
 
 ## Final status
@@ -82,5 +82,6 @@ Recorded findings:
 - Current accessible runtime artifact format: **FERNET CONFIRMED**.
 - Real historical AES-GCM runtime artifact in inspected evidence: **NOT FOUND / NOT CONFIRMED**.
 - AES-GCM implementation roundtrip on a real decrypted legacy payload: **PASS (rewrap test only)**.
-- Full production/VDS filesystem inventory: **NOT VERIFIED**.
+- Complete production filesystem inventory: **OUT OF SCOPE (GitHub-only constraint)**.
+- GitHub Actions artifact-set inventory: **PARTIAL** (latest five runtime artifact records enumerated; newest artifact directly downloaded and header-inspected).
 - V11 full P0/P1 acceptance: **NOT COMPLETE**.
