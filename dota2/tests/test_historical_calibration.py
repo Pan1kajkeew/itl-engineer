@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import inspect
 import tempfile
 import unittest
@@ -231,7 +232,7 @@ class HistoricalCalibrationTests(unittest.TestCase):
             ("maps_last_90d", -2),
             ("maps_last_90d", float("nan")),
         ):
-            candidate = json.loads(json.dumps(report))
+            candidate = copy.deepcopy(report)
             candidate["latest_team_state"]["Team A"][field] = value
             result = predict_map_probability(candidate, "Team A", "Team B")
             self.assertEqual(result["status"], "WAIT_INVALID_TEAM_STATE", (field, value))
@@ -250,15 +251,6 @@ class HistoricalCalibrationTests(unittest.TestCase):
         result = predict_map_probability(report, "Team A", "Team B")
         self.assertEqual(result["status"], "WAIT_INVALID_MODEL")
         self.assertIsNone(result["probability"])
-
-    def test_live_map_baseline_rejects_non_finite_age_and_bad_age_policy(self):
-        for age in (float("nan"), float("inf"), float("-inf")):
-            rows = build_confirmed_live_map_baselines([_live_game(data_age_seconds=age)], _model_report())
-            self.assertEqual(rows[0]["status"], "WAIT_LIVE_IDENTITY_NOT_FRESH")
-            self.assertIsNone(rows[0]["probability"])
-        rows = build_confirmed_live_map_baselines([_live_game()], _model_report(), stale_after=float("nan"))
-        self.assertEqual(rows[0]["status"], "WAIT_INVALID_STALE_AGE_POLICY")
-        self.assertIsNone(rows[0]["probability"])
 
     def test_incremental_refit_waits_for_ten_new_map_results(self):
         now = datetime(2026, 12, 7, tzinfo=timezone.utc)

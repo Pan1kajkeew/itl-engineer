@@ -115,6 +115,15 @@ class MapForecastTests(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "WAIT_INSUFFICIENT_TEAM_HISTORY")
         self.assertIsNone(rows[0]["probability"])
 
+    def test_live_map_baseline_rejects_non_finite_age_and_bad_age_policy(self):
+        for age in (float("nan"), float("inf"), float("-inf")):
+            rows = build_confirmed_live_map_baselines([_live_game(data_age_seconds=age)], _model_report())
+            self.assertEqual(rows[0]["status"], "WAIT_LIVE_IDENTITY_NOT_FRESH")
+            self.assertIsNone(rows[0]["probability"])
+        rows = build_confirmed_live_map_baselines([_live_game()], _model_report(), stale_after=float("nan"))
+        self.assertEqual(rows[0]["status"], "WAIT_INVALID_STALE_AGE_POLICY")
+        self.assertIsNone(rows[0]["probability"])
+
     def test_map_baseline_never_emits_inconsistent_probability_pair(self):
         report = _model_report()
         report["model"]["base_weights"] = [0.0, float("nan"), 0.35, 0.15]

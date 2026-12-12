@@ -1424,9 +1424,10 @@ def predict_map_probability(model_report, team_radiant, team_dire):
         r_recent, d_recent,
     )):
         return {"status": "WAIT_INVALID_TEAM_STATE", "probability": None}
+    if min(r_maps_seen, d_maps_seen) < 3:
+        return {"status": "WAIT_INSUFFICIENT_TEAM_HISTORY", "probability": None}
     if (
-        min(r_maps_seen, d_maps_seen) < 3
-        or min(r_recent, d_recent) < 0
+        min(r_recent, d_recent) < 0
         or not 0.0 <= r_form <= 1.0
         or not 0.0 <= d_form <= 1.0
     ):
