@@ -35,3 +35,7 @@ The journal reader now rejects duplicate JSON keys, unexpected envelope/document
 For SQLite restores, the declared database participant and both WAL/SHM sidecar participants must agree. Participant progress must also agree with the transaction state: PREPARED requires every participant READY; COMMITTING permits only ready/installed/removed progress; COMMITTED requires every replacement INSTALLED and every sidecar REMOVED. This prevents a syntactically valid but internally contradictory journal from being treated as committed.
 
 Regression tests create valid-checksum tampered journals to exercise duplicate keys, duplicate participants, substituted staging paths, invalid hashes, and false PREPARED/COMMITTED states. These tests are isolated in temporary directories. The journal checksum is an integrity checksum, not a cryptographic signature or authenticity mechanism; filesystem access control remains part of the trust boundary.
+
+## SQLite logical integrity regression
+
+Manifest SQLite metadata already computes a schema fingerprint, table row counts and a deterministic logical row digest in addition to SQLite integrity and foreign-key checks. V11 adds a regression that changes a stored row while preserving payload byte length, then recomputes the member SHA-256 and Manifest fingerprints. Validation must still reject the archive because the recomputed logical metadata no longer matches the Manifest. This demonstrates that the SQLite logical digest contributes an independent semantic check rather than merely repeating the file hash.
