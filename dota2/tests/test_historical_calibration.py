@@ -857,5 +857,28 @@ class HistoricalCalibrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive integer"):
             _metrics([0], [0.5], bins=0)
 
+    def test_metrics_report_roc_auc_precision_recall_f1_and_confusion_matrix(self):
+        from dota2.historical_calibration import _metrics
+
+        metrics = _metrics([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8])
+
+        self.assertEqual(metrics["classification_threshold"], 0.5)
+        self.assertEqual(metrics["roc_auc"], 0.75)
+        self.assertEqual(metrics["precision"], 1.0)
+        self.assertEqual(metrics["recall"], 0.5)
+        self.assertAlmostEqual(metrics["f1"], 2 / 3, places=6)
+        self.assertEqual(metrics["confusion_matrix"], {
+            "true_positive": 1,
+            "false_positive": 0,
+            "true_negative": 2,
+            "false_negative": 1,
+        })
+
+    def test_roc_auc_is_undefined_when_holdout_has_one_class(self):
+        from dota2.historical_calibration import _metrics
+
+        self.assertIsNone(_metrics([1, 1], [0.7, 0.8])["roc_auc"])
+        self.assertEqual(_metrics([0, 1], [0.5, 0.5])["roc_auc"], 0.5)
+
 if __name__ == "__main__":
     unittest.main()

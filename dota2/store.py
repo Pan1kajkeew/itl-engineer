@@ -210,11 +210,32 @@ class Store:
             captured = forecast.get("captured_at_utc") or captured_at_utc
             if not captured:
                 continue
-            db.execute(
-                "INSERT OR REPLACE INTO map_forecast_observations"
-                "(map_id,captured_at_utc,forecast_json) VALUES(?,?,?)",
-                (str(map_id), str(captured), json.dumps(forecast, ensure_ascii=False)),
+            key = (str(map_id), str(captured))
+            serialized = json.dumps(forecast, ensure_ascii=False)
+            cursor = db.execute(
+                "INSERT INTO map_forecast_observations"
+                "(map_id,captured_at_utc,forecast_json) VALUES(?,?,?) "
+                "ON CONFLICT(map_id,captured_at_utc) DO NOTHING",
+                (*key, serialized),
             )
+            if cursor.rowcount == 0:
+                row = db.execute(
+                    "SELECT forecast_json FROM map_forecast_observations "
+                    "WHERE map_id=? AND captured_at_utc=?",
+                    key,
+                ).fetchone()
+                existing = json.loads(row[0]) if row else None
+                canonical_existing = json.dumps(
+                    existing, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                )
+                canonical_new = json.dumps(
+                    forecast, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                )
+                if canonical_existing != canonical_new:
+                    raise ValueError(
+                        "Conflicting map forecast observation for "
+                        f"map_id={key[0]} captured_at_utc={key[1]}"
+                    )
 
     def save_map_forecasts(self, forecasts, captured_at_utc):
         """Persist each exact-map forecast/blocked attempt for later result auditing."""

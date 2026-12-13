@@ -816,12 +816,55 @@ def _metrics(labels, probabilities, bins=10):
     accuracy = sum(
         (p >= 0.5) == bool(y) for y, p in zip(labels, probabilities)
     ) / count
+    predicted = [probability >= 0.5 for probability in probabilities]
+    true_positive = sum(y == 1 and prediction for y, prediction in zip(labels, predicted))
+    false_positive = sum(y == 0 and prediction for y, prediction in zip(labels, predicted))
+    true_negative = sum(y == 0 and not prediction for y, prediction in zip(labels, predicted))
+    false_negative = sum(y == 1 and not prediction for y, prediction in zip(labels, predicted))
+    precision = true_positive / (true_positive + false_positive) if true_positive + false_positive else 0.0
+    recall = true_positive / (true_positive + false_negative) if true_positive + false_negative else 0.0
+    f1 = (
+        2.0 * precision * recall / (precision + recall)
+        if precision + recall else 0.0
+    )
+    positive_count = sum(labels)
+    negative_count = count - positive_count
+    roc_auc = None
+    if positive_count and negative_count:
+        ranked = sorted(zip(probabilities, labels), key=lambda row: row[0])
+        positive_rank_sum = 0.0
+        index = 0
+        next_rank = 1
+        while index < count:
+            end = index + 1
+            while end < count and ranked[end][0] == ranked[index][0]:
+                end += 1
+            average_rank = (next_rank + next_rank + end - index - 1) / 2.0
+            positive_rank_sum += average_rank * sum(
+                label for _, label in ranked[index:end]
+            )
+            next_rank += end - index
+            index = end
+        roc_auc = (
+            positive_rank_sum - positive_count * (positive_count + 1) / 2.0
+        ) / (positive_count * negative_count)
     return {
         "count": count,
         "brier_score": round(brier, 6),
         "log_loss": round(logloss, 6),
         f"ece_{bins}_bins": round(ece, 6),
         "accuracy_at_50pct": round(accuracy, 6),
+        "classification_threshold": 0.5,
+        "precision": round(precision, 6),
+        "recall": round(recall, 6),
+        "f1": round(f1, 6),
+        "roc_auc": round(roc_auc, 6) if roc_auc is not None else None,
+        "confusion_matrix": {
+            "true_positive": true_positive,
+            "false_positive": false_positive,
+            "true_negative": true_negative,
+            "false_negative": false_negative,
+        },
         "mean_probability": round(sum(probabilities) / count, 6),
         "observed_frequency": round(sum(labels) / count, 6),
         "reliability_bins": reliability,
