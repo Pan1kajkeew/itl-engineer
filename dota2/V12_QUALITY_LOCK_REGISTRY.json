@@ -455,6 +455,51 @@
       "findings": [],
       "locked_at": "2026-12-12T17:03:00Z",
       "reopen_reason": null
+    },
+    {
+      "component_id": "V12-021",
+      "name": "Calibration metric completeness",
+      "status": "TESTING",
+      "source_sha": "19880d9511fbb8567390ea568e9c22275a318ede",
+      "tested_sha": null,
+      "test_names": [
+        "test_metrics_report_roc_auc_precision_recall_f1_and_confusion_matrix",
+        "test_roc_auc_is_undefined_when_holdout_has_one_class"
+      ],
+      "test_count": 2,
+      "ci_run_id": null,
+      "ci_conclusion": null,
+      "findings": [
+        "V12-F-022"
+      ],
+      "locked_at": null,
+      "reopen_reason": "Focused local tests pass; exact-head GitHub Actions validation is pending.",
+      "dependencies": [
+        "historical_calibration.py",
+        "validated metric inputs"
+      ]
+    },
+    {
+      "component_id": "V12-022",
+      "name": "Forecast observation immutability",
+      "status": "TESTING",
+      "source_sha": "19880d9511fbb8567390ea568e9c22275a318ede",
+      "tested_sha": null,
+      "test_names": [
+        "test_conflicting_forecast_at_same_timestamp_cannot_replace_original"
+      ],
+      "test_count": 1,
+      "ci_run_id": null,
+      "ci_conclusion": null,
+      "findings": [
+        "V12-F-023"
+      ],
+      "locked_at": null,
+      "reopen_reason": "Focused local tests pass; exact-head GitHub Actions validation is pending.",
+      "dependencies": [
+        "store.py",
+        "map_forecast_observations"
+      ]
     }
   ]
 }

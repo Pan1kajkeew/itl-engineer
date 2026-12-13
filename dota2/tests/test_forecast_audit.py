@@ -84,10 +84,12 @@ class ForecastAuditTests(unittest.TestCase):
         self.assertIn("missing pre-match capture", audit["reason"])
 
     def test_invalid_or_non_normalized_probabilities_are_not_counted_as_predictions(self):
-        for radiant, dire in ((float("nan"), 0.4), (0.7, 0.4), (1.0, 0.0), (False, 1.0)):
+        for index, (radiant, dire) in enumerate(
+            ((float("nan"), 0.4), (0.7, 0.4), (1.0, 0.0), (False, 1.0))
+        ):
             self.store.save_map_forecasts(
                 [{
-                    "match_id": "invalid-probability",
+                    "match_id": f"invalid-probability-{index}",
                     "status": "CALIBRATED",
                     "radiant_team": "Team A",
                     "dire_team": "Team B",
@@ -98,7 +100,7 @@ class ForecastAuditTests(unittest.TestCase):
             )
             audit = audit_map_forecast(
                 self.store,
-                {"map_id": "invalid-probability", "start_time": 1796493300},
+                {"map_id": f"invalid-probability-{index}", "start_time": 1796493300},
             )
             self.assertEqual(audit["status"], "PREMATCH_ATTEMPT_BLOCKED")
             self.assertFalse(audit["prediction_available"])
@@ -121,6 +123,54 @@ class ForecastAuditTests(unittest.TestCase):
         )
         self.assertEqual(audit["status"], "PREMATCH_ATTEMPT_BLOCKED")
         self.assertEqual(audit["forecast_status"], "WAIT_MODEL_NOT_CALIBRATED")
+
+    def test_conflicting_forecast_at_same_timestamp_cannot_replace_original(self):
+        captured_at = "2026-12-05T17:20:00+00:00"
+        self.store.save_map_forecasts(
+            [{
+                "match_id": "9121880935",
+                "captured_at_utc": captured_at,
+                "status": "CALIBRATED",
+                "radiant_team": "Team A",
+                "dire_team": "Team B",
+                "radiant_win_probability": 0.62,
+                "dire_win_probability": 0.38,
+            }],
+            captured_at,
+        )
+        self.store.save_map_forecasts(
+            [{
+                "dire_win_probability": 0.38,
+                "radiant_win_probability": 0.62,
+                "dire_team": "Team B",
+                "radiant_team": "Team A",
+                "status": "CALIBRATED",
+                "captured_at_utc": captured_at,
+                "match_id": "9121880935",
+            }],
+            captured_at,
+        )
+
+        with self.assertRaisesRegex(ValueError, "Conflicting map forecast observation"):
+            self.store.save_map_forecasts(
+                [{
+                    "match_id": "9121880935",
+                    "captured_at_utc": captured_at,
+                    "status": "CALIBRATED",
+                    "radiant_team": "Team A",
+                    "dire_team": "Team B",
+                    "radiant_win_probability": 0.51,
+                    "dire_win_probability": 0.49,
+                }],
+                captured_at,
+            )
+
+        audit = audit_map_forecast(
+            self.store,
+            {"map_id": "9121880935", "start_time": 1796493300},
+        )
+        self.assertEqual(audit["probability"], {"radiant": 0.62, "dire": 0.38})
+        self.assertEqual(audit["observations_found"], 1)
 
 
 if __name__ == "__main__":
