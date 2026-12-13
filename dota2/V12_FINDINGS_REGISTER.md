@@ -142,3 +142,17 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Applied tokens to live checkpoint, prematch-series and prematch-map filenames.
 - Added a traversal-shaped identifier regression and a filesystem test proving the resulting live checkpoint remains under OUTPUT_DIR/live.
 - The raw identifier remains in the JSON payload for traceability; only the filesystem component is normalized.
+
+| V12-F-020 | Prediction state cutoff | High | `build_walk_forward_features()` applied matches after `training_end` to `latest_team_state`, which is consumed by `predict_map_probability()`. A future-dated result changed Team A's rating/form/maps from 1497.833/0.5/6 to 1485.983/0.42857/7 despite the same training cutoff. | Deterministic reproduction and regression test; local test passes after filtering post-cutoff matches | FIXED — exact-head CI pending |
+
+## V12-F-020 implementation
+- Exclude matches after `training_end` before building timestamp groups and mutating Elo/form state. Historical warm-up matches at or before the cutoff remain available.
+- Added a regression proving that adding a post-cutoff result changes neither training rows nor the latest inference state.
+- The broader V12-011 feature correctness and deterministic inference audit remains open; this finding is not a full component lock.
+
+| V12-F-021 | Series observation identity | High | `build_series_examples()` retained multiple persisted observations with the same `match_id`; the first-map lookup silently used the last row while all duplicates entered future player history. A conflicting duplicate produced a training example instead of failing closed. | Deterministic regression fails on the original code and passes after duplicate identity validation | FIXED — exact-head CI pending |
+
+## V12-F-021 implementation
+- Deduplicate equivalent observations by match ID and remove every copy when their series identity, timestamp, or model-relevant player evidence conflicts.
+- Added `test_build_series_examples_rejects_conflicting_duplicate_match_observations`; conflicting rows are reported in the skipped-reason count and cannot enter examples or player history.
+- V12-011 remains open pending exact-head CI and broader inference/feature review.

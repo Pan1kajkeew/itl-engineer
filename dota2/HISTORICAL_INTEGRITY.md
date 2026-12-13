@@ -1,6 +1,6 @@
 # Dota2ty Historical Integrity Manifest
 
-Status: implementation in PR #108; CI and production acceptance are pending.
+Status: V12 source/CI scope is PASS_LOCKED in the open Draft PR #114 lineage (V12-004, exact-head run #1316). Production inventory and acceptance remain NOT VERIFIED. Earlier PR #108 is closed unmerged and is not the source of current acceptance evidence.
 
 ## Safety contract
 

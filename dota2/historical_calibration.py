@@ -587,6 +587,8 @@ def build_walk_forward_features(matches, training_start, training_end):
     ordered, conflicts = deduplicate_matches(matches)
     groups = defaultdict(list)
     for match in ordered:
+        if match["start_time"] > training_end:
+            continue
         groups[int(match["start_time"])].append(match)
 
     for stamp in sorted(groups):

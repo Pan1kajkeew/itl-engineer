@@ -1,6 +1,6 @@
 # Dota2ty SQLite reliability
 
-Status: integrated staging branch `integration/dota2ty-mainline-20261210`; not merged to protected `main` and not production-verified.
+Status: SQLite reliability scope is PASS_LOCKED in the V12 PR #114 lineage (V12-003, exact-head run #1313). The draft remains unmerged to protected `main`; production restore, concurrency and durability are not verified.
 
 ## Canonical database
 

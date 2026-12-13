@@ -70,10 +70,21 @@ GitHub-only. No VDS/SSH, production mutation, deployment or secret access. Produ
 - production-readonly-audit: SKIPPED.
 - URL: https://github.com/Pan1kajkeew/itl-engineer/actions/runs/48998526199
 
-## Current change
+## Historical iteration — collector response deadlines
 - Bounded streaming response reader now shared by OpenDota, PandaScore and scheduler health, including HTTP error bodies.
-- Three additional deadline regression tests added; exact-head CI pending.
+- Three additional deadline regression tests were added; subsequent exact-head run #1327 verified the change and V12-007 is now PASS_LOCKED.
 
+## V12-011 — prediction state cutoff
+- Reproduced that a result after `training_end` changed the map inference state while leaving the training window unchanged.
+- `build_walk_forward_features()` now excludes post-cutoff matches before updating Elo/form state.
+- Added `test_matches_after_training_end_do_not_change_latest_prediction_state`.
+- Reproduced a conflicting duplicate series observation being silently selected as the first map; duplicates also contaminated future player history.
+- Series examples now collapse equivalent observations and discard all observations for a match ID with conflicting series/time/player evidence.
+- Added `test_build_series_examples_rejects_conflicting_duplicate_match_observations`.
+- Both regression tests failed on the original code and pass after the fixes. Final local runs: 522 tests with one expected optional-PyArrow skip, and 522 tests with PyArrow enabled; both passed.
+- `python3 -m compileall -q dota2`, dashboard contract/`node --check`, Docker build, `git diff --check`, and quality registry JSON parsing passed.
+- Exact-head CI for the feature branch has not run yet. V12-011 remains OPEN pending CI and the wider feature/determinism audit.
+- Feature branch: `research/dota2ty-v12-prediction-audit-20261213`; parent V12 SHA: `3b9335ac601bd4b6620b888caefd6ca19fce7ade`.
 
 ## V12-013 — Live analytics PASS_LOCKED
 - Live telemetry now rejects boolean and non-finite values before numeric operations; negative kill scores and malformed source delay fail closed.
