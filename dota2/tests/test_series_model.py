@@ -754,6 +754,50 @@ class SeriesModelTests(unittest.TestCase):
         self.assertEqual(examples, [])
         self.assertGreaterEqual(skipped.get("FIRST_MAP_DETAILS_NOT_COLLECTED", 0), 1)
 
+    def test_build_series_examples_rejects_conflicting_duplicate_match_observations(self):
+        series_rows = []
+        observations = []
+        for sequence in range(3):
+            start = 100 + sequence * 100
+            key = f"1:{sequence + 1}:team alpha:team beta"
+            match_id = str(sequence + 1)
+            series_rows.append({
+                "series_key": key,
+                "series_id": str(sequence + 1),
+                "start_time": start,
+                "radiant_name": "Team Alpha",
+                "dire_name": "Team Beta",
+                "first_match_id": match_id,
+                "winner_team": "Team Alpha",
+            })
+            observations.append(self._observation(match_id, key, start))
+
+        conflicting_duplicate = self._observation(
+            "3", "1:3:team alpha:team beta", 300
+        )
+        for player in conflicting_duplicate["players"]:
+            player["team_name"] = (
+                "Team Beta" if player["team_name"] == "Team Alpha" else "Team Alpha"
+            )
+        observations.append(conflicting_duplicate)
+
+        examples, skipped = build_series_examples(series_rows, observations)
+
+        self.assertEqual(examples, [])
+        self.assertEqual(skipped.get("CONFLICTING_DUPLICATE_OBSERVATION_MATCH_ID"), 1)
+
+        single_examples, _ = build_series_examples(series_rows, observations[:-1])
+        duplicate_examples, duplicate_skipped = build_series_examples(
+            series_rows,
+            observations[:-1] + [self._observation(
+                "3", "1:3:team alpha:team beta", 300
+            )],
+        )
+        self.assertEqual(duplicate_examples, single_examples)
+        self.assertNotIn(
+            "CONFLICTING_DUPLICATE_OBSERVATION_MATCH_ID", duplicate_skipped
+        )
+
     def test_build_series_examples_sanitizes_malformed_players_and_non_finite_stats(self):
         series = select_completed_series(self._series_maps(), now="1970-01-02T00:00:00Z")
         observation = self._observation(

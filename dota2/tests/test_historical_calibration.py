@@ -141,6 +141,35 @@ class HistoricalCalibrationTests(unittest.TestCase):
         target_after = next(row for row in rows_after if row["match_id"] == "target")
         self.assertEqual(target_before["features"], target_after["features"])
 
+    def test_matches_after_training_end_do_not_change_latest_prediction_state(self):
+        base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        matches = [{
+            "match_id": str(index + 1),
+            "start_time": int((base + timedelta(days=index)).timestamp()),
+            "radiant_name": "Team A",
+            "dire_name": "Team B",
+            "radiant_win": index % 2 == 0,
+        } for index in range(6)]
+        training_start = int(base.timestamp())
+        training_end = int((base + timedelta(days=10)).timestamp())
+
+        rows_before, state_before, _ = build_walk_forward_features(
+            matches, training_start, training_end
+        )
+        matches.append({
+            "match_id": "future",
+            "start_time": training_end + 86400,
+            "radiant_name": "Team A",
+            "dire_name": "Team B",
+            "radiant_win": False,
+        })
+        rows_after, state_after, _ = build_walk_forward_features(
+            matches, training_start, training_end
+        )
+
+        self.assertEqual(rows_before, rows_after)
+        self.assertEqual(state_before, state_after)
+
     def test_simultaneous_maps_use_pre_timestamp_state(self):
         base = datetime(2026, 3, 1, tzinfo=timezone.utc)
         timestamp = int(base.timestamp())

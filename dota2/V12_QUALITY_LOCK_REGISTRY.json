@@ -236,26 +236,30 @@
       "ci_conclusion": "success"
     },
     {
-      "source_sha": "31daed13f710624167b1cfa6cc502090ef16ea61",
+      "source_sha": "3b9335ac601bd4b6620b888caefd6ca19fce7ade",
       "findings": [
-        "V12-F-015"
+        "V12-F-015",
+        "V12-F-020",
+        "V12-F-021"
       ],
       "locked_at": null,
-      "reopen_reason": null,
+      "reopen_reason": "Post-training-window results changed map inference state and conflicting duplicate series observations were accepted; both findings have regressions and exact-head CI is pending.",
       "component_id": "V12-011",
       "name": "Prediction engine",
-      "status": "CI_VALIDATION",
+      "status": "TESTING",
       "test_names": [
         "test_boolean_and_infinite_values_are_not_numeric_series_features",
         "test_boolean_account_id_and_player_slot_are_rejected",
-        "test_boolean_series_type_is_not_interpreted_as_bo3"
+        "test_boolean_series_type_is_not_interpreted_as_bo3",
+        "test_matches_after_training_end_do_not_change_latest_prediction_state",
+        "test_build_series_examples_rejects_conflicting_duplicate_match_observations"
       ],
       "dependencies": [
         "features",
         "model inference"
       ],
       "tested_sha": null,
-      "test_count": 3,
+      "test_count": 5,
       "ci_run_id": null,
       "ci_conclusion": null
     },

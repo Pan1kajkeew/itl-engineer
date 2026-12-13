@@ -977,11 +977,39 @@ def _clean_series_training_row(row):
 
 def build_series_examples(series_rows, observations):
     """Construct one no-leakage sample per completed series using only earlier player maps."""
-    clean_observations = []
+    skipped = Counter()
+    observations_by_match = {}
+    signatures_by_match = {}
+    conflicting_match_ids = set()
+    signature_fields = (
+        "account_id", "team_name", "rank_tier", "mmr", "gold_per_min",
+        "xp_per_min", "kills", "deaths", "assists", "last_hits",
+        "net_worth", "position", "position_source", "won_map",
+    )
     for row in observations if isinstance(observations, list) else []:
         normalized = _clean_series_model_observation(row)
-        if normalized is not None:
-            clean_observations.append(normalized)
+        if normalized is None:
+            continue
+        match_id = normalized["match_id"]
+        players = tuple(
+            tuple(player.get(field) for field in signature_fields)
+            for player in sorted(
+                normalized["players"], key=lambda item: item["account_id"]
+            )
+        )
+        signature = (normalized["series_key"], normalized["start_time"], players)
+        previous_signature = signatures_by_match.get(match_id)
+        if previous_signature is not None:
+            if previous_signature != signature:
+                conflicting_match_ids.add(match_id)
+            continue
+        signatures_by_match[match_id] = signature
+        observations_by_match[match_id] = normalized
+    for match_id in conflicting_match_ids:
+        observations_by_match.pop(match_id, None)
+    if conflicting_match_ids:
+        skipped["CONFLICTING_DUPLICATE_OBSERVATION_MATCH_ID"] = len(conflicting_match_ids)
+    clean_observations = list(observations_by_match.values())
     observation_by_match = {row["match_id"]: row for row in clean_observations}
     by_series = defaultdict(list)
     for observation in clean_observations:
@@ -990,7 +1018,7 @@ def build_series_examples(series_rows, observations):
         rows.sort(key=lambda row: (row["start_time"], row["match_id"]))
 
     clean_series_rows = []
-    skipped = Counter()
+
     for item in series_rows if isinstance(series_rows, list) else []:
         if not isinstance(item, dict):
             skipped["INVALID_SERIES_ROW"] += 1

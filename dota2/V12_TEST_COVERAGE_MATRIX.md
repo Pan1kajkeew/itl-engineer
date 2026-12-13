@@ -14,7 +14,7 @@
 | Scheduler / single poller | 31 focused tests | Duplicate dispatch, watchdog, Telegram owner gate, workflow serialization | #1331: 474 tests, 1 skip | PASS_LOCKED |
 | Data normalization / quality | 20 focused tests | Bool timestamps, malformed counts/cache rows, future cache timestamps | #1333: 478 tests, 1 skip | PASS_LOCKED |
 | Prediction engine — series model input normalization | 3 dedicated tests | Bool-as-int, non-finite feature values, boolean account/slot/BO identifiers | #1336: 481 tests, 1 skip | PASS_LOCKED (subcomponent V12-018) |
-| Prediction engine — broader feature correctness | Open audit scope | Feature correctness, deterministic inference and remaining leakage checks | Not yet accepted | OPEN (V12-011) |
+| Prediction engine — broader feature correctness | Two new cutoff/identity regressions plus remaining audit scope | Post-`training_end` maps cannot alter inference state; conflicting duplicate series observations are excluded | Local CI parity: 522 tests (1 expected skip without PyArrow), 522 with PyArrow; exact-head CI pending | OPEN (V12-011) |
 | Historical calibration input integrity | 4 dedicated tests | Bool IDs/timestamps, malformed start time, contradictory team IDs, pagination cursor | #1338: 485 tests, 1 skip | PASS_LOCKED (V12-019) |
 | Calibration / temporal leakage | 34 focused tests | Equal-timestamp grouping, future-result leakage, chronological CV, completeness gating | #1341: 488 tests, 1 skip | PASS_LOCKED (V12-012) |
 | Calibration metric integrity | 3 dedicated tests | Misaligned arrays, non-binary labels, NaN/Inf/out-of-range probabilities, invalid bins | #1341: 488 tests, 1 skip | PASS_LOCKED (V12-020) |

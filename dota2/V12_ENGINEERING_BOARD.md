@@ -14,7 +14,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-008 | Provider adapters / quota | P1 | PASS_LOCKED | 17 quota tests plus lock-wait integration; canonical WAL/FULL/FK connection and deadline-bounded authorization; exact-head run #1330 |
 | V12-009 | Scheduler / single poller | P1 | PASS_LOCKED | 31 scheduler/watchdog/Telegram tests; workflow concurrency cancel-in-progress=false; exact-head run #1331 |
 | V12-010 | Data normalization / quality | P1 | PASS_LOCKED | 20 focused quality/Top-150 tests; invalid timestamps, malformed counts and corrupt/future cache cases covered; exact-head run #1333 |
-| V12-011 | Prediction engine / series model | P1 | OPEN | Series input-normalization subcomponent V12-018 is PASS_LOCKED; broader feature correctness, leakage and deterministic inference audit remains OPEN |
+| V12-011 | Prediction engine / series model | P1 | TESTING | Two confirmed input-cutoff/identity findings fixed with regressions: post-window maps no longer alter map state, and conflicting duplicate series observations are excluded. Exact-head CI pending; broader feature correctness/determinism audit remains OPEN |
 | V12-012 | Calibration / prediction audit | P1 | PASS_LOCKED | 34 focused tests; chronological split, time-safe feature construction, expanding-window CV, holdout and completeness gates; exact-head run #1341 |
 | V12-013 | Live analytics | P1 | PASS_LOCKED | 14 focused tests; finite telemetry, malformed payload fail-closed, candidate-only signal contract and output path containment; exact-head run #1345 |
 | V12-014 | API / Dashboard / Telegram | P2 | OPEN | Audit contracts, rendering and duplicate notifications |
