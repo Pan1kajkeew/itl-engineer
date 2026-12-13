@@ -24,5 +24,7 @@ Statuses: OPEN, INVESTIGATING, REPRODUCED, FIXING, TESTING, CI_VALIDATION, PASS_
 | V12-018 | Series model input normalization | P1 | PASS_LOCKED | 3 dedicated regressions; bool/infinite values rejected for IDs, features, positions and BO format; exact-head run #1336 |
 | V12-019 | Historical calibration input integrity | P1 | PASS_LOCKED | 4 ingestion regressions; bool IDs/timestamps, malformed start times, conflicting duplicate team IDs and pagination cursor safety; exact-head run #1338 |
 | V12-020 | Calibration metric integrity | P1 | PASS_LOCKED | 3 dedicated regressions; aligned labels/probabilities, binary outcomes, finite bounded probabilities and positive bins; exact-head run #1341 |
+| V12-021 | Calibration metric completeness | P1 | TESTING | Added tie-aware ROC-AUC, precision, recall, F1 and confusion matrix; focused tests pass locally, exact-head CI pending |
+| V12-022 | Forecast observation immutability | P0 | TESTING | Same-key identical retry is idempotent and conflicting forecast fails without replacing the original; regression passes locally, exact-head CI pending |
 
 PASS_LOCKED items are not subjected to repeated full audits while their relevant source and dependency contracts remain unchanged and no regression evidence exists. Required integration compatibility checks still run when dependencies change. Reopen only on relevant changes or new evidence.

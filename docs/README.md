@@ -11,6 +11,9 @@ This page is the navigation map for the current single-repository implementation
 | [Series model](../dota2/SERIES_MODEL.md) | BO3/BO5 training-unit definition, player history, roster evidence and release gates |
 | [Analysis prompt](../dota2/ANALYSIS_PROMPT.md) | Instructions and output requirements for external analysis |
 | [Media registry](../dota2/MEDIA_REGISTRY.md) | Sourced team/player media references |
+| [V12 prediction audit](V12_PREDICTION_ARCHITECTURE_AUDIT.md) | Verified map/series/live/decision pipeline status and next actions |
+| [V12 dataset quality](V12_DATASET_QUALITY_REPORT.md) | Historical artifact provenance, checks and unresolved count discrepancy |
+| [V12 acceptance](V12_ACCEPTANCE_REPORT.md) | Current prediction-intelligence evidence and acceptance blockers |
 
 ## Source-code map
 

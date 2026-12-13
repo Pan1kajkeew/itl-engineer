@@ -115,6 +115,20 @@ Each case interrupts a restore after install, corrupts or removes the selected b
 - Apply the same validated inputs to log-loss.
 - Added three regression tests.
 
+| V12-F-022 | Calibration report | Medium | Historical evaluation omitted ROC-AUC, precision, recall, F1 and confusion counts, limiting comparison beyond probabilistic loss and accuracy. | Focused metric tests and rerun on historical Actions artifact; exact-head CI pending | FIXED LOCALLY — CI pending |
+
+## V12-F-022 implementation
+- Added tie-aware ROC-AUC, threshold 0.5, precision, recall, F1 and confusion matrix to the existing validated metric function.
+- ROC-AUC is `null` for a single-class evaluation set; tests cover ties and this undefined case.
+- This is diagnostic completeness only; it does not change model fitting, gate thresholds or predictive performance.
+
+| V12-F-023 | Forecast audit ledger | High | `INSERT OR REPLACE` could overwrite a previously persisted map prediction when the same `(map_id, captured_at_utc)` key was written again, destroying the original audit evidence. | Regression test confirms a conflicting retry raises and original probability remains; exact-head CI pending | FIXED LOCALLY — CI pending |
+
+## V12-F-023 implementation
+- Use insert-only conflict handling for the forecast observation key.
+- Accept canonical-equivalent retries as idempotent and raise an explicit `ValueError` for different content.
+- Regression verifies the first forecast remains the single auditable record after a conflicting write attempt.
+
 ## Workflow findings
 - V12-F-001: added research/** to push branch filters; run #1305 proves trigger works.
 - V12-F-002: restored the Python regex word-boundary expression to one backslash; run #1305 passed dashboard JavaScript validation.
